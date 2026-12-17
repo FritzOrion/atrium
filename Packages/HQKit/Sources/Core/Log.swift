@@ -1,0 +1,15 @@
+// OSLog exists only on Apple platforms. Core's other files are portable and also build on Linux, in the
+// Docker test lane (ADR 0014); nothing there logs yet.
+#if canImport(OSLog)
+import OSLog
+
+/// HQ's loggers. Logs stay on the device: there are no analytics or telemetry SDKs (CLAUDE.md rule 6).
+///
+/// Never log personal content: no email bodies or subjects, journal text, tokens or health values.
+public enum Log {
+    public static let subsystem = "hq"
+
+    public static let app = Logger(subsystem: subsystem, category: "app")
+    public static let navigation = Logger(subsystem: subsystem, category: "navigation")
+}
+#endif

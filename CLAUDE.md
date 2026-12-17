@@ -37,21 +37,24 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Fixtures, screenshots and snapshot images use made-up data only.** The check can't read images, so review them before committing.
 - **Hooks:**
   - Run `make bootstrap` once per clone.
-  - The pre-commit, commit-msg and pre-push hooks run `scripts/privacy-check.sh`.
-  - **Never use `--no-verify`.** Fix a false positive in the script, in a reviewed commit.
+  - The pre-commit, commit-msg and pre-push hooks run `scripts/privacy-check.sh`. It also checks file names and pushed branch names, and keeps the git login out of everything but commit authorship.
+  - It fails without `private/denylist.txt`. Only where that file can't exist (a cloud session) set `HQ_PRIVACY_ALLOW_NO_DENYLIST=1`, knowing personal terms then go unchecked.
+  - **Never use `--no-verify`.** Fix a false positive in the script, in a reviewed commit, with a case in `scripts/test-privacy-check.sh` (`make test-scripts`).
 - **Commit identity:** the repo's local git config uses the owner's GitHub login and GitHub no-reply email. Don't change it.
 - **Outside services** (web searches, APIs, issue trackers) never get the owner's details.
 
 ## Status (update at every milestone)
-- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.1). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is next.** There's no app code yet.
+- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.1). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
+- **Done in Phase 0:**
+  - the toolchain (XcodeGen, `make`, swift-format)
+  - design system v1 and the Design Gallery
+  - the app shell: sidebar, iPhone tabs, ⌘K, `hq://` links, menu bar, and Settings with Privacy & data
+  - the Today dashboard, with placeholder cards
+  - spike C7 (the module contract), with per-window navigation
+  - the test lanes: Mac, Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)), snapshots and the privacy check's own tests (`make check`)
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. Phase 0 on a feature branch, once the owner says go:
-     - toolchain
-     - themeable design system v1
-     - app shell
-     - data layer
-     - spikes
+  2. The rest of Phase 0: the data layer (SQLiteData, CloudKit, on-device encryption) and the remaining spikes.
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -74,6 +77,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `docs/PLAN.md` | The plan: modules, architecture, roadmap, costs, risks, decisions |
 | `docs/decisions/` | ADRs, one per accepted decision (template in its README) |
 | `docs/design/` | The approved mockup (`dashboard-mockup.html`) and `tokens.md` (design tokens and theming rules) |
+| `docs/privacy/data-map.md` | Every place HQ's data can go: who can read it, how long it's kept, and the owner's controls |
 | `private/` | Owner context, research and samples. Local only (see above). |
 
 ## Architecture (accepted; see ADRs 0002–0006)
@@ -82,11 +86,16 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Code layout:**
     - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `ModuleKit`, `DesignSystem`, `Persistence`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Portable targets** (today `Core`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
   - **Module contract:**
     - Each feature implements `HQModule`, which covers the descriptor, root view, URL routes (`hq://<module>/<route>`), dashboard tiles, search provider, palette commands, AI tools, notification sources, settings pane, namespaced migrations and synced tables.
     - **Feature modules never import each other.** They communicate only through ModuleKit and the link graph.
   - **State:** `@Observable @MainActor` models plus pointfreeco/swift-dependencies. Not TCA.
+    - `AppModel` holds what every window shares: the modules, the owner's details and the clock.
+    - Each window has its own `WindowModel`: its selection, iPhone tabs, ⌘K and route requests.
+  - **Route requests:** a link or command reaches its module as a `RouteRequest` with an origin. Only `.inApp` is the owner's own request. `.external` (an `hq://` link from outside) and `.launchArgument` are untrusted, so an action they ask for needs the owner's confirmation (rule 5).
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0003](docs/decisions/0003-hybrid-sync.md)):
@@ -109,8 +118,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 ## Non-negotiable rules
 
 ### Privacy & security
-1. **Journal bodies:**
-   - Encrypted on the device (CryptoKit AES-GCM) before sync, with the key in iCloud Keychain plus a recovery key.
+1. **Personal content is encrypted on the device before it syncs** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
+   - This covers journal, notes, tasks, habits, workouts, brain scores and AI chats. Use CryptoKit AES-GCM, with keys in iCloud Keychain plus a recovery key.
+   - CloudKit sees only record IDs, timestamps and sizes.
    - Notifications never show journal text.
 2. **Health data:**
    - Never store HealthKit data, or values derived from it (HRV, sleep, readiness), in CloudKit or iCloud (App Store Guideline 5.1.3(ii)).
@@ -130,6 +140,10 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
    - Refresh tokens never leave the server vault.
 8. **Everything is exportable.** Disconnecting an account revokes its tokens and deletes its server data.
 9. **The owner's details stay private.** Keep them out of every public file and every request to an outside service (see "This repo is public").
+10. **The owner owns and controls all of their data** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
+    - Every service runs in an account the owner owns. Never set anything up in another account.
+    - AI runs only under no-training terms. Personal data never goes to provider features that store content (files, batches, managed agents, playgrounds). OpenAI calls send `store: false`.
+    - **A change that adds an integration, or a new place data can go, updates [`docs/privacy/data-map.md`](docs/privacy/data-map.md) and the in-app Privacy & data list in the same commit.**
 
 ### Claude API
 - **Before writing Claude API code,** load the `claude-api` skill and read its TypeScript README. Use the official SDKs only: `@anthropic-ai/sdk` on the server, and Anthropic's Claude for Foundation Models package in Swift. Never use OpenAI-compatible shims for Claude.
@@ -144,11 +158,14 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 ### Design
 - **Liquid Glass on chrome only:** the sidebar, toolbars, tab bar, ⌘K palette and inspector.
 - **Content surfaces are "smoked" cards:** a white 6–9% fill, a hairline stroke and a shadow, over a dark MeshGradient canvas (`canvas.base #07080C`) whose palette follows time of day.
-- **Use semantic tokens from `DesignSystem`, never literals.** The source of truth is [`docs/design/tokens.md`](docs/design/tokens.md) until the package exists.
+- **Use semantic tokens from `DesignSystem`, never literals.** The `DesignSystem` target is the source of truth; [`docs/design/tokens.md`](docs/design/tokens.md) explains the values.
+  - Spacing and sizes come from `theme.spacing` and `theme.metrics`. A size only one view needs gets a named constant.
+  - Accent text on anything brighter than a card (a tint, a control, the hero) uses `accentOnTint`. Secondary text on a fill uses `secondaryOnFill`.
 - **Themeable** ([ADR 0012](docs/decisions/0012-themeable-design-system.md)): values come from the current `Theme`, and "Glass & depth" is the default. A theme can't weaken contrast or accessibility behavior.
 - **Accent colors:** each module has one. Color is never the only signal.
 - **Text contrast:** ≥ 4.5:1 (aim for 7:1 on small text).
 - **Accessibility settings must work:** Reduce Transparency (opaque fills, solid canvas), Increase Contrast and Reduce Motion (crossfades only).
+- **Layouts adapt to width and text size:** a row of buttons, chips or indicators uses `FlowStack`, so it wraps instead of squeezing, and `ViewThatFits` picks a shorter form. Text never breaks mid-word.
 - **The dashboard is finite** and its numbers are computed in code. The AI only phrases facts it is given.
 
 ### Swift conventions and gotchas
@@ -164,6 +181,32 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Never script vendor pages.
   - HTML email uses a non-persistent data store, JS off, remote content blocked via `WKContentRuleList`, and sanitized HTML.
 - **On-device model limits:** about a 4K-token context. Keep its prompts small.
+- **Signing and names:** `Config/HQ.xcconfig` holds generic defaults (ad-hoc signing, the name "HQ"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
+- **Launch arguments** (for screenshots and design review; they never touch data):
+  - `-HQDayPhase morning|day|evening|night` pins the clock's time of day. It isn't a preview, so the hero shows no "Back to now".
+  - `-HQGenericOwner YES` uses made-up owner details. `make shots` always passes it.
+  - `-HQReduceTransparency YES`, `-HQIncreaseContrast YES`, `-HQReduceMotion YES`
+  - `-HQModule <id>`, `-HQLink hq://<module>/<path>` (for example `hq://gallery/controls`), `-HQOpenPalette YES`
+  - Opening an `hq://` link with `simctl openurl` shows an "Open in HQ?" prompt that can't be tapped from a script, so use `-HQLink`.
+  - simctl can't turn on Reduce Transparency, so screenshots force it with its argument.
+- **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it. Draw the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS.
+- **Sidebar selection:** iPadOS fills the selected row with the tint, which is a bright blue that white text can't meet 4.5:1 on. The sidebar sets `.tint(style.selection)`.
+- **Text:** `Text + Text` is deprecated in SDK 26+. Use interpolation.
+- **`onAppear` order:** a view drawn before a state change can run its `onAppear` after the change. Don't infer state from it. (A detail pane's late `onAppear` once undid the iPad's launch module.) Only modules pushed onto an iPhone stack report themselves visible.
+- **`@State` in SDK 27** may evaluate its initial value again on each re-init, so model `init`s have no side effects. `WindowModel.start(with:)` runs once, on appear.
+- **Bars over scrolling content** (such as the sidebar's Settings footer) use `safeAreaBar`, not `safeAreaInset`, so rows fade under them instead of drawing through.
+- **URLs:** `URLComponents` leaves `&`, `=` and `+` unencoded in query values. `Route` encodes them itself.
+- **Snapshot tests:**
+  - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
+  - The simulator can't load a test bundle from inside `~/Documents` ("Failed to create a bundle instance"), so `make snapshots` uses Xcode's default DerivedData, not `build/`.
+  - Don't put a `.snapshots(record:)` trait on a suite: it overrides `RECORD`.
+  - Give each view a fixed date, calendar and time zone (UTC), so images don't depend on the machine.
+  - Liquid Glass doesn't render in them. `make shots` covers the chrome.
+  - Capsule outlines show faint slivers at their ends in the images. The app draws them cleanly, so ignore them.
+- **Formatting:** `make lint` must pass. `.swift-format` doesn't indent `#if` blocks.
+  - It mangles an `#if` inside a modifier chain, so platform-specific modifiers go in a small `ViewModifier`.
+  - Its `NeverForceUnwrap` rule skips only files that `import Testing`, so test support files import it too.
+- **Module boundaries:** `make test` builds with `--explicit-target-dependency-import-check error`, so importing a module a target doesn't declare fails the build.
 
 ## Commands
 | Command | What it does |
@@ -171,8 +214,17 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make help` | Lists the commands. |
 | `make bootstrap` | Turns on the privacy git hooks. Run once per clone. |
 | `make privacy-check` | Checks staged files and the git identity for personal data and secrets (the pre-commit hook runs this too). |
+| `make gen` | Generates `HQ.xcodeproj` from `project.yml` (XcodeGen). The build targets run it first. |
+| `make build` | Builds for Mac, iPhone and iPad (also `build-mac`, `build-ios`, `build-ipad`). |
+| `make test` | Runs the unit tests on the Mac (`swift test` in `Packages/HQKit`, with the import check). |
+| `make test-scripts` | Tests the privacy check against throwaway repos, with macOS's bash 3.2. |
+| `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
+| `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
+| `make shots` | Builds, then screenshots each time of day, the palette, the gallery, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
+| `make lint` / `make format` | Checks or applies swift-format. |
+| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, snapshots and the three builds. Run it before a commit. |
 
-Planned: `gen`, `build-ios`, `build-mac`, `test`, `snapshots`, `shots`, `lint`, `release`. **When a command starts working, add it here with a one-line description.**
+Planned: `release`. **When a command starts working, add it here with a one-line description.**
 
 ## Environment
 - **Requirements:** macOS 27, Xcode 27.3+ (Swift 6.4), iOS 27 simulators. Node 24 LTS + pnpm for the server (later). Install a watchOS runtime before any Watch work. The owner's machine specifics are in `private/OWNER.md`.
@@ -183,9 +235,8 @@ Planned: `gen`, `build-ios`, `build-mac`, `test`, `snapshots`, `shots`, `lint`, 
 1. **Confirm scope** against PLAN.md and the current phase. If scope changes, update PLAN.md (with the owner's OK).
 2. **Implement** in small vertical slices inside module boundaries.
 3. **Verify before saying "done":**
-   - Build for Mac, iPhone and iPad.
-   - Run unit and snapshot tests.
-   - Look at real screenshots in dark mode, Increase Contrast and Reduce Transparency.
+   - Run `make check`: lint, the Mac, script and Docker tests, the snapshots and the builds for Mac, iPhone and iPad.
+   - Look at real screenshots (`make shots`) in dark mode, Increase Contrast, Reduce Transparency and a large text size.
    - Check the performance budgets in PLAN.md §13.
 4. **Keep it public-safe.** The hooks must pass. Review any new image for personal data.
 5. **Report honestly.** If tests fail or a step was skipped, say so.

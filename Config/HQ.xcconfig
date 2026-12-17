@@ -1,0 +1,21 @@
+// Shared build settings for HQ.
+// Personal values (display names, team, bundle prefix) go in the gitignored
+// Config/Private.xcconfig. Copy Private.xcconfig.example to start one.
+
+// Names. The public app name is "HQ"; the owner's own name stays private.
+HQ_APP_DISPLAY_NAME = HQ
+HQ_OWNER_DISPLAY_NAME =
+HQ_BUNDLE_ID_PREFIX = app.personalhq
+
+// Signing. "Sign to Run Locally" works without an Apple Developer account.
+// After enrolling, set these three in Private.xcconfig.
+HQ_CODE_SIGN_STYLE = Manual
+HQ_CODE_SIGN_IDENTITY = -
+HQ_DEVELOPMENT_TEAM =
+
+// Toolchain (CLAUDE.md: Swift 6 mode, set explicitly).
+SWIFT_VERSION = 6.0
+IPHONEOS_DEPLOYMENT_TARGET = 27.0
+MACOSX_DEPLOYMENT_TARGET = 27.0
+
+#include? "Private.xcconfig"

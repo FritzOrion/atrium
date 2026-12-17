@@ -1,0 +1,114 @@
+#!/bin/bash
+# Screenshots of HQ on the iPhone and iPad simulators: dark mode, Increase Contrast and
+# Reduce Transparency, for each time of day. Output goes to build/shots/ (gitignored).
+# `make shots` builds first. The app runs with generic owner details (-HQGenericOwner), so the
+# images hold no personal data, but review every image before committing one (CLAUDE.md).
+# The simulators' settings are put back as they were when the script ends, even after an error.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+APP="build/DerivedData/Build/Products/Debug-iphonesimulator/HQ.app"
+OUT="build/shots"
+DEVICES="${HQ_SHOT_DEVICES:-iPhone 18 Pro
+iPad Pro 13-inch (M5)}"
+PHASES="${HQ_SHOT_PHASES:-morning day evening night}"
+WAIT="${HQ_SHOT_WAIT:-3}"
+
+[ -d "$APP" ] || { echo "Build the iOS app first: make build-ios" >&2; exit 1; }
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+mkdir -p "$OUT"
+
+# Each line is "<udid> <setting> <value to restore>", or "<udid> status_bar".
+RESTORE=$(mktemp "${TMPDIR:-/tmp}/hq-shots.XXXXXX")
+restore() {
+  while read -r udid setting value; do
+    if [ "$setting" = status_bar ]; then
+      xcrun simctl status_bar "$udid" clear || true
+    else
+      xcrun simctl ui "$udid" "$setting" "$value" || true
+    fi
+  done <"$RESTORE"
+  rm -f "$RESTORE"
+}
+trap restore EXIT
+
+# Changes a simulator UI setting, remembering its first value so `restore` can put it back.
+set_ui() { # udid setting value
+  if ! grep -q "^$1 $2 " "$RESTORE"; then
+    echo "$1 $2 $(xcrun simctl ui "$1" "$2")" >>"$RESTORE"
+  fi
+  xcrun simctl ui "$1" "$2" "$3"
+}
+
+# The newest iOS simulator with this exact name.
+udid_for() {
+  xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+name, best = sys.argv[1], None
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    if ".iOS-" not in runtime:
+        continue
+    parts = []
+    for part in runtime.rsplit(".iOS-", 1)[1].split("-"):
+        if not part.isdigit():
+            break
+        parts.append(int(part))
+    version = tuple(parts)
+    for device in devices:
+        if device["name"] == name and (best is None or version > best[0]):
+            best = (version, device["udid"])
+print(best[1] if best else "")
+' "$1"
+}
+
+slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/-$//'; }
+
+shoot() { # udid name variant phase [launch args...]
+  local udid=$1 name=$2 variant=$3 phase=$4
+  shift 4
+  xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID" \
+    -HQGenericOwner YES -HQDayPhase "$phase" "$@" >/dev/null
+  sleep "$WAIT"
+  xcrun simctl io "$udid" screenshot --type=png "$OUT/$(slug "$name")-$variant-$phase.png" >/dev/null
+  echo "  $(slug "$name")-$variant-$phase.png"
+}
+
+# A here-string, not a pipe, so the loop runs in this shell: `exit` stops the script, and the devices
+# it touches are restored.
+while IFS= read -r device; do
+  [ -n "$device" ] || continue
+  udid=$(udid_for "$device")
+  [ -n "$udid" ] || { echo "No simulator named '$device'" >&2; exit 1; }
+  echo "$device ($udid)"
+  # Booting fails harmlessly when the simulator is already running.
+  xcrun simctl boot "$udid" 2>/dev/null || true
+  xcrun simctl bootstatus "$udid" -b >/dev/null
+  set_ui "$udid" appearance dark
+  set_ui "$udid" increase_contrast disabled
+  set_ui "$udid" content_size large
+  echo "$udid status_bar" >>"$RESTORE"
+  xcrun simctl status_bar "$udid" override --time "09:41" --batteryState charged --batteryLevel 100 \
+    --cellularMode active --cellularBars 4 --wifiBars 3 --operatorName "" ||
+    echo "  (couldn't set the status bar; carrying on)" >&2
+  xcrun simctl install "$udid" "$APP"
+
+  for phase in $PHASES; do shoot "$udid" "$device" dark "$phase"; done
+  shoot "$udid" "$device" palette morning -HQOpenPalette YES
+  shoot "$udid" "$device" gallery morning -HQModule gallery
+  shoot "$udid" "$device" gallery-controls morning -HQLink hq://gallery/controls
+  shoot "$udid" "$device" gallery-samples morning -HQLink hq://gallery/samples
+
+  shoot "$udid" "$device" reduce-transparency morning -HQReduceTransparency YES
+
+  set_ui "$udid" increase_contrast enabled
+  shoot "$udid" "$device" increase-contrast morning
+  set_ui "$udid" increase_contrast disabled
+
+  # A large accessibility text size: nothing may run off the screen or break mid-word.
+  set_ui "$udid" content_size accessibility-large
+  shoot "$udid" "$device" large-text morning
+  shoot "$udid" "$device" large-text-controls morning -HQLink hq://gallery/controls
+  set_ui "$udid" content_size large
+done <<<"$DEVICES"
+echo "Saved to $OUT/"

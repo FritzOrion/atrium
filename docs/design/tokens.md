@@ -1,6 +1,6 @@
 # Design tokens: "Glass & depth" (the default theme)
 
-Until the `DesignSystem` package exists, this file is the source of truth for HQ's look. After that, the package is the source, and this file documents it. The approved mockup ([`dashboard-mockup.html`](dashboard-mockup.html)) shows these tokens in use.
+The `DesignSystem` target in `Packages/HQKit` is now the source of truth for HQ's look (`GlassAndDepthTheme.swift`), and this file documents it. Change both together. The approved mockup ([`dashboard-mockup.html`](dashboard-mockup.html)) shows these tokens in use, and the in-app Design Gallery shows the real components with live contrast ratios.
 
 ## How theming works
 See [ADR 0012](../decisions/0012-themeable-design-system.md).
@@ -19,7 +19,7 @@ See [ADR 0012](../decisions/0012-themeable-design-system.md).
   - the accessibility behaviors (§9)
   - the rule that color is never the only signal
   - the rule that Liquid Glass stays on chrome
-- **Every theme must pass** automated contrast tests, and gets its own snapshot tests.
+- **Every theme must pass** automated contrast tests (`DesignSystemTests/ThemeContrastTests.swift` checks the luminance and contrast rules below), and gets its own snapshot tests.
 
 ## 1. Color
 
@@ -34,6 +34,8 @@ The canvas is dark-only. Still define light variants so system glass can adapt.
 | `canvas.mesh.dusk` | `#09080D` · `#2A140F` · `#1E1030` · `#2A0F24` · `#141833` |
 | `canvas.mesh.night` | `#07080C` · `#141833` · `#1E1030` · `#0B232C` · `#0A0F1E` |
 
+Each palette also has a `glow` for the Today hero's soft radial light: dawn `#FF9A62`, day `#7FA6FF`, dusk `#FF7FB0`, night `#7C74FF`. It peaks at 10% (`surface.heroGlowOpacity`), not the mockup's 26%: at that strength, secondary text under it fell below 4.5:1. Increase Contrast and Reduce Transparency remove it.
+
 **Rules:**
 - **Luminance:** every mesh color must have a relative luminance ≤ 0.017. All of the above pass.
 - **Motion:** the mesh is static or drifts very slowly (a loop of 90 s or more). It's static under Reduce Motion and Low Power Mode.
@@ -42,16 +44,27 @@ The canvas is dark-only. Still define light variants so system glass can adapt.
 ### Surfaces, text and lines
 | Token | Value | Use |
 |---|---|---|
-| `surface.card` | white 6% over the canvas (≈ `#16171B` on base) | Dashboard and module cards |
+| `surface.card` | white 7.5% → 4.8% (top → bottom gradient) over the canvas (≈ `#16171B` on base) | Dashboard and module cards |
+| `surface.hero` | white 10% → 5.2%, plus the palette's `glow` at 10% | The Today hero |
 | `surface.raised` | white 9% | Hover, drag, focused card |
 | `surface.inset` | black 25% | Wells, inputs |
-| `surface.opaque` | `#16171B` | Reduce Transparency fallback |
+| `surface.control` | white 8% (the mockup's 10% left accent labels below 4.5:1 on the hero) | Small buttons and pills |
+| `surface.chip` | white 7% | Tags and count badges |
+| `surface.track` | white 10% (25% under Increase Contrast) | The unfilled part of rings and bars |
+| `surface.scrim` | black 35% | Behind the ⌘K palette |
+| `surface.opaque` / `opaqueRaised` | `#16171B` / `#1E1F24` | Reduce Transparency fallbacks |
 | `stroke.hairline` | white 10% → 4% (top → bottom gradient), 1 pt | Card edges (decorative) |
+| `stroke.raised` | white 14% | Raised cards and the hero |
 | `stroke.strong` | white 40% (≈ 3.7:1) | Increase Contrast, focus rings |
+| `stroke.control` | white 6% | The edge of a small control |
+| `stroke.highlight` | white 35%, fading out by the middle | Light catching a primary button's top edge |
+| `stroke.rule` | white 28% | Decorative rules, such as either side of "That's all for today." |
 | `separator` | white 12% | Dividers |
 | `text.primary` | `#F5F5F7` | ≥ 11:1 on all cards |
 | `text.secondary` | white 60% (75% under Increase Contrast) | ≥ 5.4:1 |
-| `text.tertiary` | white 45% | Large or non-essential text only |
+| `text.secondaryOnFill` | white 75% | Secondary text on anything brighter than a card: chips, badges, controls |
+| `text.tertiary` | white 45% (62% under Increase Contrast) | Large or non-essential text only, such as shortcut hints. Never headers or labels. |
+| `surface.selection` | white 14% (21% under Increase Contrast) | The selected sidebar row, palette row or switch segment, as in the mockup |
 | `status.success` / `warning` / `danger` / `info` | `#4ADE80` / `#FBBF24` / `#FF6B6B` / `#60A5FA` | Always paired with an icon shape. `danger` is ≈ 4.5:1 on the worst card, so use it for icons, badges and larger text. |
 
 ### Module accents
@@ -60,7 +73,12 @@ Each module has three tokens:
 - `fill` for filled or prominent buttons.
 - `onFill` for the label on that fill. All pairs are ≥ 4.5:1.
 
-Store each as an asset-catalog color with an increased-contrast variant. In the sidebar, apply them with `listItemTint(.fixed(…))`. The glyphs are suggestions; check them in the SF Symbols app.
+From those, a theme derives (and may override):
+- `accentHighContrast`: the accent lifted 35% toward white, used under Increase Contrast.
+- `tint`: the accent at 15%, a soft fill behind a chip or a module glyph. `tintStroke` (25%) is its edge, or `stroke.strong` under Increase Contrast.
+- `onTint`: accent text and icons on anything brighter than a card (a tint, a control or the hero), lifted 35% toward white so it keeps 4.5:1 there. Plain `accent` is for cards only.
+
+The contrast tests check every pair. In the sidebar, apply accents with `listItemTint(.fixed(…))`. The glyphs are suggestions; check them in the SF Symbols app.
 
 | Module | Glyph | `accent` | `fill` | `onFill` |
 |---|---|---|---|---|
@@ -77,6 +95,7 @@ Store each as an asset-catalog color with an increased-contrast variant. In the 
 | Brain Training | `brain.head.profile` | `#FF8AC6` | `#D0347F` | white |
 | Journal | `book.closed` | `#E3AEFF` | `#9B45D6` | white |
 | Insights & Reviews | `chart.line.uptrend.xyaxis` | `#F2C48D` | `#F2C48D` | `#0A0B10` |
+| Neutral (shell actions with no module) | — | `#C7CBD4` | `#3A3C44` | `#F5F5F7` |
 
 **Where accents go:**
 - the module's glyph, in the sidebar and on its dashboard cards
@@ -107,33 +126,43 @@ Store each as an asset-catalog color with an increased-contrast variant. In the 
 | `radius.chip` | 6 pt | Tags, small badges |
 | `radius.panel` | 24 pt | ⌘K palette, hero |
 
-## 4. Spacing (4-pt base)
-`2 · 4 · 6 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64`
-
-| Where | Spacing |
+## 4. Spacing and layout (4-pt base)
+| Token | Value |
 |---|---|
-| Card padding | 16 pt (11 pt for tight groups) |
-| Grid gutter | 12 pt (iPhone), 16 pt (iPad/Mac) |
-| Window content inset | 24 pt (Mac), 16 pt (iPhone) |
-| Between bezeled controls | about 12 pt |
-| Around unbezeled controls | about 24 pt |
+| `spacing.xxSmall` · `xSmall` · `small` · `medium` · `large` · `xLarge` · `xxLarge` | 2 · 4 · 8 · 12 · 16 · 24 · 32 pt |
+| `spacing.cardPadding` / `cardPaddingTight` | 16 pt / 11 pt (tight groups) |
+| `spacing.gutter` | 12 pt (compact width, iPhone), 16 pt (iPad, Mac) |
+| `spacing.contentInset` | 16 pt (compact width), 24 pt (iPad, Mac) |
+
+Between bezeled controls leave about 12 pt (`medium`), and around unbezeled controls about 24 pt (`xLarge`).
+
+| Metric | iPhone and iPad | Mac | Use |
+|---|---|---|---|
+| `minimumHitTarget` | 44 pt | 28 pt | Every tappable control |
+| `primaryButtonHeight` / `miniButtonHeight` | 44 / 30 pt | 38 / 24 pt | Buttons |
+| `segmentHeight` | 32 pt | 28 pt | The time-of-day switch |
+| `dashboardColumnMinWidth` | 150 pt (compact), 230 pt | 160 pt (compact), 230 pt | Dashboard columns; larger text widens them |
+| `dashboardRowMinHeight` | 150 pt | 158 pt | Dashboard rows |
+| `contentMaxWidth` / `readableMaxWidth` | 1400 / 560 pt | 1400 / 560 pt | A screen's content / a column of text |
+| `heroSideColumnWidth` / `heroSideBySideMinWidth` | 300 / 680 pt | 300 / 680 pt | The hero's side column, and the width it needs beside it |
 
 ## 5. Typography
 Use system text styles. iOS respects Dynamic Type. macOS has no Dynamic Type, so HQ offers an in-app content scale from 90% to 130%.
 
 | Token | Mac (size/leading) | iOS (default) | Use |
 |---|---|---|---|
-| `display` | 34/40 Semibold | Large Title 34/41 Bold | Hero greeting and time |
-| `metric.xl` | 40 Rounded Semibold, monospaced digits | 44 Rounded Semibold | Readiness, streaks |
-| `title1` | 22/26 Bold | 28/34 Bold | Module titles |
-| `title2` | 17/22 Bold | 22/28 Bold | Section headers |
-| `cardTitle` | 15/20 Semibold (Title 3) | 17/22 Semibold (Headline) | Card titles |
-| `body` | 13/16 (consider 14 in dashboards) | 17/22 | Content |
-| `callout` | 12/15 | 16/21 | Secondary rows |
-| `footnote` | 10/13 | 13/18 | Timestamps, "Updated" |
-| `caption` | 10/13 Medium | 12/16 | Labels; never below 11 pt on iOS |
-| `journal.body` | New York 15/22 | New York 17/26 | Journal entries |
-| `code` | SF Mono 12/16 | SF Mono 15/20 | Code, IDs |
+| `display` | 34 Semibold | Large Title 34/41 Bold | Hero greeting and time |
+| `title1` | 22 Bold | 28/34 Bold | Module titles |
+| `title2` | 17 Bold | 22/28 Bold | Section headers |
+| `cardTitle` | 15 Semibold | 17/22 Semibold (Headline) | Card titles |
+| `body` | 14 | 17/22 | Content |
+| `callout` | 12 | 16/21 | Secondary rows |
+| `footnote` | 11 | 13/18 | Timestamps, "Updated" |
+| `caption` | 11 Medium | 12/16 | Labels |
+| `journal` | New York 15 | New York 17/26 | Journal entries and reflection prompts |
+| `code` | SF Mono 12 | SF Mono 15/20 (Subheadline) | Code, IDs |
+
+Nothing is smaller than 11 pt. Big numbers aren't a text role: `HQMetric` draws them in SF Pro Rounded Semibold with monospaced digits, 44 pt on iOS (it grows with Dynamic Type) and 40 pt on the Mac.
 
 Families: SF Pro for the interface, SF Pro Rounded for numbers, New York for the journal and reflection prompts, and SF Mono for code. Weights stay between Regular and Bold.
 
@@ -163,9 +192,11 @@ There's an in-app "Full / Minimal / Off" setting.
 Never use haptics for passive data changes.
 
 ## 8. Elevation
-In dark mode, shadows alone don't show elevation. Lift comes from luminance plus the stroke.
-- **Card:** white 6% fill + hairline + shadow (black 40%, blur 24, y 8).
-- **Raised or dragged:** white 9% fill + white 14% stroke + shadow (black 50%, blur 32, y 16) + scale 1.02.
+In dark mode, shadows alone don't show elevation. Lift comes from luminance plus the stroke. (SwiftUI's shadow radius is about half a CSS blur.)
+- **Card:** `surface.card` + hairline + shadow (black 40%, radius 12, y 8).
+- **Raised or dragged:** white 9% fill + `stroke.raised` + shadow (black 50%, radius 16, y 16) + scale 1.02.
+- **Hero:** `surface.hero` + `stroke.raised` + shadow (black 45%, radius 20, y 16).
+- **Primary button:** a glow in its own fill color at 38% (radius 11, y 8), only while enabled.
 
 ## 9. Accessibility checklist (every theme, every screen)
 - [ ] **Accessibility settings:**

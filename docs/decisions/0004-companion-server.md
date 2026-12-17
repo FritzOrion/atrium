@@ -1,6 +1,6 @@
 # 0004: A small companion server on Fly.io
 
-- **Status:** Accepted. Built in Phase 3, so nothing is deployed and no accounts are needed until then.
+- **Status:** Accepted, amended by [0013](0013-owner-owns-and-controls-all-data.md) (encrypted fields, backups and retention). Built in Phase 3, so nothing is deployed and no accounts are needed until then.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 

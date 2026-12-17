@@ -580,9 +580,9 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 ## 8. Privacy & security rules
 
-These are non-negotiable and also live in `CLAUDE.md`.
+These are non-negotiable and also live in `CLAUDE.md`. The owner owns and controls all of their data ([ADR 0013](decisions/0013-owner-owns-and-controls-all-data.md)), and [`privacy/data-map.md`](privacy/data-map.md) lists every place it can go.
 
-1. **Journal text is encrypted on the device** before it syncs. A Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should be on (D6); it makes all of iCloud end-to-end encrypted.
+1. **Personal content is encrypted on the device before it syncs:** journal, notes, tasks, habits, workouts, brain scores and AI chats (ADR 0013). Apple sees only record IDs, timestamps and sizes. The journal also gets a Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should still be on (D6): it end-to-end encrypts most of the rest of iCloud, such as backups, Photos, Drive and Notes.
 2. **Health data never goes to iCloud.** The Mac sees only summaries sent through an end-to-end-encrypted relay.
 3. **The server holds only integration data:** account tokens (KMS-encrypted), email metadata with a 30-day expiry, bookings and news. **Never** journal, tasks, notes or health.
 4. **Cloud AI never sees journal text unless you opt in for that request.** The on-device model is the default for personal text.
@@ -590,6 +590,7 @@ These are non-negotiable and also live in `CLAUDE.md`.
 6. **No analytics or tracking SDKs.** Logs never contain email bodies, subjects or tokens.
 7. **No secrets in the repo or the app.** Claude is reached through App Attest, keys you enter go in the Keychain, and server secrets stay in Fly's secret store.
 8. **Everything is exportable, and disconnecting an account deletes its server data.**
+9. **Owner-owned accounts only.** Every service runs in an account the owner owns. AI runs only under no-training terms, never through provider features that store content. Every new integration adds a data-map entry.
 
 ---
 
@@ -799,7 +800,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | C2 | Editor bake-off: native TextKit 2 vs Tiptap | 0 | Checklist passes, plus the owner's "feel" test (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
-| C5 | Is SQLiteData + CloudKit sync reliable across 3 devices? | 0 | No loss in conflict tests; search < 50 ms over 50k items |
+| C5 | Is SQLiteData + CloudKit sync reliable across 3 devices, with personal content encrypted before sync (ADR 0013)? | 0 | No loss in conflict tests; search < 50 ms over 50k items; CloudKit holds only ciphertext and metadata |
 | C6 | Agent toolchain: build → screenshot loop | 0 | Change → verified screenshot in < 3 min |
 | C7 | Shell and module contract | 0 | Two dummy modules plug in with no shell changes |
 | C8 | Safe HTML email rendering | 3 | 50 real newsletters render with no tracker loads, in < 150 ms |
@@ -824,7 +825,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 
 **A feature is done when:**
 1. It builds for Mac, iPhone and iPad (and Watch, where relevant).
-2. Unit tests pass (Swift Testing; TypeScript tests on the server).
+2. Unit tests pass (Swift Testing; TypeScript tests on the server). Tests that need no Apple framework also pass in Docker ([ADR 0014](decisions/0014-tests-in-docker-where-they-fit.md)); `make check` runs every automated lane.
 3. **Snapshot tests** cover dark mode × Increase Contrast × Reduce Transparency × large text.
 4. The accessibility audit passes (VoiceOver labels, contrast, hit targets).
 5. **I have looked at real screenshots on each platform** and compared them with the approved design.
@@ -904,6 +905,8 @@ The owner accepted every recommendation on 17 Dec 2026 ("go with your recommenda
 | **D12** | Journal text and cloud AI | **Per-request opt-in** | [0006](decisions/0006-journal-cloud-ai-opt-in.md) |
 | **D13** | Repository | **Public**, with personal data in a gitignored `private/` folder, blocked by hooks | [0001](decisions/0001-public-repo-private-owner-area.md) |
 | **D14** | Booking pages | **Built in-house** on the companion server | [0010](decisions/0010-in-house-booking.md) |
+| **D15** | Data ownership | **The owner owns and controls everything:** encrypt-before-sync for all personal content, owner-owned accounts, no-training AI terms, a data map | [0013](decisions/0013-owner-owns-and-controls-all-data.md) |
+| **D16** | Where tests run | **Docker where it fits:** the server and HQKit's portable targets in Docker; Apple-framework code on the Mac; clean-room runs in Xcode Cloud | [0014](decisions/0014-tests-in-docker-where-they-fit.md) |
 
 ---
 
