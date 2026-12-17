@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HQ · Today dashboard mockup · Glass &amp; depth v1</title>
+<style>
+/* ---------- Animatable palette (time-of-day canvas) ---------- */
+@property --m1 { syntax: "<color>"; inherits: true; initial-value: #0B0A10; }
+@property --m2 { syntax: "<color>"; inherits: true; initial-value: #241226; }
+@property --m3 { syntax: "<color>"; inherits: true; initial-value: #2A140F; }
+@property --m4 { syntax: "<color>"; inherits: true; initial-value: #1E1030; }
+@property --m5 { syntax: "<color>"; inherits: true; initial-value: #121826; }
+@property --glow { syntax: "<color>"; inherits: true; initial-value: #FF9A62; }
+
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+p, h1, h2, h3, figure { margin: 0; }
+
+/* ---------- Page (follows the viewer's theme; no page background) ---------- */
+.page { display: grid; gap: 26px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif); color: var(--foreground, CanvasText); }
+figcaption { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground, GrayText); }
+figcaption b { color: var(--foreground, CanvasText); font-weight: 600; }
+.fit { position: relative; width: 100%; }
+.fit > .scaled { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+
+.lower { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 620px) { .lower { grid-template-columns: 1fr; } }
+.notes { font-size: 13px; line-height: 1.55; display: grid; gap: 16px; padding-top: 4px; }
+.notes h3 { font-size: 13px; font-weight: 650; margin-bottom: 2px; }
+.notes p { color: var(--muted-foreground, GrayText); }
+.notes p b { color: var(--foreground, CanvasText); font-weight: 600; }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.swatch { display: grid; gap: 5px; text-align: left; font-size: 11.5px; color: var(--muted-foreground, GrayText); border-radius: 10px; padding: 4px; }
+.swatch i { display: block; height: 30px; border-radius: 7px; border: 1px solid rgba(127,127,127,.25);
+  background: radial-gradient(60% 90% at 10% 0%, var(--s2), transparent 75%), radial-gradient(55% 90% at 95% 10%, var(--s3), transparent 75%), radial-gradient(70% 90% at 80% 100%, var(--s4), transparent 78%), radial-gradient(60% 90% at 25% 100%, var(--s5), transparent 75%), var(--s1) !important; }
+.swatch[aria-pressed="true"] { color: var(--foreground, CanvasText); background: color-mix(in srgb, var(--foreground, CanvasText) 7%, transparent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips span { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 8px 3px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--foreground, CanvasText) 14%, transparent); color: var(--foreground, CanvasText); }
+.chips span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.notes kbd { font: 600 11px var(--font-mono, ui-monospace, monospace); padding: 1px 5px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--foreground, CanvasText) 20%, transparent); }
+:focus-visible { outline: 2px solid #93AEFF; outline-offset: 2px; }
+
+/* ---------- HQ app tokens ---------- */
+.hq {
+  --text: #F5F5F7; --text-2: rgba(245,245,247,.62); --text-3: rgba(245,245,247,.42);
+  --hair: rgba(255,255,255,.085); --hair-2: rgba(255,255,255,.14);
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
+  --a-today: #93AEFF; --f-today: #3A6BF5; --a-assist: #BFA3FF; --a-plan: #5EDB9A; --a-tasks: #64B5FF;
+  --a-cal: #FF8A80; --a-book: #3FD3C6; --a-imp: #FFD15C; --a-mail: #6FCDF7; --a-news: #FFA66B;
+  --a-gym: #C6F45A; --a-brain: #FF8AC6; --f-brain: #D0347F; --a-journal: #E3AEFF; --a-insight: #F2C48D;
+  --onfill: #0A0B10;
+  font-family: var(--ui); color: var(--text); -webkit-font-smoothing: antialiased;
+  /* Dawn (default) */
+  --m1: #0B0A10; --m2: #241226; --m3: #2A140F; --m4: #1E1030; --m5: #121826; --glow: #FF9A62;
+  transition: --m1 2s ease, --m2 2s ease, --m3 2s ease, --m4 2s ease, --m5 2s ease, --glow 2s ease;
+}
+.hq[data-mode="day"]     { --m1: #080B10; --m2: #10213A; --m3: #0B232C; --m4: #141833; --m5: #0A2633; --glow: #7FA6FF; }
+.hq[data-mode="evening"] { --m1: #09080D; --m2: #2A140F; --m3: #1E1030; --m4: #2A0F24; --m5: #141833; --glow: #FF7FB0; }
+.hq[data-mode="night"]   { --m1: #07080C; --m2: #141833; --m3: #1E1030; --m4: #0B232C; --m5: #0A0F1E; --glow: #7C74FF; }
+@media (prefers-reduced-motion: reduce) { .hq { transition-duration: .2s; } }
+.hq.preload { transition: none !important; }
+
+/* Variant content per time of day */
+.hq[data-mode="morning"] [data-v]:not([data-v~="morning"]),
+.hq[data-mode="day"]     [data-v]:not([data-v~="day"]),
+.hq[data-mode="evening"] [data-v]:not([data-v~="evening"]),
+.hq[data-mode="night"]   [data-v]:not([data-v~="night"]) { display: none !important; }
+.swap-in { animation: swapIn .32s ease both; }
+@keyframes swapIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .swap-in { animation: fadeIn .2s ease both; } @keyframes fadeIn { from { opacity: 0; } } }
+
+.canvas { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(46% 58% at 8% 4%, var(--m2), transparent 72%),
+    radial-gradient(42% 54% at 94% 8%, var(--m3), transparent 72%),
+    radial-gradient(58% 62% at 80% 98%, var(--m4), transparent 74%),
+    radial-gradient(48% 58% at 22% 92%, var(--m5), transparent 72%),
+    radial-gradient(70% 55% at 55% 42%, color-mix(in srgb, var(--m2) 55%, transparent), transparent 80%),
+    var(--m1);
+}
+.grain { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .06; mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+
+/* Liquid Glass: chrome and floating controls only */
+.glass { position: relative; background: linear-gradient(180deg, rgba(255,255,255,.115), rgba(255,255,255,.045));
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 10px 34px rgba(0,0,0,.42); }
+.glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(255,255,255,.42), rgba(255,255,255,.08) 28%, rgba(255,255,255,.03) 60%, rgba(255,255,255,.20));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Mac window ---------- */
+.mac { width: 1360px; }
+.window { position: relative; border-radius: 22px; display: grid; grid-template-columns: 258px minmax(0, 1fr);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 30px 70px rgba(0,0,0,.5); background: var(--m1); }
+.sidebar { margin: 10px 0 10px 10px; border-radius: 18px; padding: 14px 10px 10px; display: flex; flex-direction: column; z-index: 1; }
+.traffic { display: flex; gap: 8px; padding: 2px 8px 18px; }
+.traffic i { width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); }
+.traffic i:nth-child(2) { background: #FEBC2E; } .traffic i:nth-child(3) { background: #28C840; }
+.nav-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 31px; padding: 0 10px; border-radius: 9px; font-size: 13.5px; text-align: left; }
+.nav-item .ic { width: 17px; height: 17px; color: var(--c); }
+.nav-item .count { margin-left: auto; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.nav-item .dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--a-insight); }
+.nav-item.is-active { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); font-weight: 600; }
+.nav-group { margin-top: 14px; }
+.nav-label { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 0 10px 5px; }
+.sidebar-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hair); }
+
+.content { position: relative; padding: 12px 24px 22px; min-width: 0; z-index: 1; }
+.toolbar { display: flex; align-items: center; gap: 12px; height: 50px; margin-bottom: 12px; }
+.toolbar h1 { font: 700 22px/26px var(--display); letter-spacing: -.01em; }
+.toolbar .date { font-size: 13px; color: var(--text-2); padding-top: 3px; }
+.tools { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.pill { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+.pill.search { width: 270px; color: var(--text-2); }
+.pill.search kbd { margin-left: auto; font: 500 11.5px var(--ui); color: var(--text-3); }
+.pill.round { width: 34px; padding: 0; justify-content: center; }
+.pill.round .ic { color: var(--a-assist); width: 17px; height: 17px; }
+
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; grid-auto-rows: minmax(158px, auto); }
+.s3 { grid-column: span 3; } .s6 { grid-column: span 6; } .r2 { grid-row: span 2; }
+
+/* Smoked cards (content tier: no glass) */
+.card { position: relative; border-radius: 18px; padding: 15px 16px 14px; background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.048));
+  border: 1px solid var(--hair); box-shadow: 0 8px 24px rgba(0,0,0,.40); display: flex; flex-direction: column; min-width: 0; }
+.card-h { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; min-width: 0; }
+.card-h .ic { color: var(--c); }
+.card-h h2 { font: 600 15px/20px var(--ui); letter-spacing: -.005em; white-space: nowrap; }
+.card-h .meta { margin-left: auto; font-size: 12px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-2); }
+.foot { margin-top: auto; padding-top: 9px; font-size: 12px; color: var(--text-2); }
+.mini { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); white-space: nowrap; flex: none; }
+.btn { height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; flex: none; color: var(--onfill); background: var(--c); }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Hero */
+.hero { grid-column: 1 / -1; position: relative; overflow: hidden; border-radius: 24px; padding: 18px 24px 10px;
+  background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.052)); border: 1px solid var(--hair-2); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+.hero::before { content: ""; position: absolute; right: -8%; top: -70%; width: 62%; height: 190%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 26%, transparent), transparent); }
+.hero-top { position: relative; display: flex; align-items: center; gap: 12px; }
+.eyebrow { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 7px; }
+.eyebrow .ic { width: 15px; height: 15px; }
+.seg { margin-left: auto; display: flex; padding: 3px; gap: 2px; border-radius: 999px; }
+.seg button { height: 28px; padding: 0 11px 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.seg button .ic { width: 14px; height: 14px; }
+.seg button[aria-pressed="true"] { color: var(--text); background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); font-weight: 600; }
+.hero-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; margin-top: 6px; }
+.hero h2.display { font: 600 34px/40px var(--display); letter-spacing: -.022em; margin-bottom: 12px; }
+.brief-h { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--a-assist); margin-bottom: 6px; }
+.brief-h .ic { width: 14px; height: 14px; }
+.brief li { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 4px 0 4px 16px; font-size: 15px; line-height: 21px; }
+.brief li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.src { margin-left: 2px; flex: none; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.byline { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 12px; color: var(--text-3); }
+.byline button { color: var(--text-3); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
+.byline button:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.thumb { width: 14px; height: 14px; } .thumb.down { transform: scaleY(-1); }
+.side { border-left: 1px solid var(--hair); padding-left: 24px; display: flex; flex-direction: column; }
+.side h3 { font: 600 15px/20px var(--ui); margin-bottom: 2px; }
+.side .sub { font-size: 12.5px; color: var(--text-2); margin-bottom: 10px; }
+.steps li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; padding: 4px 0; color: var(--text); }
+.steps li b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--rounded); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hair-2); flex: none; }
+.primary { margin-top: auto; align-self: flex-start; height: 38px; padding: 0 20px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #fff;
+  background: linear-gradient(180deg, #5584FF, var(--f-today)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 22px rgba(58,107,245,.38); display: inline-flex; align-items: center; gap: 8px; }
+.primary .ic { width: 15px; height: 15px; }
+.ghost { margin-top: auto; align-self: flex-start; height: 36px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.now-label { font: 600 12px var(--ui); color: var(--a-today); letter-spacing: .02em; }
+.now-title { display: flex; align-items: baseline; gap: 16px; margin: 2px 0 10px; }
+.now-title h2 { font: 600 30px/36px var(--display); letter-spacing: -.02em; }
+.count-big { margin-left: auto; font: 600 30px/36px var(--rounded); font-variant-numeric: tabular-nums; }
+.count-big small { font: 500 13px var(--ui); color: var(--text-2); margin-left: 6px; }
+.prog { height: 6px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; margin-bottom: 14px; }
+.prog i { display: block; height: 100%; width: 58%; border-radius: inherit; background: linear-gradient(90deg, #5584FF, var(--a-today)); }
+.next-row { display: flex; align-items: center; gap: 12px; font-size: 14.5px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--hair); }
+.next-row .k { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rows3 li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; padding: 5px 0; }
+.rows3 .ic { width: 16px; height: 16px; color: var(--c); }
+.serif-q { font: italic 400 17px/24px var(--serif); color: var(--text); margin-top: 10px; }
+.arcwrap { position: relative; height: 74px; margin-top: 4px; }
+.arcwrap svg { position: absolute; inset: 0; overflow: visible; }
+.arc-lab { position: absolute; bottom: 0; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.arc-now { position: absolute; transform: translate(-50%, -100%); font: 600 11px var(--ui); color: var(--text); white-space: nowrap; padding-bottom: 9px; }
+
+/* Agenda */
+.ev { display: grid; grid-template-columns: 44px 3px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 7px 0; }
+.ev + .ev { border-top: 1px solid rgba(255,255,255,.05); }
+.ev-time { font-size: 13px; font-variant-numeric: tabular-nums; line-height: 18px; }
+.ev-time span { display: block; color: var(--text-3); font-size: 12px; }
+.ev-bar { align-self: stretch; border-radius: 3px; background: var(--c); min-height: 34px; }
+.ev-body { min-width: 0; line-height: 18px; }
+.ev-body b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-body span { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .mini { margin-top: 3px; }
+.ev.past { opacity: .4; }
+.ev.past .mini { display: none; }
+.ev.is-now .ev-body b::after { content: "Now"; margin-left: 7px; font-size: 10.5px; font-weight: 700; color: var(--onfill); background: var(--a-today); padding: 1px 6px; border-radius: 5px; vertical-align: 1px; }
+
+/* Top 3 */
+.todo li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+.chk { width: 18px; height: 18px; border-radius: 50%; flex: none; margin-top: 1px; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--a-tasks) 75%, transparent); display: grid; place-items: center; }
+.chk.on { background: var(--a-tasks); box-shadow: none; }
+.chk svg { width: 14px; height: 14px; fill: none; stroke: var(--onfill); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.todo b { display: block; font-size: 14px; font-weight: 500; line-height: 19px; }
+.todo span { display: block; font-size: 12px; color: var(--text-2); }
+.todo .done b { color: var(--text-3); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.3); }
+.todo .due { color: var(--a-imp); }
+
+/* Habits */
+.rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.ring { position: relative; width: 40px; height: 40px; margin: 0 auto 5px; }
+.ring svg { width: 40px; height: 40px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 4.5; }
+.ring .trk { stroke: rgba(94,219,154,.16); }
+.ring .val { stroke: var(--a-plan); stroke-linecap: round; }
+.ring.full .val { stroke-dasharray: 100 0 !important; }
+.ring.full::after { content: ""; position: absolute; left: 15px; top: 15px; width: 10px; height: 5px; border: 2.2px solid var(--a-plan); border-top: 0; border-right: 0; transform: rotate(-45deg); }
+.rings span { display: block; font-size: 11.5px; color: var(--text-2); }
+.auto { font-size: 11px; font-weight: 600; color: var(--a-plan); }
+
+/* Readiness */
+.ready { display: flex; align-items: center; gap: 12px; }
+.ready-num { font: 600 40px/40px var(--rounded); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ready-lab b { display: block; font-size: 13px; font-weight: 600; }
+.ready-lab span { display: block; font-size: 11.5px; color: var(--text-2); }
+.band { position: relative; height: 6px; border-radius: 9px; background: rgba(255,255,255,.08); margin: 11px 0 4px; }
+.band .range { position: absolute; left: 34%; width: 38%; top: 0; bottom: 0; border-radius: 9px; background: color-mix(in srgb, var(--a-gym) 35%, transparent); }
+.band .mark { position: absolute; left: 61%; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--a-gym); box-shadow: 0 0 0 2px rgba(10,11,16,.6); }
+.session { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hair); }
+.session b { display: block; font-size: 13.5px; font-weight: 600; }
+.session span { display: block; font-size: 12px; color: var(--text-2); }
+.session .btn { margin-left: auto; }
+
+/* Important */
+.imp li { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
+.imp li + li { border-top: 1px solid rgba(255,255,255,.05); }
+.badge-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c) 16%, transparent); }
+.badge-ic .ic { color: var(--c); width: 15px; height: 15px; }
+.imp-body { min-width: 0; flex: 1; }
+.imp-body b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-body span { display: block; font-size: 12px; color: var(--text-2); }
+.acts { display: flex; gap: 6px; flex: none; }
+.quiet { flex: 1; display: grid; place-content: center; text-align: center; gap: 4px; }
+.quiet b { font-size: 15px; font-weight: 600; }
+.quiet span { font-size: 12.5px; color: var(--text-2); }
+
+/* Check in + Journal */
+.moods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mood { height: 30px; border-radius: 9px; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--hair); }
+.mood::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.week { display: flex; align-items: center; gap: 5px; margin-top: 12px; }
+.week span { width: 14px; height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--c) 70%, transparent); }
+.week span.today { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28); }
+.week em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--text-3); }
+.prompt { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hair); }
+.prompt p { font: italic 400 15px/20px var(--serif); flex: 1; }
+.prompt .mini { color: var(--a-journal); }
+
+/* News */
+.news li { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 3.5px 0; font-size: 14px; }
+.topic { font-size: 11px; font-weight: 600; color: var(--text-2); justify-self: start; padding: 1px 7px; border-radius: 6px; background: rgba(255,255,255,.07); }
+.topic.new { color: var(--a-news); background: color-mix(in srgb, var(--a-news) 15%, transparent); }
+.news .srcs { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Brain */
+.brain-row { display: flex; align-items: center; gap: 10px; }
+.brain-row b { display: block; font-size: 14px; font-weight: 600; }
+.brain-row span { display: block; font-size: 12px; color: var(--text-2); }
+.brain-row .btn { margin-left: auto; color: #fff; background: var(--f-brain); }
+.spark { width: 100%; height: 52px; margin: 12px 0 2px; display: block; }
+
+/* Weather */
+.wx-now { display: flex; align-items: center; gap: 12px; }
+.wx-now .deg { font: 600 38px/38px var(--rounded); letter-spacing: -.02em; }
+.wx-now b { display: block; font-size: 13.5px; font-weight: 600; }
+.wx-now span { display: block; font-size: 12px; color: var(--text-2); }
+.wx-now .ic { margin-left: auto; width: 30px; height: 30px; color: var(--text-2); stroke-width: 1.5; }
+.hours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); text-align: center; margin-top: 10px; gap: 2px; }
+.hours li { display: grid; gap: 3px; justify-items: center; font-size: 11.5px; color: var(--text-2); }
+.hours li b { font-size: 12.5px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hours .ic { width: 15px; height: 15px; }
+.hours .snow .ic { color: #9FD2FF; }
+
+.finish { display: flex; align-items: center; gap: 16px; margin-top: 22px; color: var(--text-2); font-size: 12.5px; }
+.finish::before, .finish::after { content: ""; flex: 1; height: 1px; }
+.finish::before { background: linear-gradient(90deg, transparent, rgba(255,255,255,.28)); }
+.finish::after { background: linear-gradient(90deg, rgba(255,255,255,.28), transparent); }
+.finish b { color: var(--text); font-weight: 600; font-size: 13.5px; margin-right: 8px; }
+.hq[data-mode="night"] .grid > .card { filter: saturate(.85) brightness(.92); }
+
+/* Command palette (floating glass) */
+.palette { position: absolute; inset: 0; z-index: 5; border-radius: inherit; background: rgba(4,5,8,.38); display: flex; justify-content: center; align-items: flex-start; padding-top: 104px; }
+.palette[hidden] { display: none; }
+.palette-panel { width: 620px; border-radius: 24px; padding: 8px; }
+.palette input { width: 100%; height: 48px; border: 0; outline: 0; background: transparent; color: var(--text); font: 400 17px var(--ui); padding: 0 14px 0 42px; }
+.palette .in { position: relative; border-bottom: 1px solid var(--hair); margin-bottom: 6px; }
+.palette .in .ic { position: absolute; left: 14px; top: 16px; color: var(--text-2); }
+.palette .grp { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 8px 12px 4px; }
+.palette li { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.palette li .ic { color: var(--c); }
+.palette li.sel { background: rgba(255,255,255,.11); }
+.palette li kbd { margin-left: auto; font: 500 12px var(--ui); color: var(--text-3); }
+
+/* ---------- iPhone ---------- */
+.phone { width: 414px; padding: 12px; border-radius: 62px; background: linear-gradient(160deg, #2A2C33, #121318 40%, #1C1D22);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08), inset 0 0 0 1.5px rgba(255,255,255,.08), 0 26px 60px rgba(0,0,0,.45); }
+.screen { position: relative; height: 844px; border-radius: 50px; overflow: hidden; background: var(--m1); }
+.island { position: absolute; top: 11px; left: 50%; width: 124px; height: 36px; margin-left: -62px; border-radius: 20px; background: #000; z-index: 4; }
+.status { position: relative; z-index: 3; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 34px 0 40px; font: 600 16px var(--ui); }
+.status .sicons { display: flex; gap: 6px; align-items: center; }
+.pscroll { position: relative; z-index: 1; padding: 6px 16px 0; }
+.ptitle h1 { font: 700 34px/41px var(--display); letter-spacing: -.01em; }
+.ptitle p { font-size: 15px; color: var(--text-2); margin-bottom: 14px; }
+.phero { border-radius: 22px; padding: 16px; background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.055)); border: 1px solid var(--hair-2); position: relative; overflow: hidden; }
+.phero::before { content: ""; position: absolute; right: -30%; top: -60%; width: 90%; height: 160%; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 24%, transparent), transparent); pointer-events: none; }
+.phero > * { position: relative; }
+.phero .eyebrow { font-size: 13px; margin-bottom: 4px; }
+.phero h2 { font: 600 22px/28px var(--display); letter-spacing: -.015em; margin-bottom: 8px; }
+.phero li { position: relative; padding: 3px 0 3px 14px; font-size: 15px; line-height: 20px; }
+.phero li::before { content: ""; position: absolute; left: 1px; top: 11px; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.phero .primary { width: 100%; justify-content: center; height: 44px; margin-top: 12px; font-size: 16px; }
+.pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.pcard { border-radius: 20px; padding: 14px; background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.048)); border: 1px solid var(--hair); min-height: 170px; display: flex; flex-direction: column; }
+.pcard .card-h { margin-bottom: 9px; }
+.pcard .card-h h2 { font-size: 15px; }
+.pcard.wide { grid-column: 1 / -1; min-height: 150px; }
+.pcard .todo b { font-size: 14px; }
+.tabbar { position: absolute; z-index: 3; left: 16px; right: 16px; bottom: 26px; display: flex; gap: 10px; align-items: center; }
+.tabs { flex: 1; height: 62px; border-radius: 999px; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; }
+.tab { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 500; color: var(--text-2); border-radius: 999px; }
+.tab .ic { width: 22px; height: 22px; }
+.tab.on { color: var(--a-today); background: rgba(255,255,255,.12); }
+.fab { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; }
+.fab::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(191,163,255,.55), rgba(124,77,235,.35)); }
+.fab .ic { position: relative; z-index: 1; width: 24px; height: 24px; color: #fff; }
+.homebar { position: absolute; z-index: 4; bottom: 8px; left: 50%; width: 140px; height: 5px; margin-left: -70px; border-radius: 3px; background: rgba(255,255,255,.75); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.6V19a1 1 0 0 0 1 1h3.5v-5h3v5H17a1 1 0 0 0 1-1V9.6"/></symbol>
+  <symbol id="i-assist" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 2.5c.7 4.5 2.4 6.2 6.9 6.9-4.5.7-6.2 2.4-6.9 6.9-.7-4.5-2.4-6.2-6.9-6.9 4.5-.7 6.2-2.4 6.9-6.9z"/><path fill="currentColor" stroke="none" d="M18.5 14.2c.3 1.9.9 2.5 2.8 2.8-1.9.3-2.5.9-2.8 2.8-.3-1.9-.9-2.5-2.8-2.8 1.9-.3 2.5-.9 2.8-2.8z"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M5.5 4v16"/><rect x="9" y="5" width="11" height="5.5" rx="1.8"/><rect x="9" y="13.5" width="7" height="5.5" rx="1.8"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.4 12.3l2.5 2.5 4.8-5.3"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M10.2 13.8a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1.1 1.1"/><path d="M13.8 10.2a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1.1-1.1"/></symbol>
+  <symbol id="i-imp" viewBox="0 0 24 24"><path d="M7 15.5V11a5 5 0 0 1 10 0v4.5l1.6 2.1H5.4z"/><path d="M10.2 20.2a2 2 0 0 0 3.6 0"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M4.6 7.6l7.4 5.4 7.4-5.4"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="13" height="15" rx="2.2"/><path d="M16.5 8.5H19a1.5 1.5 0 0 1 1.5 1.5v7.5a2 2 0 0 1-4 0M7 8.5h6M7 12h6M7 15.5h4"/></symbol>
+  <symbol id="i-gym" viewBox="0 0 24 24"><path d="M6.5 7.5v9M17.5 7.5v9M3.6 10v4M20.4 10v4M6.5 12h11"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5.2a2.9 2.9 0 0 0-5.4-.9 3 3 0 0 0-2.3 4.1 3 3 0 0 0 .2 5.3 3 3 0 0 0 2.6 4.4A2.9 2.9 0 0 0 12 19.5z"/><path d="M12 5.2a2.9 2.9 0 0 1 5.4-.9 3 3 0 0 1 2.3 4.1 3 3 0 0 1-.2 5.3 3 3 0 0 1-2.6 4.4 2.9 2.9 0 0 1-4.9 1.4"/><path d="M12 5.2v14.3"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M5.5 4.5h10a3 3 0 0 1 3 3v12h-10.5a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M5.5 17a2.5 2.5 0 0 1 2.5-2.5h10.5M9.5 8.5h5"/></symbol>
+  <symbol id="i-insight" viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 15l4-4.4 3.4 3 5.6-6.6"/><path d="M15 7h3.5v3.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9.5M18.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="16" cy="7" r="2.3"/><circle cx="10" cy="17" r="2.3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M3.5 19h17M7 19a5 5 0 0 1 10 0M12 4v5.5M9.6 6.4L12 4l2.4 2.4M5 12.5l1.4 1M19 12.5l-1.4 1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></symbol>
+  <symbol id="i-sunset" viewBox="0 0 24 24"><path d="M3.5 19h17M7 19a5 5 0 0 1 10 0M12 4v5.5M9.6 7.1L12 9.5l2.4-2.4M5 12.5l1.4 1M19 12.5l-1.4 1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.6 7.6 0 1 1 9.4 4.5a6.1 6.1 0 0 0 10.1 10.1z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.5 18.5h9.2a3.9 3.9 0 0 0 .5-7.8 5.4 5.4 0 0 0-10.5 1A3.4 3.4 0 0 0 7.5 18.5z"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3.5v17M4.6 7.7l14.8 8.6M4.6 16.3l14.8-8.6M9.6 4.8L12 7l2.4-2.2M9.6 19.2L12 17l2.4 2.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-roll" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.5l2.4-7.1A1.6 1.6 0 0 1 7.9 5.3h8.2a1.6 1.6 0 0 1 1.5 1.1l2.4 7.1V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.6l1 2h4.8l1-2H20"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="2"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="2"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="2"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 5.6v12.8a.9.9 0 0 0 1.4.8l10-6.4a.9.9 0 0 0 0-1.6l-10-6.4A.9.9 0 0 0 8 5.6z"/></symbol>
+  <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7.5 10.5v9H5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM7.5 10.5l3.4-6.2a1.7 1.7 0 0 1 3.1 1.2l-.7 3.5h5a2 2 0 0 1 2 2.3l-1.1 6.2a2 2 0 0 1-2 1.5H7.5"/></symbol>
+  <symbol id="i-breath" viewBox="0 0 24 24"><path d="M3.5 9h11a3 3 0 1 0-3-3M3.5 13h15a3 3 0 1 1-3 3M3.5 17h6"/></symbol>
+</svg>
+
+<div class="page">
+
+  <!-- ================= MAC ================= -->
+  <figure>
+    <div class="fit" data-w="1360" style="aspect-ratio: 1360 / 1040">
+      <div class="scaled hq mac preload" data-mode="morning">
+        <div class="window">
+          <div class="canvas"></div>
+          <div class="grain"></div>
+
+          <aside class="sidebar glass" aria-label="Modules">
+            <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+            <nav>
+              <button class="nav-item is-active" style="--c:var(--a-today)" aria-current="page"><svg class="ic"><use href="#i-today"/></svg>Today</button>
+              <button class="nav-item" style="--c:var(--a-assist)"><svg class="ic"><use href="#i-assist"/></svg>Assistant</button>
+              <div class="nav-group"><div class="nav-label">Plan</div>
+                <button class="nav-item" style="--c:var(--a-plan)"><svg class="ic"><use href="#i-plan"/></svg>Planner &amp; Habits</button>
+                <button class="nav-item" style="--c:var(--a-tasks)"><svg class="ic"><use href="#i-tasks"/></svg>Tasks &amp; Notes<span class="count">2</span></button>
+                <button class="nav-item" style="--c:var(--a-cal)"><svg class="ic"><use href="#i-cal"/></svg>Calendar</button>
+                <button class="nav-item" style="--c:var(--a-book)"><svg class="ic"><use href="#i-book"/></svg>Booking<span class="count">1</span></button>
+              </div>
+              <div class="nav-group"><div class="nav-label">Inbox</div>
+                <button class="nav-item" style="--c:var(--a-imp)"><svg class="ic"><use href="#i-imp"/></svg>Important<span class="count">3</span></button>
+                <button class="nav-item" style="--c:var(--a-mail)"><svg class="ic"><use href="#i-mail"/></svg>Email<span class="count">4</span></button>
+                <button class="nav-item" style="--c:var(--a-news)"><svg class="ic"><use href="#i-news"/></svg>News</button>
+              </div>
+              <div class="nav-group"><div class="nav-label">Body &amp; Mind</div>
+                <button class="nav-item" style="--c:var(--a-gym)"><svg class="ic"><use href="#i-gym"/></svg>Workouts</button>
+                <button class="nav-item" style="--c:var(--a-brain)"><svg class="ic"><use href="#i-brain"/></svg>Brain Training</button>
+              </div>
+              <div class="nav-group"><div class="nav-label">Reflect</div>
+                <button class="nav-item" style="--c:var(--a-journal)"><svg class="ic"><use href="#i-journal"/></svg>Journal</button>
+                <button class="nav-item" style="--c:var(--a-insight)"><svg class="ic"><use href="#i-insight"/></svg>Insights &amp; Reviews<span class="dot" aria-label="Review due"></span></button>
+              </div>
+            </nav>
+            <div class="sidebar-foot"><button class="nav-item" style="--c:var(--text-2)"><svg class="ic"><use href="#i-settings"/></svg>Settings</button></div>
+          </aside>
+
+          <section class="content">
+            <header class="toolbar">
+              <h1>Today</h1><span class="date">Thursday, 17 December</span>
+              <div class="tools">
+                <button class="pill glass">Edit</button>
+                <button class="pill glass search" data-open-palette><svg class="ic"><use href="#i-search"/></svg>Search or ask<kbd>⌘K</kbd></button>
+                <button class="pill glass round" aria-label="Ask the Assistant"><svg class="ic"><use href="#i-assist"/></svg></button>
+              </div>
+            </header>
+
+            <div class="grid">
+              <!-- HERO -->
+              <section class="hero" aria-label="Today hero">
+                <div class="hero-top">
+                  <p class="eyebrow">
+                    <span data-v="morning"><svg class="ic"><use href="#i-cloud"/></svg></span><span data-v="morning">4° and cloudy · sunrise 08:01</span>
+                    <span data-v="day">13:20 · 7° and cloudy</span>
+                    <span data-v="evening">19:40 · 3° · light snow from 21:00</span>
+                    <span data-v="night">22:30 · 1° · snowing</span>
+                  </p>
+                  <div class="seg glass" role="group" aria-label="Time of day">
+                    <button data-set-mode="morning" aria-pressed="true"><svg class="ic"><use href="#i-sunrise"/></svg>Morning</button>
+                    <button data-set-mode="day" aria-pressed="false"><svg class="ic"><use href="#i-sun"/></svg>Day</button>
+                    <button data-set-mode="evening" aria-pressed="false"><svg class="ic"><use href="#i-sunset"/></svg>Evening</button>
+                    <button data-set-mode="night" aria-pressed="false"><svg class="ic"><use href="#i-moon"/></svg>Night</button>
+                  </div>
+                </div>
+
+                <!-- Morning: Plan -->
+                <div class="hero-body swap" data-v="morning">
+                  <div>
+                    <h2 class="display">Good morning.</h2>
+                    <p class="brief-h"><svg class="ic"><use href="#i-assist"/></svg>Your brief</p>
+                    <ul class="brief">
+                      <li>Three meetings today. The design review at 10:00 is first.<span class="src" style="--c:var(--a-cal)">Calendar</span></li>
+                      <li>Two tasks are due today: the studio invoice and booking the dentist.<span class="src" style="--c:var(--a-tasks)">Tasks</span></li>
+                      <li>Readiness is 72, inside your normal range, so tonight's pull session fits.<span class="src" style="--c:var(--a-gym)">Health</span></li>
+                    </ul>
+                    <p class="byline">Written on this Mac at 06:58 from Calendar, Tasks and Health <button aria-label="Helpful"><svg class="ic thumb"><use href="#i-thumb"/></svg></button><button aria-label="Not helpful"><svg class="ic thumb down"><use href="#i-thumb"/></svg></button></p>
+                  </div>
+                  <div class="side">
+                    <h3>Plan my day</h3>
+                    <p class="sub">About 3 minutes</p>
+                    <ol class="steps">
+                      <li><b>1</b>Review today's agenda</li>
+                      <li><b>2</b>Confirm your Top 3</li>
+                      <li><b>3</b>Look over habits</li>
+                      <li><b>4</b>Set an intention</li>
+                    </ol>
+                    <button class="primary"><svg class="ic"><use href="#i-play"/></svg>Plan my day</button>
+                  </div>
+                </div>
+
+                <!-- Day: Now / Next -->
+                <div class="hero-body swap" data-v="day">
+                  <div>
+                    <p class="now-label">NOW · TIME BLOCK</p>
+                    <div class="now-title"><h2>Deep work: review the HQ plan</h2><span class="count-big">38:12<small>left</small></span></div>
+                    <div class="prog"><i></i></div>
+                    <div class="next-row"><span class="k">NEXT</span><b>14:00</b><span>1:1 with Sam · Microsoft Teams</span><span class="muted" style="margin-left:auto">in 40 min</span><button class="mini">Join</button></div>
+                  </div>
+                  <div class="side">
+                    <h3>Top 3</h3>
+                    <p class="sub">1 of 3 done</p>
+                    <ul class="rows3">
+                      <li style="--c:var(--a-tasks)"><svg class="ic"><use href="#i-check"/></svg><span class="muted">Review the HQ plan</span></li>
+                      <li style="--c:var(--text-3)"><svg class="ic"><use href="#i-tasks"/></svg>Send the studio invoice</li>
+                      <li style="--c:var(--text-3)"><svg class="ic"><use href="#i-tasks"/></svg>Book the dentist</li>
+                    </ul>
+                    <button class="primary"><svg class="ic"><use href="#i-play"/></svg>Start focus</button>
+                  </div>
+                </div>
+
+                <!-- Evening: Shut down -->
+                <div class="hero-body swap" data-v="evening">
+                  <div>
+                    <h2 class="display">Time to shut down.</h2>
+                    <ul class="rows3">
+                      <li style="--c:var(--a-plan)"><svg class="ic"><use href="#i-check"/></svg>Done today: 6 tasks, 4 of 5 habits, and your pull session</li>
+                      <li style="--c:var(--a-imp)"><svg class="ic"><use href="#i-roll"/></svg>Didn't get to: Book the dentist <button class="mini" style="margin-left:6px">Move to tomorrow</button></li>
+                      <li style="--c:var(--a-today)"><svg class="ic"><use href="#i-arrow"/></svg>Tomorrow starts with Team stand-up at 09:00</li>
+                    </ul>
+                    <p class="serif-q">What went well today?</p>
+                  </div>
+                  <div class="side">
+                    <h3>Shut down</h3>
+                    <p class="sub">About 2 minutes</p>
+                    <ol class="steps">
+                      <li><b>1</b>Review what got done</li>
+                      <li><b>2</b>Move what didn't</li>
+                      <li><b>3</b>Note a highlight</li>
+                      <li><b>4</b>Close the day</li>
+                    </ol>
+                    <button class="primary"><svg class="ic"><use href="#i-moon"/></svg>Shut down</button>
+                  </div>
+                </div>
+
+                <!-- Night: Rest -->
+                <div class="hero-body swap" data-v="night">
+                  <div>
+                    <h2 class="display">Rest well.</h2>
+                    <ul class="rows3">
+                      <li style="--c:var(--a-today)"><svg class="ic"><use href="#i-cal"/></svg>Tomorrow starts with Team stand-up at 09:00</li>
+                      <li style="--c:var(--a-assist)"><svg class="ic"><use href="#i-moon"/></svg>Alarm at 07:00 · sleep goal 7 h 30 min</li>
+                      <li style="--c:var(--text-3)"><svg class="ic"><use href="#i-imp"/></svg><span class="muted">Alerts are quiet until 07:00. Email and news return in the morning.</span></li>
+                    </ul>
+                  </div>
+                  <div class="side">
+                    <h3>Wind down</h3>
+                    <p class="sub">Optional</p>
+                    <ul class="rows3">
+                      <li style="--c:var(--a-brain)"><svg class="ic"><use href="#i-breath"/></svg>Slow breathing · 5 min</li>
+                      <li style="--c:var(--a-journal)"><svg class="ic"><use href="#i-journal"/></svg>One line for the journal</li>
+                    </ul>
+                    <button class="ghost glass"><svg class="ic"><use href="#i-breath"/></svg>Breathe</button>
+                  </div>
+                </div>
+
+                <div class="arcwrap" aria-hidden="true">
+                  <svg id="arc" viewBox="0 0 1010 74" width="1010" height="74"></svg>
+                  <span class="arc-now" id="arcNow">Now 07:42</span>
+                  <span class="arc-lab" style="left:0">Wake 06:45</span>
+                  <span class="arc-lab" style="right:0">Bed 23:00</span>
+                </div>
+              </section>
+
+              <!-- AGENDA -->
+              <article class="card s3 r2" style="--c:var(--a-cal)">
+                <div class="card-h"><svg class="ic"><use href="#i-cal"/></svg><h2>Agenda</h2><span class="meta">5 events</span></div>
+                <ol class="agenda">
+                  <li class="ev" data-s="600" data-e="645" style="--c:#93AEFF"><div class="ev-time">10:00<span>10:45</span></div><i class="ev-bar"></i><div class="ev-body"><b>Design review</b><span>Google Meet</span></div><button class="mini">Join</button></li>
+                  <li class="ev" data-s="750" data-e="795" style="--c:#FF8A80"><div class="ev-time">12:30<span>13:15</span></div><i class="ev-bar"></i><div class="ev-body"><b>Lunch with Alex</b><span>Café Luna · Personal</span></div></li>
+                  <li class="ev" data-s="840" data-e="870" style="--c:#6FCDF7"><div class="ev-time">14:00<span>14:30</span></div><i class="ev-bar"></i><div class="ev-body"><b>1:1 with Sam</b><span>Teams</span></div><button class="mini">Join</button></li>
+                  <li class="ev" data-s="960" data-e="990" style="--c:#3FD3C6"><div class="ev-time">16:00<span>16:30</span></div><i class="ev-bar"></i><div class="ev-body"><b>Intro call</b><span>Jordan Lee · booked</span></div></li>
+                  <li class="ev" data-s="1110" data-e="1170" style="--c:#C6F45A"><div class="ev-time">18:30<span>19:30</span></div><i class="ev-bar"></i><div class="ev-body"><b>Gym: pull day</b><span>6 exercises · 55 min</span></div></li>
+                </ol>
+                <p class="foot">Tomorrow · 09:00 Team stand-up</p>
+              </article>
+
+              <!-- TOP 3 -->
+              <article class="card s3" style="--c:var(--a-tasks)">
+                <div class="card-h"><svg class="ic"><use href="#i-tasks"/></svg><h2>Top 3</h2>
+                  <span class="meta" data-v="morning day">1 of 3</span><span class="meta" data-v="evening night">2 of 3</span></div>
+                <ul class="todo">
+                  <li data-v="morning day"><span class="chk"></span><div><b>Send the studio invoice</b><span class="due">Due today</span></div></li>
+                  <li data-v="evening night" class="done"><span class="chk on"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.8 3.8 7.2-8"/></svg></span><div><b>Send the studio invoice</b><span>Done 15:10</span></div></li>
+                  <li class="done"><span class="chk on"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.8 3.8 7.2-8"/></svg></span><div><b>Review the HQ plan</b><span>Done 13:58</span></div></li>
+                  <li><span class="chk"></span><div><b>Book the dentist</b><span data-v="morning day">5 min · due today</span><span data-v="evening night">Moved to tomorrow</span></div></li>
+                </ul>
+              </article>
+
+              <!-- HABITS -->
+              <article class="card s3" style="--c:var(--a-plan)">
+                <div class="card-h"><svg class="ic"><use href="#i-plan"/></svg><h2>Habits</h2>
+                  <span class="meta" data-v="morning day">2 of 5</span><span class="meta" data-v="evening night">4 of 5</span></div>
+                <div class="rings" data-v="morning day">
+                  <div><div class="ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="38 100"/></svg></div><span>Steps</span></div>
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Read</span></div>
+                  <div><div class="ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="0 100"/></svg></div><span>Breathe</span></div>
+                  <div><div class="ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="25 100"/></svg></div><span>Water</span></div>
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Stretch</span></div>
+                </div>
+                <div class="rings" data-v="evening night">
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Steps</span></div>
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Read</span></div>
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Breathe</span></div>
+                  <div><div class="ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="75 100"/></svg></div><span>Water</span></div>
+                  <div><div class="ring full"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"/><circle class="val" cx="20" cy="20" r="16" pathLength="100"/></svg></div><span>Stretch</span></div>
+                </div>
+                <p class="foot"><span class="auto">Auto</span> · Steps and Breathe fill in from Apple Health</p>
+              </article>
+
+              <!-- WORKOUT & READINESS -->
+              <article class="card s3" style="--c:var(--a-gym)">
+                <div class="card-h"><svg class="ic"><use href="#i-gym"/></svg><h2>Readiness</h2><span class="meta">Estimate</span></div>
+                <div class="ready">
+                  <span class="ready-num">72</span>
+                  <div class="ready-lab"><b>Normal range</b><span>Near your usual</span></div>
+                </div>
+                <div class="band" role="img" aria-label="72, inside your normal range"><i class="range"></i><i class="mark"></i></div>
+                <div class="session" data-v="morning day night">
+                  <div><b data-v="morning day">Tonight · Pull day</b><b data-v="night">Tomorrow · Rest day</b><span data-v="morning day">6 exercises · 55 min</span><span data-v="night">Walk or mobility work</span></div>
+                  <button class="btn" data-v="morning day">Start</button>
+                </div>
+                <div class="session" data-v="evening">
+                  <div><b>Logged · Pull day</b><span>52 min · 2 personal records</span></div>
+                  <button class="mini">View</button>
+                </div>
+              </article>
+
+              <!-- IMPORTANT -->
+              <article class="card s6" style="--c:var(--a-imp)">
+                <div class="card-h"><svg class="ic"><use href="#i-imp"/></svg><h2>Important</h2>
+                  <span class="meta" data-v="morning day evening">3 need you</span><span class="meta" data-v="night">Quiet hours</span></div>
+                <ul class="imp" data-v="morning day evening">
+                  <li style="--c:var(--a-mail)"><span class="badge-ic"><svg class="ic"><use href="#i-mail"/></svg></span><div class="imp-body"><b>Morgan Ellis: can you confirm the contract renewal by Friday?</b><span>Email · VIP · 07:31</span></div><div class="acts"><button class="mini">Reply</button><button class="mini">Snooze</button></div></li>
+                  <li style="--c:var(--a-book)"><span class="badge-ic"><svg class="ic"><use href="#i-book"/></svg></span><div class="imp-body"><b>Jordan Lee booked an intro call for 16:00 today</b><span>Booking · from your link</span></div><div class="acts"><button class="mini">View</button></div></li>
+                  <li style="--c:var(--a-tasks)"><span class="badge-ic"><svg class="ic"><use href="#i-tasks"/></svg></span><div class="imp-body"><b>Quarterly tax payment is due Monday</b><span>Task · deadline in 4 days</span></div><div class="acts"><button class="mini">Schedule</button></div></li>
+                </ul>
+                <div class="quiet" data-v="night"><b>Nothing needs you tonight.</b><span>Alerts are held until 07:00. Anything urgent from your VIPs still comes through.</span></div>
+                <p class="foot" data-v="morning day evening">38 other emails are sorted into Other and Feed.</p>
+              </article>
+
+              <!-- CHECK IN + JOURNAL -->
+              <article class="card s3" style="--c:var(--a-journal)">
+                <div class="card-h"><svg class="ic"><use href="#i-journal"/></svg><h2>Check in</h2><span class="meta">How do you feel?</span></div>
+                <div class="moods">
+                  <button class="mood" style="--c:#FFD15C">Upbeat</button>
+                  <button class="mood" style="--c:#5EDB9A">Calm</button>
+                  <button class="mood" style="--c:#FF6B6B">Tense</button>
+                  <button class="mood" style="--c:#60A5FA">Low</button>
+                </div>
+                <div class="week" role="img" aria-label="Mood this week: mostly calm and upbeat, one tense day">
+                  <span style="--c:#5EDB9A"></span><span style="--c:#FFD15C"></span><span style="--c:#FF6B6B"></span><span style="--c:#5EDB9A"></span><span style="--c:#FFD15C"></span><span style="--c:#5EDB9A"></span><span class="today"></span>
+                  <em>This week</em>
+                </div>
+                <div class="prompt">
+                  <p data-v="morning">What would make today a good day?</p>
+                  <p data-v="day">Anything on your mind? Jot it down.</p>
+                  <p data-v="evening">What went well today?</p>
+                  <p data-v="night">One thing you're grateful for?</p>
+                  <button class="mini">Write</button>
+                </div>
+              </article>
+
+              <!-- NEWS -->
+              <article class="card s6" style="--c:var(--a-news)">
+                <div class="card-h"><svg class="ic"><use href="#i-news"/></svg><h2>Morning edition</h2>
+                  <span class="meta" data-v="morning">5 stories · about 4 min</span><span class="meta" data-v="day evening">Read 3 of 5</span><span class="meta" data-v="night">Off until morning</span></div>
+                <ul class="news" data-v="morning day evening">
+                  <li><span class="topic">Tech</span><span class="ellip">Laptop makers lean into on-device AI for 2027 models</span><span class="srcs">6 sources</span></li>
+                  <li><span class="topic">Science</span><span class="ellip">Short walks between tasks linked to sharper focus</span><span class="srcs">3 sources</span></li>
+                  <li><span class="topic">Local</span><span class="ellip">First snow of the season expected late tonight</span><span class="srcs">4 sources</span></li>
+                  <li><span class="topic">Markets</span><span class="ellip">Central bank meets next week: what to watch</span><span class="srcs">5 sources</span></li>
+                  <li><span class="topic new">New for you</span><span class="ellip">Night trains are making a comeback</span><span class="srcs">7 sources</span></li>
+                </ul>
+                <div class="quiet" data-v="night"><b>News rests overnight.</b><span>Your next edition is ready at 07:00.</span></div>
+                <p class="foot" data-v="morning day evening">That's the whole edition. The next one arrives tomorrow at 07:00.</p>
+              </article>
+
+              <!-- BRAIN -->
+              <article class="card s3" style="--c:var(--a-brain)">
+                <div class="card-h"><svg class="ic"><use href="#i-brain"/></svg><h2>Brain</h2><span class="meta">4-day streak</span></div>
+                <div class="brain-row">
+                  <div data-v="morning"><b>Alertness check</b><span>3 min · best before 10:00</span></div>
+                  <div data-v="day evening night"><b>Alertness check done</b><span>08:05 · 287 ms, steady</span></div>
+                  <button class="btn" data-v="morning">Start</button>
+                </div>
+                <svg class="spark" viewBox="0 0 220 40" preserveAspectRatio="none" role="img" aria-label="Reaction time over 14 days, within your usual band">
+                  <rect x="0" y="13" width="220" height="14" rx="3" fill="rgba(255,138,198,.12)"/>
+                  <polyline fill="none" stroke="#FF8AC6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="0,22 17,18 34,24 51,20 68,17 85,21 102,19 119,15 136,23 153,18 170,20 187,16 204,19 220,17"/>
+                  <circle cx="220" cy="17" r="3" fill="#FF8AC6"/>
+                </svg>
+                <p class="foot">Last 14 days, inside your usual range · 25 min of training logged yesterday</p>
+              </article>
+
+              <!-- WEATHER -->
+              <article class="card s3" style="--c:var(--text-2)">
+                <div class="card-h"><svg class="ic"><use href="#i-cloud"/></svg><h2>Weather</h2><span class="meta">Apple Weather</span></div>
+                <div class="wx-now">
+                  <span class="deg">4°</span>
+                  <div><b>Cloudy</b><span>High 7° · low 1°</span></div>
+                  <svg class="ic"><use href="#i-cloud"/></svg>
+                </div>
+                <ol class="hours">
+                  <li>Now<svg class="ic"><use href="#i-cloud"/></svg><b>4°</b></li>
+                  <li>10<svg class="ic"><use href="#i-cloud"/></svg><b>5°</b></li>
+                  <li>13<svg class="ic"><use href="#i-sun"/></svg><b>7°</b></li>
+                  <li>16<svg class="ic"><use href="#i-cloud"/></svg><b>6°</b></li>
+                  <li>19<svg class="ic"><use href="#i-cloud"/></svg><b>3°</b></li>
+                  <li class="snow">21<svg class="ic"><use href="#i-snow"/></svg><b>1°</b></li>
+                </ol>
+                <p class="foot">Light snow from 21:00, about 2 cm overnight</p>
+              </article>
+            </div>
+
+            <p class="finish"><span><b>That's all for today.</b><span data-v="morning">Updated 07:42</span><span data-v="day">Updated 13:20</span><span data-v="evening">Updated 19:40</span><span data-v="night">Updated 22:30</span></span></p>
+          </section>
+
+          <!-- Command palette -->
+          <div class="palette" hidden data-palette>
+            <div class="palette-panel glass" role="dialog" aria-label="Command palette">
+              <div class="in"><svg class="ic"><use href="#i-search"/></svg><input type="text" placeholder="Search, run a command, or ask" aria-label="Search, run a command, or ask"></div>
+              <div class="grp">Go to</div>
+              <ul>
+                <li class="sel" style="--c:var(--a-cal)"><svg class="ic"><use href="#i-cal"/></svg>Calendar<kbd>⌘5</kbd></li>
+                <li style="--c:var(--a-tasks)"><svg class="ic"><use href="#i-tasks"/></svg>Tasks &amp; Notes<kbd>⌘4</kbd></li>
+              </ul>
+              <div class="grp">Actions</div>
+              <ul>
+                <li style="--c:var(--a-tasks)"><svg class="ic"><use href="#i-tasks"/></svg>New task<kbd>⇧⌘N</kbd></li>
+                <li style="--c:var(--a-plan)"><svg class="ic"><use href="#i-play"/></svg>Start a focus session</li>
+                <li style="--c:var(--a-journal)"><svg class="ic"><use href="#i-journal"/></svg>Log how you feel</li>
+              </ul>
+              <div class="grp">Ask the Assistant</div>
+              <ul>
+                <li style="--c:var(--a-assist)"><svg class="ic"><use href="#i-assist"/></svg>"What did I decide about the HQ server?"<kbd>↩</kbd></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Mac · Today.</b> Glass sidebar and toolbar over a dark time-of-day canvas, with calm "smoked" cards for everything you read. Switch between Morning, Day, Evening and Night in the hero; the arc along its bottom shows where you are in your day. Press ⌘K (Ctrl+K) or click Search for the command palette.</figcaption>
+  </figure>
+
+  <!-- ================= iPHONE + NOTES ================= -->
+  <div class="lower">
+    <figure>
+      <div class="fit" data-w="414" style="aspect-ratio: 414 / 868">
+        <div class="scaled hq phone preload" data-mode="morning">
+          <div class="screen">
+            <div class="canvas"></div>
+            <div class="grain"></div>
+            <div class="island"></div>
+            <div class="status">
+              <span data-v="morning">7:42</span><span data-v="day">13:20</span><span data-v="evening">19:40</span><span data-v="night">22:30</span>
+              <span class="sicons" aria-hidden="true">
+                <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#fff"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.2l2.2-2.4a3.2 3.2 0 0 0-4.4 0z" fill="#fff"/><path d="M3.9 6.9a5.8 5.8 0 0 1 8.2 0M1.5 4.3a9.2 9.2 0 0 1 13 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+                <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="2" y="2" width="17" height="9" rx="2" fill="#fff"/><rect x="24.5" y="4.5" width="1.8" height="4" rx=".9" fill="rgba(255,255,255,.45)"/></svg>
+              </span>
+            </div>
+            <div class="pscroll">
+              <div class="ptitle"><h1>Today</h1><p>Thursday, 17 December</p></div>
+              <div class="phero">
+                <p class="eyebrow" data-v="morning">4° and cloudy · first event 10:00</p>
+                <p class="eyebrow" data-v="day">Now · deep work, 38 min left</p>
+                <p class="eyebrow" data-v="evening">19:40 · snow from 21:00</p>
+                <p class="eyebrow" data-v="night">Quiet hours until 07:00</p>
+                <h2 data-v="morning">Good morning.</h2>
+                <h2 data-v="day">Next: 1:1 with Sam at 14:00</h2>
+                <h2 data-v="evening">Time to shut down.</h2>
+                <h2 data-v="night">Rest well.</h2>
+                <ul data-v="morning">
+                  <li>Three meetings; design review at 10:00</li>
+                  <li>Two tasks due: invoice, dentist</li>
+                  <li>Readiness 72: pull session fits</li>
+                </ul>
+                <ul data-v="day">
+                  <li>Top 3: 1 of 3 done</li>
+                  <li>Intro call with Jordan Lee at 16:00</li>
+                </ul>
+                <ul data-v="evening">
+                  <li>Done: 6 tasks, 4 of 5 habits</li>
+                  <li>Move "Book the dentist" to tomorrow?</li>
+                </ul>
+                <ul data-v="night">
+                  <li>Tomorrow: stand-up at 09:00</li>
+                  <li>Alarm 07:00 · sleep goal 7 h 30 min</li>
+                </ul>
+                <button class="primary" data-v="morning"><svg class="ic"><use href="#i-play"/></svg>Plan my day</button>
+                <button class="primary" data-v="day"><svg class="ic"><use href="#i-play"/></svg>Start focus</button>
+                <button class="primary" data-v="evening"><svg class="ic"><use href="#i-moon"/></svg>Shut down</button>
+              </div>
+              <div class="pgrid">
+                <div class="pcard" style="--c:var(--a-tasks)">
+                  <div class="card-h"><svg class="ic"><use href="#i-tasks"/></svg><h2>Top 3</h2></div>
+                  <ul class="todo">
+                    <li><span class="chk"></span><div><b>Studio invoice</b></div></li>
+                    <li class="done"><span class="chk on"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.8 3.8 7.2-8"/></svg></span><div><b>HQ plan</b></div></li>
+                    <li><span class="chk"></span><div><b>Dentist</b></div></li>
+                  </ul>
+                </div>
+                <div class="pcard" style="--c:var(--a-gym)">
+                  <div class="card-h"><svg class="ic"><use href="#i-gym"/></svg><h2>Readiness</h2></div>
+                  <span class="ready-num">72</span>
+                  <span class="muted" style="font-size:13px;margin-top:4px">Normal range · estimate</span>
+                  <div class="band"><i class="range"></i><i class="mark"></i></div>
+                </div>
+                <div class="pcard wide" style="--c:var(--a-cal)">
+                  <div class="card-h"><svg class="ic"><use href="#i-cal"/></svg><h2>Agenda</h2><span class="meta">5 events</span></div>
+                  <ol>
+                    <li class="ev" style="--c:#93AEFF"><div class="ev-time">10:00</div><i class="ev-bar"></i><div class="ev-body"><b>Design review</b><span>Google Meet</span></div></li>
+                    <li class="ev" style="--c:#FF8A80"><div class="ev-time">12:30</div><i class="ev-bar"></i><div class="ev-body"><b>Lunch with Alex</b><span>Café Luna</span></div></li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+            <nav class="tabbar" aria-label="Tabs">
+              <div class="tabs glass">
+                <button class="tab on"><svg class="ic"><use href="#i-today"/></svg>Today</button>
+                <button class="tab"><svg class="ic"><use href="#i-plan"/></svg>Planner</button>
+                <button class="tab"><svg class="ic"><use href="#i-inbox"/></svg>Inbox</button>
+                <button class="tab"><svg class="ic"><use href="#i-library"/></svg>Library</button>
+              </div>
+              <button class="fab glass" aria-label="Assistant"><svg class="ic"><use href="#i-assist"/></svg></button>
+            </nav>
+            <div class="homebar"></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>iPhone · Today.</b> The same cards, stacked. The tab bar is Today, Planner, Inbox and Library, with the Assistant one tap away.</figcaption>
+    </figure>
+
+    <aside class="notes" aria-label="Design notes">
+      <div>
+        <h3>Glass only on the frame</h3>
+        <p>Liquid Glass is used for the sidebar, toolbar, the time switch, the iPhone tab bar and the ⌘K palette. <b>Everything you read sits on solid "smoked" cards</b>, which keeps text sharp over any background.</p>
+      </div>
+      <div>
+        <h3>The time of day sets the light</h3>
+        <p>The background follows your day, and the hero changes its job: plan, focus, shut down, rest. Pick one to preview:</p>
+        <div class="swatches" role="group" aria-label="Preview time of day">
+          <button class="swatch" data-set-mode="morning" aria-pressed="true"><i style="--s1:#0B0A10;--s2:#241226;--s3:#2A140F;--s4:#1E1030;--s5:#121826"></i>Dawn</button>
+          <button class="swatch" data-set-mode="day" aria-pressed="false"><i style="--s1:#080B10;--s2:#10213A;--s3:#0B232C;--s4:#141833;--s5:#0A2633"></i>Day</button>
+          <button class="swatch" data-set-mode="evening" aria-pressed="false"><i style="--s1:#09080D;--s2:#2A140F;--s3:#1E1030;--s4:#2A0F24;--s5:#141833"></i>Dusk</button>
+          <button class="swatch" data-set-mode="night" aria-pressed="false"><i style="--s1:#07080C;--s2:#141833;--s3:#1E1030;--s4:#0B232C;--s5:#0A0F1E"></i>Night</button>
+        </div>
+      </div>
+      <div>
+        <h3>One color per module</h3>
+        <p>Used for icons, selection and charts. It never carries meaning on its own.</p>
+        <div class="chips">
+          <span style="--c:#93AEFF">Today</span><span style="--c:#BFA3FF">Assistant</span><span style="--c:#5EDB9A">Planner</span><span style="--c:#64B5FF">Tasks</span><span style="--c:#FF8A80">Calendar</span><span style="--c:#3FD3C6">Booking</span><span style="--c:#FFD15C">Important</span><span style="--c:#6FCDF7">Email</span><span style="--c:#FFA66B">News</span><span style="--c:#C6F45A">Workouts</span><span style="--c:#FF8AC6">Brain</span><span style="--c:#E3AEFF">Journal</span><span style="--c:#F2C48D">Insights</span>
+        </div>
+      </div>
+      <div>
+        <h3>Type</h3>
+        <p>SF Pro for the interface, SF Pro Rounded for numbers, and New York for the journal and reflection prompts. All content is sample data.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const WAKE = 405, BED = 1380;                     // 06:45 → 23:00
+  const NOW = { morning: 462, day: 800, evening: 1180, night: 1350 };
+  const W = 1010, P0 = 56, P1 = -8, P2 = 56;      // quadratic arc in the hero
+  const roots = [...document.querySelectorAll('.hq')];
+  const arc = document.getElementById('arc');
+  const arcNow = document.getElementById('arcNow');
+  const pt = t => [W * t, (1 - t) * (1 - t) * P0 + 2 * (1 - t) * t * P1 + t * t * P2];
+  const tOf = m => Math.min(1, Math.max(0, (m - WAKE) / (BED - WAKE)));
+  const poly = (t0, t1, n = 24) => Array.from({ length: n + 1 }, (_, i) => pt(t0 + (t1 - t0) * i / n).map(v => v.toFixed(1)).join(',')).join(' ');
+  const fmt = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (name, attrs) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  function drawArc(now) {
+    if (!arc) return;
+    arc.replaceChildren();
+    const defs = el('defs', {});
+    const g = el('linearGradient', { id: 'dayGrad', x1: '0', x2: '1', y1: '0', y2: '0' });
+    [['0', '#FFB37A'], ['.38', '#9EC1FF'], ['.78', '#FF9C8A'], ['1', '#A99BFF']].forEach(([o, c]) => g.appendChild(el('stop', { offset: o, 'stop-color': c })));
+    defs.appendChild(g); arc.appendChild(defs);
+    const tn = tOf(now);
+    arc.appendChild(el('polyline', { points: poly(tn, 1, 60), fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 2, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round' }));
+    arc.appendChild(el('polyline', { points: poly(0, tn, 60), fill: 'none', stroke: 'url(#dayGrad)', 'stroke-width': 2.2, 'stroke-linecap': 'round', opacity: .85 }));
+    document.querySelectorAll('.mac .ev').forEach(ev => {
+      const s = +ev.dataset.s, e = +ev.dataset.e;
+      const col = getComputedStyle(ev).getPropertyValue('--c').trim() || '#fff';
+      arc.appendChild(el('polyline', { points: poly(tOf(s), tOf(e), 8), fill: 'none', stroke: col, 'stroke-width': 6, 'stroke-linecap': 'round', opacity: e <= now ? .45 : 1 }));
+    });
+    const [x, y] = pt(tn);
+    arc.appendChild(el('circle', { cx: x, cy: y, r: 11, fill: 'var(--glow)', opacity: .28 }));
+    arc.appendChild(el('circle', { cx: x, cy: y, r: 5, fill: '#fff' }));
+    arcNow.textContent = 'Now ' + fmt(now);
+    arcNow.style.left = Math.min(W - 40, Math.max(40, x)) + 'px';
+    arcNow.style.top = y + 'px';
+  }
+
+  function markAgenda(now) {
+    document.querySelectorAll('.mac .ev').forEach(ev => {
+      const s = +ev.dataset.s, e = +ev.dataset.e;
+      ev.classList.toggle('past', e <= now);
+      ev.classList.toggle('is-now', s <= now && now < e);
+    });
+  }
+
+  function setMode(m, animate = true) {
+    roots.forEach(r => { r.dataset.mode = m; });
+    document.querySelectorAll('[data-set-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.setMode === m)));
+    markAgenda(NOW[m]); drawArc(NOW[m]);
+    if (animate) document.querySelectorAll('.swap').forEach(s => { s.classList.remove('swap-in'); void s.offsetWidth; s.classList.add('swap-in'); });
+    fitAll();
+  }
+
+  // Scale the fixed-size device mockups to the available width.
+  const lastW = new WeakMap();
+  function fitOne(box, force) {
+    const inner = box.firstElementChild, w = +box.dataset.w, cw = box.clientWidth;
+    if (!force && lastW.get(box) === cw) return;
+    lastW.set(box, cw);
+    const s = Math.min(1, cw / w);
+    inner.style.transform = `scale(${s})`;
+    inner.style.left = Math.max(0, (cw - w * s) / 2) + 'px';
+    box.style.aspectRatio = 'auto';
+    box.style.height = Math.ceil(inner.offsetHeight * s) + 'px';
+  }
+  function fitAll() { document.querySelectorAll('.fit').forEach(b => fitOne(b, true)); }
+  const ro = new ResizeObserver(entries => entries.forEach(en => fitOne(en.target, false)));
+  document.querySelectorAll('.fit').forEach(b => ro.observe(b));
+
+  // Command palette
+  const pal = document.querySelector('[data-palette]');
+  const openPal = () => { pal.hidden = false; pal.querySelector('input').focus({ preventScroll: true }); };
+  const closePal = () => { pal.hidden = true; };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-set-mode]');
+    if (b) setMode(b.dataset.setMode);
+    if (e.target.closest('[data-open-palette]')) openPal();
+    else if (!pal.hidden && !e.target.closest('.palette-panel')) closePal();
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); pal.hidden ? openPal() : closePal(); }
+    if (e.key === 'Escape') closePal();
+  });
+
+  const h = location.hash.slice(1);
+  setMode(NOW[h] != null ? h : 'morning', false);
+  requestAnimationFrame(() => requestAnimationFrame(() => roots.forEach(r => r.classList.remove('preload'))));
+  if (h === 'palette') openPal();
+})();
+</script>
+</body>
+</html>

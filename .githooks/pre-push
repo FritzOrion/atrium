@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Checks every commit about to be published (contents, messages, author and committer).
+# Git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin.
+set -euo pipefail
+check="$(git rev-parse --show-toplevel)/scripts/privacy-check.sh"
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue # deleting a remote branch
+  "$check" --push "$local_sha" "$remote_sha"
+done

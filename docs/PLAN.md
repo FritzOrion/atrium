@@ -1,0 +1,999 @@
+# HQ: Product & Build Plan
+
+**v1.1 · approved 17 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here.
+
+This plan is built from 11 research reports, about 95,000 words with several hundred cited sources. The reports quote the owner's personal context, so they stay in the gitignored `private/research/` folder and aren't published ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)). Report names below (e.g. `tech-client.md`) refer to that folder. Where the reports disagreed, this plan settles it and says so.
+
+---
+
+## Contents
+1. [Summary](#1-summary)
+2. [Requirements](#2-requirements)
+3. [Principles](#3-principles)
+4. [The shape of the app](#4-the-shape-of-the-app)
+5. [Modules](#5-modules)
+6. [Suggested extra modules](#6-suggested-extra-modules)
+7. [Architecture](#7-architecture)
+8. [Privacy & security rules](#8-privacy--security-rules)
+9. [AI: models and monthly cost](#9-ai-models-and-monthly-cost)
+10. [Design system: Glass & depth](#10-design-system-glass--depth)
+11. [Roadmap](#11-roadmap)
+12. [Spikes (experiments that de-risk the build)](#12-spikes)
+13. [How we'll build: the quality bar](#13-how-well-build-the-quality-bar)
+14. [Costs](#14-costs)
+15. [Risks](#15-risks)
+16. [Decisions](#16-decisions)
+17. [Questions for later phases](#17-questions-for-later-phases)
+18. [Owner to-dos](#18-owner-to-dos)
+19. [Out of scope](#19-out-of-scope)
+20. [Research index](#20-research-index)
+
+---
+
+## 1. Summary
+
+**What HQ is.** One native app for your Mac, iPhone and iPad that brings together your AI chats, journal, tasks and notes, planner and habits, calendar, booking links, email, news, important alerts, workouts and brain training. It has a dark "glass & depth" interface. Each area is a tab in the left sidebar, and a **Today** dashboard is home.
+
+**My key recommendations**
+1. **Build a native SwiftUI app** for Mac, iPhone and iPad, with Apple Watch later. Only a native app gets real Liquid Glass, widgets, Siri and Shortcuts, Apple Health and Apple's free on-device AI.
+2. **Keep your personal data on your devices and in your own iCloud.** Tasks, notes, habits, journal, workouts and AI chats sync through iCloud. Journal entries are encrypted on the device before they leave it. Health readings never go to iCloud.
+3. **Add a small companion server (≈ $3–8/month) for what devices can't do.** It watches your mailboxes around the clock, hosts your booking page, builds the news brief and sends push alerts. It never stores your journal, tasks, notes or health data.
+4. **AI proposes, you decide.** The HQ Assistant can read your HQ data and act on it, but every change appears as a card you approve, with undo. Dashboard numbers are always computed by code; the AI only writes the sentences around them.
+5. **Show ChatGPT and Claude as logged-in tabs, and run HQ's own assistant on pay-as-you-go API access.** Anthropic doesn't let third-party apps use a Claude subscription login. But **Claude Max includes $100 and Ultra $200 a month of API credits**, which can pay for HQ's assistant. On those plans, top-quality AI costs nothing extra.
+6. **Build our own booking pages.** It's the only option that checks all your calendars and matches HQ's look. The ready-made tools each fall short ([§5.6](#56-booking)).
+7. **Ship in phases.** Each phase ends with a TestFlight build you use every day. Phase 1 is built around the Today dashboard.
+
+**Cost.** Infrastructure is about $3–8 a month. AI runs from about $2 a month (the cheapest models) to about $60 (Opus 5.5 everywhere, the chosen preset), and a monthly hard cap bounds it ([§9](#9-ai-models-and-monthly-cost)). The Apple Developer Program ($99 a year) is separate.
+
+**Phases.** 0 Foundations → 1 Today → 2 Assistant → 3 Inbox → 4 Body & Mind → 5 Booking & News → 6 Depth.
+
+**Next:** Phase 0 (Foundations). The owner's setup steps are in [§18](#18-owner-to-dos), and the approved dashboard mockup is [`design/dashboard-mockup.html`](design/dashboard-mockup.html).
+
+---
+
+## 2. Requirements
+
+The owner's own answers, accounts and plans are recorded privately in `private/OWNER.md`. This is the generic version.
+
+| Topic | Requirement | What it means for the plan |
+|---|---|---|
+| Devices | Mac, iPhone and iPad; Apple Watch later | A native Apple app. No Windows, Android or web version for now ([ADR 0002](decisions/0002-native-swiftui-app.md)). |
+| Users | One owner | No sign-up system or multi-user features. Integrations use "personal" modes that skip app-review processes. |
+| AI | Subscriptions as tabs plus a built-in assistant | A two-layer AI hub ([§5.2](#52-assistant-ai-hub)) |
+| AI services | ChatGPT and Claude | Both appear as tabs. The assistant supports Claude, OpenAI and Apple's on-device model. |
+| Accounts | Google (Gmail and Calendar), Microsoft 365 (personal or work/school), iCloud Mail and Calendar | Three adapters. Work or school Microsoft accounts often need IT approval ([§15](#15-risks), [ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
+| Booking | Other people book time with the owner | Calendly-style pages hosted by HQ ([ADR 0010](decisions/0010-in-house-booking.md)) |
+| Alerts | Important emails, plus calendar, tasks and bookings | No news alerts and no mirroring of other apps' notifications |
+| Running cost | Low and predictable, with a hard monthly cap | Server ≈ $3–8. The AI preset and cap are in [§9](#9-ai-models-and-monthly-cost). The $99/yr Apple fee is separate. |
+| Fitness | Apple Watch and Apple Health; existing workout history lives in spreadsheets | Apple Health integration, plus a spreadsheet importer built first |
+| Brain | Log sessions from an outside brain-training program, and track chosen skills over time | A training log that works with any program, plus honest measurement |
+| Dashboard | A Today dashboard as home | The Today dashboard is the center of Phase 1 |
+| Style | Glass & depth, adjustable later | Liquid Glass chrome over a dark, slowly shifting gradient. The mockup is approved, and the design system is themeable ([ADR 0012](decisions/0012-themeable-design-system.md)). |
+
+---
+
+## 3. Principles
+
+1. **One calm home.** Today shows what matters now and ends with "That's all for today." No endless feeds and no badge spam.
+2. **Capture in two seconds, anywhere.** One box that understands plain English, on every device, by keyboard, voice, widget or share sheet.
+3. **AI proposes, you decide.** Every AI action that changes something or sends something is shown as a preview you approve. Everything has undo and an audit trail. Code computes the numbers; AI phrases them.
+4. **Private by default.** Personal data stays on your devices and in your iCloud. The journal is encrypted on the device. Health data never goes to iCloud. Sending journal text to a cloud AI needs your opt-in each time.
+5. **You own your data.** Everything exports (Markdown, JSON, CSV, ICS, OPML). Every outside service sits behind a swappable adapter. Vendors churn: in 2026 Cal.com went closed-source and Clockwise shut down, and Pocket, Omnivore and ChatGPT Pulse have all disappeared since 2024.
+6. **Native, fast, accessible.** First paint from local data in ≤150 ms. Works offline. Readable at every accessibility setting, including Reduce Transparency.
+7. **Honest.** Brain-game transfer, readiness scores and "insights" are labeled with what the evidence actually supports. Correlation is called correlation.
+8. **Built to grow.** Every module plugs into one contract: sidebar entry, dashboard cards, search, commands, AI tools, alerts, settings and data. That makes "more to come" cheap.
+
+---
+
+## 4. The shape of the app
+
+### 4.1 Mac and iPad: the sidebar
+
+| Group | Tabs (open in the center) | Shortcut |
+|---|---|---|
+| — | **Today** (dashboard) · **Assistant** | ⌘1 · ⌘2 |
+| **Plan** | Planner & Habits · Tasks & Notes · Calendar · Booking | ⌘3–⌘6 |
+| **Inbox** | Important · Email · News | ⌘7–⌘9 |
+| **Body & Mind** | Workouts · Brain Training | ⌘K → "Go to…" |
+| **Reflect** | Journal · Insights & Reviews | ⌘K → "Go to…" |
+
+- **Daily tasks** live in **Planner & Habits**: the day plan, time blocks and recurring habits. The **to-do list and notes** live in **Tasks & Notes**.
+- **Badges only where you must act:** overdue tasks, important unread mail, new bookings. News never gets a badge.
+- An optional **inspector** on the right shows details, links and "Ask the Assistant about this."
+
+### 4.2 iPhone
+- **Tab bar:** **Today · Planner · Inbox · Library**, plus a prominent **✦ Assistant** button.
+- **Library** holds every other module. Two slots are pinnable, for example Workouts during a training block.
+- **Bottom accessory:** appears only while something is live ("Deep work 18:42", "Workout · Set 3").
+
+### 4.3 The Today dashboard
+- **An adaptive hero that changes through the day:**
+
+  | When | Hero |
+  |---|---|
+  | Morning | **Plan my day**: a guided plan of about 3 minutes |
+  | Day | **Now / Next** |
+  | Evening | **Shut down** |
+  | Night | **Rest** |
+  | Sunday | **Weekly review** |
+
+  The background palette follows the time of day: dawn, day, dusk and night.
+- **A stable grid of cards.** Positions never shuffle. Each card is the same view used for the Home Screen, Lock Screen and Mac desktop widgets.
+- **18 card types:**
+  - Now/Next, Agenda, Top 3, Tasks due, Habits, Important, New bookings, Workout & readiness, Mood check-in
+  - Journal prompt, Brain training, News briefing, Weather, Insight, Goals, Day timeline, Quick capture, AI Brief
+- **AI Brief.** Three bullets written by Apple's on-device model from facts computed in code. It can't invent numbers, and each bullet links to its source. It refreshes when something material changes, such as a cancellation or a new booking.
+- **Finite.** It ends with "That's all for today." At night, news and email cards are hidden.
+- **Edit mode.** Resize, reorder and add cards from a gallery. Each device keeps its own layout. Weekday, Weekend and Travel profiles come later.
+
+### 4.4 Everywhere
+- **⌘K command palette:** go anywhere, run any action, search everything or ask the assistant.
+- **Capture anywhere:** a global capture hotkey and a Mac menu-bar item. On iPhone: the Action button, Control Center, widgets and the share sheet.
+- **One action layer (App Intents).** Each action is written once and works in the palette, Spotlight, Siri, Shortcuts and widgets.
+- **Universal search** across every module, from an index on the device.
+- **Link anything to anything** (task ↔ email ↔ event ↔ note ↔ journal entry), with backlinks.
+
+---
+
+## 5. Modules
+
+Each module lists the apps it borrows from and what ships in its **MVP** (first usable version), **V2** and **Later**. The details, evidence and sources are in each research report.
+
+### 5.1 Today (dashboard)
+*Research: `hq-ux-design.md` §3* · **Borrows from:** Apple's Smart Stack (one adaptive slot), ChatGPT Pulse ("That's all for today"), Sunsama (morning and shutdown rituals).
+- **MVP (Phase 1):**
+  - The adaptive hero and the stable grid.
+  - Cards: Now/Next, Agenda, Top 3, Tasks due, Habits, Mood check-in, Journal prompt, Weather, Quick capture, Important, and the on-device AI Brief.
+  - Edit mode and "Updated 7:42" freshness stamps.
+  - Cards for other modules arrive with those modules.
+- **V2:** dashboard profiles switched by Focus mode, an Insight card and a Goals card.
+
+### 5.2 Assistant (AI hub)
+*Research: `ai-hub.md`*
+
+**Layer A: your subscriptions**
+- **MVP:**
+  - **ChatGPT and Claude as tabs**, each with its own saved login.
+    - Google sign-in doesn't work inside apps, so use email or Apple sign-in, or "Open in app."
+    - We never script these pages; that would break both vendors' terms.
+  - **"Send to ChatGPT/Claude"** from any HQ item.
+  - **A Claude Desktop extension** that lets your Claude subscription read HQ and draft changes. Drafts appear in HQ as proposals.
+  - **One searchable archive** built from your ChatGPT and Claude history exports.
+- **V2:**
+  - A remote connector, so Claude on the web and phone can see HQ.
+  - "Sign in with ChatGPT" plan usage inside HQ, if OpenAI accepts a private app (unverified).
+  - Linking API credits to the cost meter.
+
+**Layer B: the HQ Assistant**
+- **MVP:**
+  - **One chat across three providers:** Claude (Opus, Sonnet or Haiku 5.5), OpenAI and Apple's free on-device model. Streaming, images, edit and regenerate.
+  - **About 20 HQ tools** with risk levels. **Changes arrive as proposal cards**, with an audit log and undo.
+  - **Memory:** explicit and editable, plus a "today" context block.
+  - **Proactive loop:** a morning briefing and an evening review prompt.
+  - **Quick-ask:** a hotkey panel on the Mac; an App Intent and the share sheet on iOS.
+  - **Search** across HQ and the imported chats.
+  - **Cost control:** cost per message, a monthly meter and a **hard spending cap**.
+  - **Free dictation** on the device.
+- **V2:** branching and compare-two-models, projects and a prompt library, a guided weekly review, web search with citations, voice mode, and long-thread compaction.
+- **Later:** background deep-research jobs, artifacts or canvas, and a sandboxed web agent.
+
+### 5.3 Tasks & Notes
+*Research: `tasks-notes-habits.md`*
+- **Borrows from:**
+  - **Things 3:** calm UX and its When / This Evening / Deadline dates.
+  - **OmniFocus:** perspectives and reviews.
+  - **Todoist:** natural-language and voice capture.
+  - **Bear and Obsidian:** a clean editor, `[[links]]`, backlinks and a daily note.
+
+**Tasks**
+- **MVP:**
+  - Lists: Inbox, Today (+ This Evening), Upcoming, Anytime, Someday and Logbook. Areas contain projects, and projects contain headings.
+  - **Quick capture** that understands plain English, using a rules parser plus the free on-device model for "brain dumps."
+  - Planned and deadline dates, and recurrence you can trust ("after completion", "this one or all").
+  - Checklists, one level of subtasks, tags, actionable notifications, Spotlight, and an importer for your current app.
+- **V2:** saved views described in plain English, board and week views, weekly review, templates, email → task, AI task breakdown, and a bridge so Siri and Apple Reminders capture into HQ.
+- **Later:** AI auto-scheduling suggestions and dependencies.
+
+**Notes**
+- **MVP:**
+  - A rich editor backed by Markdown: headings, lists, checklists, code, tables, images and slash commands.
+  - Folders and nested tags.
+  - `[[links]]` to any HQ item, with backlinks, and a daily note.
+  - Version history, Markdown export, and import from Apple Notes and Obsidian.
+- **V2:** OCR search inside images and PDFs, Apple Pencil, document scanning, a web clipper, and voice memo → summary → tasks.
+- **Later:** database views, and a graph or canvas view.
+
+### 5.4 Planner & Habits (with Focus)
+*Research: `tasks-notes-habits.md`*
+- **Borrows from:**
+  - **Sunsama:** rituals.
+  - **Structured and Tiimo:** the visual timeline.
+  - **Loop:** its habit-strength formula.
+  - **Streaks:** one-tap logging and Health auto-complete.
+  - **Session:** focus sessions.
+- **MVP:**
+  - **Planner:** one Today view that combines events, tasks, time blocks and habits. Drag to timebox, with a capacity bar.
+  - **Rituals:** a morning plan and an evening shutdown that hands off to the Journal.
+  - **Habit types:** yes/no, count and duration, on flexible schedules. One-tap logging everywhere.
+  - **Habit auto-complete** from Apple Health and from Workouts, Brain and Focus.
+  - **Habit progress:** a strength score, plus streaks with allowed skips ("never miss twice") and a history grid. Missing one day doesn't reset progress; the research shows forgiveness works better.
+  - **Focus timer:** Pomodoro, custom or open-ended sessions attached to a task, with a Live Activity on iPhone, Watch and the Mac menu bar.
+- **V2:** weekly planning with objectives, AI plan suggestions, an iPhone visual timeline, routines with step timers, habit stacking, Focus filters and a Watch app.
+- **Later:** calendar-protected focus time, planned-vs-actual analytics, and optional app or website blocking.
+
+### 5.5 Calendar
+*Research: `calendar-booking.md`*
+- **Borrows from:**
+  - **Fantastical:** natural language and calendar sets.
+  - **Notion Calendar:** keyboard-first use, time zones and a menu-bar join button.
+  - **Vimcal:** copy availability.
+  - **Morgen:** it never moves anything without asking.
+- **MVP:**
+  - **All your calendars in one view:**
+    - **Phase 1:** read through Apple's calendar store. That covers iCloud, plus any Google or Exchange accounts added to your Mac or iPhone.
+    - **Phase 3:** direct Google and Microsoft connections add invites, RSVP and Meet or Teams links.
+  - Day, week, multi-day, month and agenda views.
+  - Drag and resize, with correct edits to recurring events.
+  - Natural-language quick add, Join buttons and duplicate merging.
+  - A menu-bar next meeting, widgets and actionable alerts.
+- **V2:**
+  - Calendar sets tied to Focus, time zones, copy availability and "find a time."
+  - Time-blocking, leave-by alerts, weather and event templates.
+  - AI scheduling with confirm-diffs, meeting-prep cards and a Live Activity for the current meeting.
+- **Later:** a suggest-only AI planner, and mirroring personal busy time into a work calendar.
+
+### 5.6 Booking
+*Research: `calendar-booking.md`, `tech-backend.md` §4.1*
+- **Why custom:**
+  - Calendly Free and Google's appointment schedules each check only one calendar.
+  - Removing branding or using your own domain costs $10–20+ a month.
+  - Cal.com went closed-source in April 2026.
+  - Building our own also makes bookings first-class HQ data the assistant can use.
+  - **Settled:** booking runs on the HQ server, not on Cloudflare Workers as one report suggested, because the server already holds the calendar connections.
+- **MVP:**
+  - **Event types:** 1–3 of them, with weekly hours and overrides, buffers, minimum notice, a booking window and a daily cap.
+  - **Conflict checks across all three calendars.**
+  - **Booking details:** a destination calendar, a location (Meet, phone or in person) and custom questions.
+  - **Emails and changes:** a confirmation email with a calendar file and links to reschedule or cancel.
+  - **Access control:** approval mode and single-use links.
+  - **Protection:** bot checks (Turnstile) and rate limits.
+  - **Your alert:** a push notification for each new booking.
+  - **Look:** pages styled like HQ, on your own domain.
+- **V2:** reminder emails, Zoom and Teams, and polls.
+- **Later:** ranked slots and a guest-calendar overlay (SavvyCal-style).
+
+### 5.7 Important (the notification center)
+*Research: `email-notifications.md`*
+- **MVP:**
+  - **One place for everything that needs you, across modules.**
+    - Four tiers: Interrupt, Notify, Digest and Log.
+    - A daily alert budget, quiet hours and 2–3 digests a day.
+    - Each alert explains why you're seeing it. You can snooze or dismiss it, and history is kept.
+  - **Local alerts** for calendar, tasks, habits and workouts.
+  - **Push alerts** for important email and bookings.
+    - Routed to the device you're using, so the Mac and iPhone don't both buzz.
+    - At most four actions each.
+    - "Time Sensitive" only for things happening within the hour.
+    - Encrypted, so Apple's push service never sees subject lines.
+- **V2:** a next-meeting Live Activity, Focus filters and escalation rules.
+
+### 5.8 Email
+*Research: `email-notifications.md`*
+- **Borrows from:**
+  - **HEY:** Screener, Feed and Paper Trail.
+  - **Superhuman:** keyboard speed, snooze and reminders.
+  - **Gmail Priority Inbox:** learned importance with feedback.
+- **MVP:**
+  - **Accounts:**
+    - Gmail, Outlook.com and iCloud, synced by the server.
+    - A Microsoft **work or school** account is attempted. If IT blocks it, HQ shows a clear "blocked by your organization" state and a way to request admin approval.
+  - **Reading:** a unified inbox and one per account, threads, labels and folders, and search.
+  - **Safe rendering:** scripts off and remote images blocked, so there are no tracking pixels.
+  - **Actions:** archive, snooze, reply and undo, with swipes and shortcuts. Send later, undo send and "remind me if no reply" are run by the server.
+  - **Triage v1:**
+    - Mail is sorted into **Important / Other / Feed / Paper Trail / Screener**, with a reason and feedback buttons.
+    - Rules run first and Claude classifies the rest.
+    - The classifier is quarantined: it has no tools, and it can't be talked into marking something urgent.
+  - **Important-email push** with Archive, Snooze 1h, Mark read, Reply and Not important.
+  - **Cleanup and hand-off:** one-click unsubscribe and email → task.
+- **V2:** AI summaries and a daily digest, AI drafts in your voice (you review them), receipt extraction, contact context, inline invites and RSVP, natural-language search, and plain-English rules.
+- **Later:** Apple Mail and Siri integration, and analytics.
+- **Never:** read tracking.
+
+### 5.9 News
+*Research: `news.md`*
+- **Borrows from:**
+  - **Kagi News:** one finite daily edition with cited summaries.
+  - **NewsBlur:** a thumbs-up/down trainer.
+  - **Google Discover:** "tell us in your own words."
+  - **Ground News:** a Blindspot view.
+- **MVP:**
+  - **Sources, all free:** publisher RSS, Google News searches per interest, Hacker News, Techmeme, and the Guardian and NYT APIs. They're seeded from Kagi's open source list.
+  - **A server pipeline** that collects articles, removes duplicates, groups them into stories and scores them.
+  - **Your controls:** interest setup, plus more/less, mute with expiry and follow.
+  - **Transparency:** "Why you're seeing this," and 10–20% of slots reserved for stories outside your bubble.
+  - **Story cards:** a neutral headline, cited key points, "why it matters" and the source stack.
+  - **A finite morning brief on the dashboard.**
+  - **Reading:** reader mode, save, and highlights → Notes.
+  - **Assistant and spending:** assistant news tools and a spending cap.
+  - **Export** to OPML and JSON.
+- **V2:** newsletters, a perspectives/Blindspot view, an audio briefing, story timelines, YouTube and podcasts, news before meetings, and an evening edition.
+- **Later:** interactive audio Q&A, local news, sports and stocks, and translation.
+
+### 5.10 Workouts (gym and health)
+*Research: `gym-health.md`*
+- **Borrows from:**
+  - **Strong and Hevy:** the logging loop, the rest timer and an import you can undo.
+  - **Liftosaur and MacroFactor Workouts:** progression by transparent rules, not AI.
+  - **RP:** feedback-driven training volume.
+- **MVP:**
+  - **The spreadsheet importer comes first.**
+    - The AI proposes how to read your sheet, and code applies it.
+    - You review a dry run, and every import can be undone.
+  - **Exercise library:** a free public exercise database, plus your own exercises and aliases, and a muscle map.
+  - **Setup:** a gym profile (units, bar, plates), routines and a rolling schedule.
+  - **Fast logger:**
+    - Last time's numbers prefilled, one tap per set, supersets, notes and swaps.
+    - A rest timer that starts itself, with a Live Activity.
+  - **Progression and calculators:** rule-based progression with plain explanations, plus warm-up and plate calculators.
+  - **Analytics:** PRs, estimated 1RM, weekly hard sets per muscle and a consistency heatmap.
+  - **Apple Health:** read and write.
+  - **Readiness v1:** HRV, resting heart rate and sleep compared with *your* baseline. It's advisory only: it can suggest easing off and never pushes harder.
+  - **On the Mac:** planning and analytics, plus export.
+- **V2:** an Apple Watch app (standalone, Double Tap to complete a set), program templates and training blocks, measurements and progress photos, an AI coach, cardio heart-rate zones and Siri.
+- **Later:** a recovery map, readiness weights fitted to your data, and self-experiments.
+
+### 5.11 Brain Training
+*Research: `brain-mind.md`*
+- **Outside programs.** The MVP logs sessions from *any* brain-training program. A dedicated importer comes only if a program offers an export.
+- **Honest framing.** Games reliably improve the games themselves. Transfer to everyday attention and memory is small. Sleep, exercise and mindfulness move those more. HQ shows those factors next to your scores.
+- **MVP:**
+  - **External training log.** For any program: manual entry, a screenshot → numbers via on-device text recognition, Shortcuts, and a widget.
+  - **A short measurement battery you never train on:**
+    - a 3-minute alertness test most mornings (PVT-B)
+    - sustained-attention (SART) and visual-memory (change detection) tests weekly
+    - a spatial-memory test (Corsi) every two weeks
+  - **Precise timing,** with a separate baseline per device.
+  - **Compared only with yourself.** Your own baselines, with "real change" markers. No "brain age" and no population percentiles.
+  - **Resilience view:**
+    - Built from your Journal mood check-ins: dips below your usual, days to recover, and a "bounce-back half-life."
+    - Plus two short questionnaires each month (BRS and PSS-10).
+  - **Two guided practices:** 5-minute paced breathing with Watch heart rate, and a reappraisal thought record saved to your Journal.
+  - **Progress per focus area** (chosen in Settings, e.g. memory, attention or mood recovery), with sleep and exercise overlays.
+- **V2:** in-app training games (speed of processing, dual n-back, visual memory), the insights engine, a weekly AI digest, a "what helped me bounce back" playbook shown during dips, and the Watch.
+- **Later:** real-world goals such as focus-session length, and importers for programs that offer an export.
+
+### 5.12 Journal
+*Research: `journal.md`*
+- **Borrows from:**
+  - **Day One:** the editor and encryption design.
+  - **Apple Journal:** suggestions and State of Mind.
+  - **How We Feel:** the pleasantness × energy check-in and strategies.
+  - **Rosebud and Reflection:** AI that asks questions.
+  - **Daylio and Bearable:** Year in Pixels and correlations.
+- **MVP:**
+  - **Capture anywhere,** with autosave and offline support.
+  - **A rich editor** with photos, audio (transcribed on the device), location and weather.
+  - **A 10-second check-in:** pleasantness × energy → a precise emotion word → context. It's mirrored to Apple Health's State of Mind, so Apple Watch mood logs flow in too.
+  - **Templates:** morning and evening, an evening review fed by the planner's shutdown, a CBT thought record, a weekly reflection and free writing.
+  - **Organization:** multiple journals, tags, people and places, search, a calendar view and On This Day.
+  - **Privacy:**
+    - Encrypted on the device, with a Face ID lock.
+    - A per-journal "never leaves this device" setting.
+    - Notifications that never show your text.
+  - **Export and import:** Markdown, JSON and PDF, plus Day One import.
+  - **Safety basics:** a safety plan you write, local helplines and on-device risk detection. It is never framed as therapy.
+  - **Opt-in AI:**
+    - Follow-up questions when you ask.
+    - On-device titles, tags and emotion suggestions.
+    - A weekly review through Claude, with your consent each time.
+  - **Mood visuals:** Year in Pixels and trends.
+- **V2:** Apple's Journaling Suggestions, prompts drawn from your day, correlations (sleep, HRV, workouts, brain scores), resilience metrics plus the bounce-back playbook, a spoken evening review, "ask my journal", and monthly and annual reviews.
+- **Later:** a printed book, self-experiments, and emotion-vocabulary training.
+
+### 5.13 Insights & Reviews
+*Research: `hq-ux-design.md` §5, §7, `brain-mind.md`*
+- **Phase 1:** the Sunday weekly review ritual (Clear → Current → Creative), plus a reviews archive.
+- **Phase 6:** the insights engine, once 3–4 weeks of data exist. It follows strict rules so it doesn't produce false alarms:
+  - hypotheses declared in advance
+  - at least 21–30 paired days
+  - statistics that account for streaky data
+  - false-discovery control
+  - effect sizes with ranges
+  - "associated with" wording, and self-experiments for questions about cause
+
+### 5.14 Settings & Status
+- **Settings:** accounts, AI models and spending cap, privacy, notifications, appearance (glass intensity and the background), and export and backup.
+- **Status page:** for each account, when it last synced; job history; backup freshness; and this month's AI spend.
+
+---
+
+## 6. Suggested extra modules
+
+These are the extra modules the research supports, in priority order. The owner ranks them before Phase 6 ([§17](#17-questions-for-later-phases)).
+
+| Priority | Module | Why |
+|---|---|---|
+| **P1** | **Health & Sleep** | Apple Watch already collects this. It feeds readiness, the AI Brief and insights. |
+| **P1** | **Goals** | Quarterly objectives whose key results are measured automatically from other modules |
+| **P1** | **People** (personal CRM) | Birthdays, last contact, notes and gift ideas, built from email, calendar and journal mentions |
+| **P1** | **Finance & subscriptions** | Renewals, trials and bills in Important. Manual entry plus receipt parsing; Apple's FinanceKit isn't practical for a personal build. |
+| P2 | Reading & books | Barcode scan, reading log, highlights → Notes |
+| P2 | Travel | Trips assembled from email, calendar, documents and weather |
+| P2 | Documents vault | Passport and insurance expiry alerts, scanned and encrypted |
+| P3 | Nutrition (read-only) | Shown from Apple Health if another app logs it |
+
+Two suggestions are already folded into the plan: **Focus** lives in Planner, and **Breathwork** lives in Brain Training. Weather is a dashboard card rather than a module.
+
+---
+
+## 7. Architecture
+
+### 7.1 The big picture
+
+```
+┌──────────── Your devices ────────────┐   private iCloud   ┌──────────── Your iCloud ───────────┐
+│ HQ for Mac · iPhone · iPad (SwiftUI)  │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
+│ local SQLite = source of truth        │                    │ journal (encrypted before upload),  │
+│ on-device AI · widgets · App Intents  │                    │ workouts, brain, AI chats, settings │
+│ Apple Health (iPhone only)            │                    └─────────────────────────────────────┘
+└───────┬───────────────────────┬───────┘
+        │ HTTPS (passkey login, │ Claude API (App Attest: no key in the app)
+        │ device-bound session) ▼
+        │                ┌──────────────┐
+        │                │  Anthropic   │  (+ OpenAI if you use GPT in the assistant)
+        ▼                └──────────────┘
+┌──────────── HQ companion server (Fly.io · TypeScript) ─────────────┐
+│ token vault (Cloud KMS) · mail watchers · email triage · booking    │
+│ news pipeline · scheduler · push (APNs) · encrypted health relay    │
+│ (later) remote MCP connector                                        │
+└──┬────────────┬──────────────┬──────────────┬──────────────────────┘
+   ▼            ▼              ▼              ▼
+ Google       Microsoft      iCloud Mail     Resend (booking email) · Cloudflare (DNS, bot
+ Gmail +      Graph          (IMAP IDLE)     protection) · R2 backups · Apple Push
+ Calendar     Mail + Cal     + CalDAV
+```
+
+### 7.2 What lives where
+
+| Data | Lives in | Can the server read it? |
+|---|---|---|
+| Tasks, notes, habits, planner, AI chats, settings | Devices (SQLite) + your iCloud | No |
+| Journal | Devices + iCloud, **encrypted on the device first** (AES-GCM; key in iCloud Keychain, plus a recovery key) | No |
+| Gym logs, brain scores | Devices + iCloud | No |
+| Apple Health readings and anything derived from them (HRV, sleep, readiness) | iPhone only. The Mac gets summaries through an **end-to-end-encrypted relay**. Never in iCloud (App Store guideline 5.1.3). | Only ciphertext it can't decrypt |
+| Google and Microsoft sign-ins, iCloud app-specific password | Server vault, encrypted with keys held in Google Cloud KMS | Yes (needed to watch mail) |
+| Email metadata and triage results | Server (deleted after 30 days) + device cache | Yes |
+| Bookings | Server (12 months) + devices | Yes |
+| News pool and briefings | Server (30 days) + devices | Yes (public data) |
+
+### 7.3 The app (client)
+*Research: `tech-client.md`*
+- **Platform:**
+  - **SwiftUI multiplatform** targeting iOS/iPadOS/macOS 27, with watchOS 27 later.
+  - **Swift 6** language mode, set explicitly; Xcode's template defaults to 5.
+- **Code layout:**
+  - **One local Swift package, `HQKit`.**
+    - Platform targets: Core, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor.
+    - One target per feature module.
+    - **Feature modules never import each other.** They talk through the module contract and the link graph.
+  - **Thin app targets:** HQ, HQWidgets, HQShare, plus HQWatch later.
+- **The module contract (`HQModule`).** Each module provides:
+  - its sidebar entry and color, its root view and deep links (`hq://module/route`)
+  - dashboard cards, a search provider, ⌘K commands and AI tools
+  - alert sources, a settings pane, and its database tables and migrations
+  - A new module plugs in without touching the shell.
+- **State:** `@Observable` models with dependency injection (swift-dependencies).
+- **Navigation:** a split view on Mac and iPad, and an adaptive tab bar on iPhone.
+- **Persistence: Point-Free's SQLiteData** (SQLite via GRDB, synced through CloudKit's `CKSyncEngine`).
+  - Full-text search (FTS5), a content-addressed file store, and revision history for long text.
+  - Schema rules: UUID keys, no UNIQUE constraints, additive migrations only, last-writer-wins per field.
+- **Rich text.** Short fields use the native editor. Notes and Journal use whichever wins a **bake-off** between native TextKit 2 and Tiptap in a web view (spike C2). Either way, content is stored as portable blocks plus plain text for search.
+- **Email rendering:** a locked-down web view with scripts off, remote content blocked and sanitized HTML, shown on a "paper" card.
+- **ChatGPT and Claude tabs:** web views, each with its own persistent data store.
+- **On-device AI:** Apple's Foundation Models framework.
+  - **One assistant codebase** (`LanguageModelSession` plus tools) drives several models: Apple's on-device model, Apple's Private Cloud Compute model, **Claude through Anthropic's official Claude for Foundation Models package**, and OpenAI models through Apple's utilities.
+- **Mac extras:**
+  - a menu-bar item and the ⌘K panel
+  - a global hotkey
+  - multiple windows
+- **Toolchain:**
+  - XcodeGen (`project.yml`) to generate the project, with `make` targets.
+  - swift-snapshot-testing, plus Xcode's agent tools for previews and screenshots.
+  - Apple's 15 Xcode agent skills exported into `.claude/skills/apple`.
+- **Distribution:** **TestFlight, internal testing**, built by Xcode Cloud (25 free hours a month).
+  - **Weekly scheduled builds,** because TestFlight builds expire after 90 days.
+  - **Mac fallback:** Developer ID + Sparkle, if the sandbox blocks something we need.
+
+### 7.4 The companion server
+*Research: `tech-backend.md`*
+- **Stack:**
+  - **TypeScript on Node LTS with Hono**, SQLite, and Litestream continuous backups to Cloudflare R2 or Backblaze B2.
+  - **One Fly.io machine** (1 GB) behind Cloudflare's free tier.
+  - **Why not Cloudflare Workers:** they can't hold a mail connection open (needed for iCloud) or send Apple push notifications.
+- **Modules:**
+  - `api` and `booking`.
+  - **Mail watchers:**
+    - Gmail: watch + Pub/Sub pull.
+    - Microsoft: Graph webhooks + delta queries.
+    - iCloud: IMAP IDLE.
+  - `triage`: Claude with no tools and structured output.
+  - `push`: APNs with encrypted payloads.
+  - `scheduler`, `vault` and `relay`.
+  - Later, a remote `mcp` connector.
+- **Identity:** you log in with a **passkey**, and each device holds a Secure Enclave-bound session. The server is a **token broker**: refresh tokens never leave it, and devices get short-lived access tokens.
+- **Operations:**
+  - Health checks and dead-man switches (Healthchecks.io, UptimeRobot).
+  - An in-app status page.
+  - Runbooks for revoked tokens and full restores.
+  - Quarterly restore drills.
+- **API contract:** an OpenAPI contract generates both the Swift client and the TypeScript types.
+
+### 7.5 Account connections
+
+| Account | Calendar | Mail | Notes |
+|---|---|---|---|
+| **Google** (Gmail) | Google Calendar API | Gmail API + push via Pub/Sub | A **"Personal mode" OAuth app**: only your account can sign in, with no Google verification and no 7-day token expiry (verified). A Feb 2027 Google rule on AI agents might apply; we design around it ([§15](#15-risks)). |
+| **Microsoft** | Microsoft Graph | Graph Mail + webhooks/delta | Works for a **personal** account. A **work or school** account likely needs IT approval; the fallback is the iPhone's built-in Exchange account through Apple's calendar store ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
+| **iCloud** | Apple's calendar store on devices; CalDAV on the server | IMAP with an app-specific password | iCloud has no mail API. |
+| **Apple Health** | — | — | iPhone (and Watch) only. Apple Health isn't available on the Mac. |
+| **Weather** | — | — | WeatherKit (500K calls a month included with the developer program) |
+
+### 7.6 The AI layer
+*Research: `ai-hub.md`, `tech-backend.md` §7–8*
+
+| Job | Runs where | Model (default; you choose per job, [§9](#9-ai-models-and-monthly-cost)) |
+|---|---|---|
+| Titles, tags, quick-capture parsing, AI Brief wording, journal suggestions | On the device | Apple on-device model (free, private) |
+| HQ Assistant chat with tools | Device → Claude or OpenAI | Claude Opus 5.5 unless you pick otherwise |
+| Email triage, news ranking and summaries, morning briefing | Server → Claude API (official TypeScript SDK) | Opus 5.5 (the Max preset, [ADR 0005](decisions/0005-ai-models-and-spending.md)) |
+| Your Claude subscription working on HQ data | Claude Desktop → local HQ extension | Your plan (no API cost) |
+
+- **Prompt-injection safety (the "lethal trifecta" rule).**
+  - Untrusted text (email, booking notes, web pages) is read only by a quarantined reader with no tools.
+  - Writes become proposals.
+  - Once a session has read untrusted content, outbound actions need fresh confirmation.
+  - A red-team test set runs in CI.
+- **Spending.**
+  - Every call's token usage is logged and priced.
+  - Alerts at 50%, 80% and 100% of your cap.
+  - At the cap, HQ falls back to rules and on-device AI. It never silently overspends.
+
+### 7.7 Repository layout (planned)
+
+```
+/                         public GitHub repo with no personal data (ADR 0001)
+├── App/                  thin app targets: HQ, HQWidgets, HQShare, (HQWatch)
+├── Packages/HQKit/       Core, ModuleKit, DesignSystem, Persistence, Sync, Integrations,
+│                         AI, WebEmbedding, Editor, Features/<Module>…, TestSupport, Tests
+├── server/               TypeScript companion server (Hono) + OpenAPI contract
+├── web/                  only if the Tiptap editor wins the bake-off
+├── UITests/  scripts/  ci_scripts/  project.yml  Makefile
+├── .claude/skills/apple/ Apple's Xcode agent skills
+├── docs/                 PLAN.md, decisions/ (ADRs), design/ (mockups, tokens)
+├── .githooks/            privacy checks that run on commit and push
+├── private/              gitignored, never published: owner profile, research, samples
+└── CLAUDE.md             living guide for AI agents working on HQ
+```
+
+---
+
+## 8. Privacy & security rules
+
+These are non-negotiable and also live in `CLAUDE.md`.
+
+1. **Journal text is encrypted on the device** before it syncs. A Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should be on (D6); it makes all of iCloud end-to-end encrypted.
+2. **Health data never goes to iCloud.** The Mac sees only summaries sent through an end-to-end-encrypted relay.
+3. **The server holds only integration data:** account tokens (KMS-encrypted), email metadata with a 30-day expiry, bookings and news. **Never** journal, tasks, notes or health.
+4. **Cloud AI never sees journal text unless you opt in for that request.** The on-device model is the default for personal text.
+5. **AI proposes, you confirm.** Exact previews come before anything is sent, and there's undo and an audit log. Untrusted content is quarantined.
+6. **No analytics or tracking SDKs.** Logs never contain email bodies, subjects or tokens.
+7. **No secrets in the repo or the app.** Claude is reached through App Attest, keys you enter go in the Keychain, and server secrets stay in Fly's secret store.
+8. **Everything is exportable, and disconnecting an account deletes its server data.**
+
+---
+
+## 9. AI: models and monthly cost
+
+**The models** (Anthropic list prices per million tokens, input/output):
+- **Claude Opus 5.5:** Anthropic's top Opus model, $4 / $20.
+- **Claude Sonnet 5.5:** $2 / $10.
+- **Claude Haiku 5.5:** $0.10 / $0.50.
+- **Apple's on-device model:** free, private and small. It suits short tasks only.
+
+**Usage assumptions (settled across the reports).** I use the backend report's model:
+- 150 emails a day, prefiltered by rules
+- 12 assistant turns a day
+- a daily briefing
+- nightly news ranking and 10 summaries a day
+- about 90 web searches a month
+
+Two adjustments on top of that:
+- **Heavy chat** (30 turns a day) adds about $1 (Haiku), $16 (Sonnet) or $31 (Opus).
+- **Tasks, Journal, Gym and Brain AI** add about $0.25 (Haiku), $5 (Sonnet) or $10 (Opus).
+
+| Preset | What it means | AI / month | All-in with server |
+|---|---|---|---|
+| **Lean** | Haiku everywhere; summaries on the device | ≈ $2–3 | ≈ $5–11 |
+| **Balanced** | Haiku first pass on mail and news, Sonnet for escalations and most chat, Opus for the morning briefing | ≈ $17–22 | ≈ $20–30 |
+| **Quality** | Sonnet triage and chat, Opus for escalations, briefings and ranking | ≈ $40–45 | ≈ $43–53 |
+| **Max** (chosen) | Opus 5.5 for everything | ≈ $60 (≈ $90 with heavy chat) | ≈ $63–98 |
+
+**Plan credits:**
+- **Claude Max** includes **$100 a month** and **Ultra $200 a month** of API credits (verified Dec 2026).
+  - Pro doesn't include credits.
+  - The credits expire monthly.
+  - Each plan links to one Console organization, and only support can change that link.
+- With credits linked to HQ's Console organization, the Max preset can cost $0 in cash.
+- **ChatGPT Pro tiers** reportedly include OpenAI API credits too (to verify).
+
+**Decision ([ADR 0005](decisions/0005-ai-models-and-spending.md)):**
+- The **Max** preset: Opus 5.5 for every cloud AI job, with Apple's on-device model for small private tasks.
+- Every feature has its own model picker. Changing a default needs the owner's OK.
+- A monthly hard cap (its value lives in private config) is enforced in two places: the Anthropic workspace limit and inside the app.
+- Phase 2 measures real usage for two weeks and re-prices these numbers.
+
+---
+
+## 10. Design system: Glass & depth
+
+*Research: `hq-ux-design.md` §1, §9 · Mockup: [`dashboard-mockup.html`](design/dashboard-mockup.html) · Tokens: [`tokens.md`](design/tokens.md)*
+
+- **Liquid Glass only on the chrome:** the sidebar, toolbars, tab bar, ⌘K palette and inspector. Apple's guidance and legibility testing both say glass on content hurts readability.
+- **Content sits on "smoked glass" cards:** a 6–9% white fill, a hairline edge and a soft shadow, over a **dark living gradient**.
+- **The background shifts with the time of day:** dawn, day, dusk and night. It's always very dark, and nothing moves behind text.
+- **Module colors.** Each module has an accent color, used for its icon, selection and charts:
+
+  | Module | Color |
+  |---|---|
+  | Today | blue |
+  | Assistant | violet |
+  | Planner | green |
+  | Tasks | sky |
+  | Calendar | coral |
+  | Booking | teal |
+  | Important | amber |
+  | Email | cyan |
+  | News | orange |
+  | Workouts | lime |
+  | Brain | pink |
+  | Journal | lilac |
+  | Insights | sand |
+
+  Color never carries meaning alone.
+- **Type:**
+  - SF Pro for interface text
+  - SF Pro Rounded for big numbers
+  - **New York** (serif) for the journal
+  - SF Mono for code
+- **Motion:** quick (0.18 s), standard (0.32 s) or emphasized (0.45 s spring). Under Reduce Motion, everything becomes a simple fade.
+- **Accessibility is tested, not hoped for:**
+  - **Settings checked:** Reduce Transparency switches to solid surfaces. Increase Contrast, the Liquid Glass slider at both ends, and the largest text sizes are all tested.
+  - **Contrast:** at least 4.5:1, aiming for 7:1 on small text.
+  - **Hit targets:** at least 44 pt on iPhone.
+- **Exact tokens** (colors, radii, spacing, type scale, motion, haptics) are in [`design/tokens.md`](design/tokens.md). They become the `DesignSystem` package in Phase 0.
+- **Themeable.** The owner approved this look and may adjust it later, so views use semantic tokens and "Glass & depth" is the default theme ([ADR 0012](decisions/0012-themeable-design-system.md)).
+
+---
+
+## 11. Roadmap
+
+Each phase ends with a TestFlight build you use daily and a short demo against its exit criteria. **The owner approves each phase before the next starts.** The order of Phases 2–5 is decision D2 ([§16](#16-decisions), [ADR 0007](decisions/0007-phase-order.md)).
+
+**Phase 0: Foundations** · *goal: a beautiful, empty, working shell with the plumbing proven*
+
+Scope:
+- The owner's setup steps ([§18](#18-owner-to-dos)).
+- **Repo and toolchain:** the public repo with privacy hooks (done, [ADR 0001](decisions/0001-public-repo-private-owner-area.md)), XcodeGen, the HQKit skeleton, `make` targets, lint, snapshot tests, and an Xcode Cloud → TestFlight pipeline.
+- **Design system v1:** themeable tokens ([ADR 0012](decisions/0012-themeable-design-system.md)), the time-of-day gradient, glass chrome, smoked cards, type and motion, plus a component gallery for the owner to review.
+- **App shell:**
+  - The module contract, the sidebar and the iPhone tab bar.
+  - Deep links, a ⌘K skeleton, the menu-bar item and Settings.
+  - Two dummy modules to prove the contract.
+- **Data layer:** SQLiteData + CloudKit sync, migrations, search, the file store, revisions and export.
+- **Spikes:** C1, C2, C3, C5, C6, C7, C9, C10 and B2 ([§12](#12-spikes)).
+
+Exit criteria:
+- HQ installs from TestFlight on your Mac, iPhone and iPad.
+- The shell matches the approved mockup in dark mode, Increase Contrast and Reduce Transparency.
+- An item created on one device appears on the others, and the conflict tests lose nothing.
+- The dummy modules plug in without touching the shell.
+- A code change reaches a verified screenshot in under 3 minutes.
+- Each spike's result is recorded as an ADR.
+
+**Phase 1: Today** · *goal: you run your day from HQ (no server needed)*
+
+Scope:
+- **1A, Plan the day:**
+  - Tasks, Planner & Habits & Focus, and Calendar (through Apple's calendar store).
+  - **Today dashboard v1:** the hero modes, core cards, edit mode and the on-device AI Brief.
+  - Capture everywhere: the palette, hotkey, share sheet, widgets and App Intents.
+  - Local alerts and Important v1.
+- **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), the ChatGPT and Claude tabs, the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
+
+Exit criteria:
+- You use HQ as your only task, planner and journal app for 2 weeks.
+- The morning plan takes ≤ 3 minutes and the shutdown ≤ 2.
+- Nothing is lost.
+- The dashboard paints in ≤ 150 ms.
+
+**Phase 2: Assistant** · *goal: an assistant that knows your HQ and acts safely*
+
+Scope:
+- **HQ Assistant v1:**
+  - Claude, OpenAI and on-device models.
+  - Tools over the Phase 1 modules, with proposals, undo and audit.
+  - Memory, the cost meter and the hard cap.
+- An upgraded AI Brief.
+- ChatGPT and Claude history import.
+- The Claude Desktop extension.
+- A prompt-injection test set in CI.
+- Two weeks of cost measurement.
+
+Exit criteria:
+- It plans your day, captures and edits tasks, and answers "what did I decide about X?"
+- Every change arrives as a proposal.
+- Spending stays within your cap.
+- There are no secrets in the app.
+
+**Phase 3: Inbox** · *goal: important email reaches you, nothing else does. The server arrives.*
+
+Scope:
+- **Server foundation:** passkey login, device sessions, the vault, backups, monitoring and the status page.
+- **Account connections:** Google (Personal mode), Microsoft Graph and iCloud IMAP/CalDAV.
+- **Calendar upgrade:** direct invites, RSVP, and Meet/Teams links.
+- **Email MVP:** triage v1, important-email push, and the notification router (tiers, budget, quiet hours, digests, routing to the device you're using).
+
+Exit criteria:
+- Important email alerts arrive in under 60 seconds.
+- A 7-day test misses no messages.
+- A full restore takes under 30 minutes.
+- After 2 weeks of your feedback, you trust the triage.
+
+**Phase 4: Body & Mind** · *goal: replace spreadsheet logging, and start measuring what you're training*
+
+Scope:
+- Workouts MVP, with spreadsheet history imported first.
+- Health integration and readiness.
+- Brain MVP: the training log, the battery and timing engine, the resilience view and the guided practices.
+- The health relay to the Mac.
+
+Exit criteria:
+- Your history is imported and signed off from a dry run.
+- Logging a session is faster than in the spreadsheet.
+- Test timing jitter is under 2 ms.
+- The resilience view goes live after 30 days of check-ins.
+
+**Phase 5: Booking & News** · *goal: people can book you; a 5-minute morning news brief*
+
+Scope:
+- Booking pages on your domain.
+- The news pipeline and morning brief.
+
+Exit criteria:
+- A test booking lands on the right calendar with no conflicts.
+- The brief takes ≤ 5 minutes to read.
+- After 2 weeks you rate at least 70% of stories as useful.
+
+**Phase 6: Depth** · *goal: the V2 list*
+
+Scope:
+- An Apple Watch app.
+- The insights engine.
+- The V2 features of every module.
+- Voice.
+- The remote connector.
+- Extra modules in the order you rank them.
+
+Exit criteria: agreed when Phase 5 closes.
+
+---
+
+## 12. Spikes
+
+A spike is a short, throwaway experiment that answers one risky question before we build on it. Each one ends with an ADR in `docs/decisions/`. Client spikes come from `tech-client.md` §10, and server spikes from `tech-backend.md` §10.
+
+| ID | Question | Phase | Done when (fallback) |
+|---|---|---|---|
+| C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
+| C2 | Editor bake-off: native TextKit 2 vs Tiptap | 0 | Checklist passes, plus the owner's "feel" test (fallback: hybrid) |
+| C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
+| C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
+| C5 | Is SQLiteData + CloudKit sync reliable across 3 devices? | 0 | No loss in conflict tests; search < 50 ms over 50k items |
+| C6 | Agent toolchain: build → screenshot loop | 0 | Change → verified screenshot in < 3 min |
+| C7 | Shell and module contract | 0 | Two dummy modules plug in with no shell changes |
+| C8 | Safe HTML email rendering | 3 | 50 real newsletters render with no tracker loads, in < 150 ms |
+| C9 | AI tool stack: on-device + Claude package + App Attest | 0–2 | The same tools work on ≥2 providers; no secrets in the binary |
+| C10 | Xcode Cloud → TestFlight for iOS and Mac | 0 | Auto-updating builds on all devices for 2 weeks |
+| C11 | Apple Health and Watch | 4 | Workouts and timers round-trip to Health |
+| B1 | Google Personal mode + Gmail push | 3 | Token still valid after day 8; no security-assessment prompt |
+| B2 | Does Google's Feb 1, 2027 AI-agent rule apply to us? | 0 (paper), 3 (live) | A written go/no-go |
+| B3 | Microsoft Graph: work/school consent and webhooks ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)) | 3 | 7-day test with no lost messages |
+| B4 | iCloud IMAP IDLE and CalDAV | 3 | Alert latency < 60 s; busy times match Calendar.app |
+| B5 | Encrypted push payloads | 3 | ≥ 99% decrypt success over a week |
+| B6 | Remote MCP connector with OAuth | 6 | Connected from claude.ai web and mobile |
+| B7 | Local MCP extension ↔ HQ app | 2 | Read tools work; drafts appear in HQ |
+| B8 | Prompt-injection red team | 2–3 | No schema escapes and no unconfirmed writes |
+| B9 | Real AI cost vs these estimates | 2–3 | Presets re-priced from measurements |
+| B10 | Backup, restore and KMS | 3 | Restore < 30 min, < 1 min of data lost |
+| B11 | Hosting limits (credit, volume, memory) | 3 | Recovery proven; peak memory < 600 MB |
+
+---
+
+## 13. How we'll build: the quality bar
+
+**A feature is done when:**
+1. It builds for Mac, iPhone and iPad (and Watch, where relevant).
+2. Unit tests pass (Swift Testing; TypeScript tests on the server).
+3. **Snapshot tests** cover dark mode × Increase Contrast × Reduce Transparency × large text.
+4. The accessibility audit passes (VoiceOver labels, contrast, hit targets).
+5. **I have looked at real screenshots on each platform** and compared them with the approved design.
+6. Performance budgets hold (below). It works offline.
+7. The docs are updated: `CLAUDE.md` (status, commands, gotchas), ADRs, and this plan if scope changed.
+
+**Performance budgets:**
+- Cold launch ≤ 1.0 s on iPhone and ≤ 1.5 s on Mac.
+- Module switch ≤ 100 ms (p95).
+- Dashboard first paint ≤ 150 ms.
+- No main-thread hangs over 250 ms.
+- Memory < 300 MB, excluding web views.
+
+**Process:**
+- Small vertical slices inside module boundaries.
+- A branch per feature, with a code review pass before merging.
+- Every significant decision becomes an ADR.
+- I mock up major new screens for your approval before building them.
+- Crash data comes only from MetricKit and TestFlight. No third-party analytics.
+
+---
+
+## 14. Costs
+
+| Item | Cost |
+|---|---|
+| Apple Developer Program | $99/yr (≈ $8.25/mo), separate from running costs |
+| Server: Fly.io 1 GB machine + 3 GB volume | ≈ $2.15–7.15/mo (depends on whether Fly's $5 credit applies) |
+| Domain (booking, API) | ≈ $10–15/yr (≈ $1/mo) |
+| Key management (Google Cloud KMS) | ≈ $0.10/mo |
+| Backups, DNS and bot protection, Gmail push, booking emails, monitoring, Xcode Cloud | $0 on free tiers |
+| **Infrastructure subtotal** | **≈ $3–8/mo** |
+| AI | $2–60+/mo depending on preset ([§9](#9-ai-models-and-monthly-cost)), less any included plan credits, and bounded by the hard cap |
+| **Typical total** | Lean ≈ $5–11/mo · Balanced ≈ $20–30/mo · Max ≈ $63–98/mo at list price, or ≈ $3–8/mo in cash when plan credits cover the AI |
+
+---
+
+## 15. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| **Microsoft work/school account blocked.** Since Nov 2025, organizations on Microsoft's default consent policy stop users from granting mail or calendar access to third-party apps. Microsoft is also shutting off EWS (Oct 2026–Apr 2027), which the Mac's own Calendar uses for Microsoft 365. | High for work/school accounts | A personal account works fine through Graph. For work: ask IT for admin consent, or fall back to the iPhone's Exchange account through Apple's calendar store and leave mail in Outlook ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
+| **Google's 1 Feb 2027 rule:** "AI agents" must reach Workspace data through Google's MCP servers or CLI. It's unclear whether this covers personal Gmail. | Medium | Sync mail deterministically (no AI in the sync path), send AI actions through Google's Gmail MCP server, keep Gmail-derived AI data for 30 days at most, and keep the adapter swappable. Spike B2. |
+| **ChatGPT and Claude tabs:** Google sign-in is blocked inside apps, and passkeys and notifications are limited | Medium | Use email or Apple sign-in, or "Open in app." Never script the pages. Spike C1. |
+| **Beta building blocks** (Claude for Foundation Models 0.2.x, new OS 27 APIs, SQLiteData) | Medium | Spikes first, adapters everywhere, and fallbacks (server proxy, raw API, SwiftData) |
+| **The rich-text editor** is the hardest UI component | Medium | Bake-off, portable block storage, hybrid fallback |
+| **Prompt injection** through email, booking notes or news | High | Quarantined reader, proposals only, fresh confirmation for anything outbound, red-team tests in CI |
+| **AI cost overrun** | Medium | Per-call logging, hard cap, alerts, graceful fallback to rules and on-device AI |
+| **The server goes down** | Medium | Everything personal works offline. Uptime alerts, restore in < 30 min, continuous backups. |
+| **Scope:** a dozen modules for one person | High | Phases with exit criteria, strict MVP lists, and independent modules. The owner approves each phase. |
+| **Personal data leaks into this public repo** | High | A gitignored `private/` folder, privacy-check hooks on commit and push, GitHub secret scanning with push protection, and made-up data in every fixture and screenshot ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)) |
+| **`private/` isn't in git**, so notes and research could be lost | Medium | The owner backs it up separately ([§18](#18-owner-to-dos)) |
+| **TestFlight builds expire after 90 days** | Low | Weekly scheduled builds |
+| **iCloud storage fills up**, which stops sync | Low | The app shows a warning |
+| **An outside brain-training program has no export** | Low | A generic log + screenshot OCR now; an importer only if an export appears |
+| **Microsoft To Do apps retire on 30 June 2027** | Low (if you use it) | Import into HQ early |
+
+---
+
+## 16. Decisions
+
+The owner accepted every recommendation on 17 Dec 2026 ("go with your recommendations"). Architectural decisions have ADRs in [`decisions/`](decisions/README.md). Owner-specific answers, such as which plans and account types they have, are recorded privately.
+
+| # | Decision | Choice | Record |
+|---|---|---|---|
+| **D1** | Overall approach | **Native SwiftUI** (for now), personal data in iCloud, and a small companion server | [0002](decisions/0002-native-swiftui-app.md), [0003](decisions/0003-hybrid-sync.md), [0004](decisions/0004-companion-server.md) |
+| **D2** | Order of Phases 2–5 | **Assistant → Inbox → Body & Mind → Booking & News** | [0007](decisions/0007-phase-order.md) |
+| **D3** | Which Claude and ChatGPT plans the owner has | Recorded privately; it informed D4 | `private/OWNER.md` |
+| **D4** | AI preset | **Max:** Opus 5.5 everywhere, per-feature overrides, a hard monthly cap | [0005](decisions/0005-ai-models-and-spending.md) |
+| **D5** | Microsoft account type | Recorded privately. HQ supports personal and work/school accounts | [0011](decisions/0011-microsoft-365-work-accounts.md) |
+| **D6** | Advanced Data Protection | **Yes**, with a recovery contact or key (owner action) | [§18](#18-owner-to-dos) |
+| **D7** | Email in v1 | **Triage-first**; full client in V2 | [0008](decisions/0008-email-triage-first.md) |
+| **D8** | Domain for booking pages | Buy or choose one, with `book.` and `api.` subdomains, before Phase 3 (owner action) | [§18](#18-owner-to-dos) |
+| **D9** | Server host and region | **Fly.io**, in the region nearest the owner | [0004](decisions/0004-companion-server.md) |
+| **D10** | The glass & depth mockup | **Approved.** Theming may change later, so the design system is themeable | [0012](decisions/0012-themeable-design-system.md) |
+| **D11** | Notes storage | **HQ database** with lossless Markdown export | [0009](decisions/0009-notes-in-hq-database.md) |
+| **D12** | Journal text and cloud AI | **Per-request opt-in** | [0006](decisions/0006-journal-cloud-ai-opt-in.md) |
+| **D13** | Repository | **Public**, with personal data in a gitignored `private/` folder, blocked by hooks | [0001](decisions/0001-public-repo-private-owner-area.md) |
+| **D14** | Booking pages | **Built in-house** on the companion server | [0010](decisions/0010-in-house-booking.md) |
+
+---
+
+## 17. Questions for later phases
+
+No answers needed now. I'll ask again at the start of each phase.
+
+- **Phase 1:**
+  - **Current apps and data:** what you use today for tasks, notes and habits (for importers). Do you use Microsoft To Do? Do you have journal history to import (Day One, Apple Journal, Daylio)?
+  - **Your day:** wake, work, shutdown and bed times, and your weekly-review day.
+  - **Habits:** which should auto-complete (e.g., workout ≥ 30 min, sleep ≥ 7 h)?
+  - **Interface:** which 2 iPhone tabs to pin; colored or monochrome sidebar icons; your preferred capture hotkey (do you use Raycast or Alfred?).
+  - **Devices:** which iPhone and iPad models? On-device AI needs Apple Intelligence hardware.
+  - **Journal:** helplines country and a trusted person for the safety plan; AI tone (warm coach, neutral mirror or Socratic).
+- **Phase 2:**
+  - What may the assistant do without asking (e.g., log a habit)?
+  - How do you sign in to ChatGPT and Claude today?
+  - Is your Mac usually on?
+- **Phase 3:**
+  - How many Google, Microsoft and iCloud accounts to connect.
+  - "What counts as important," in a paragraph, plus a VIP list.
+  - Your alert budget, quiet hours and digest times.
+  - Should the Mac or the iPhone get alerts when you're at your desk?
+  - Strict or lenient Screener?
+  - May HQ learn your writing style for drafts?
+- **Phase 4:**
+  - **Training:** your goals, kg or lb, equipment, and whether you use RPE/RIR.
+  - **Watch:** which model, and do you sleep with it?
+  - **Brain training:** which outside program you use, and how often.
+  - **Measurement:** is about 3 minutes a day plus 12 a week acceptable? Do you want PHQ-9/GAD-7?
+- **Phase 5:**
+  - **Booking:** who books you, which video tools you use, and whether work busy time should block personal slots.
+  - **News interests:** your top interests, must-read sources and never-show topics.
+  - **News scope:** politics or a perspectives view, paid subscriptions (NYT, WSJ, FT), newsletters, and an audio brief.
+- **Phase 6:**
+  - Rank the extra modules ([§6](#6-suggested-extra-modules)).
+  - Which questions insights should answer (sleep → focus? training → mood?).
+  - What you want on the Watch.
+
+---
+
+## 18. Owner to-dos
+
+**Before Phase 0 work starts**
+- [ ] Point the command-line tools at Xcode: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. Claude can run it; the password goes into a secure prompt. Until then, builds set `DEVELOPER_DIR` instead.
+- [ ] Enroll in the **Apple Developer Program** ($99/yr) and sign in to Xcode (Settings → Accounts).
+- [ ] Pair the iPhone and iPad with the Mac in Xcode (Window → Devices and Simulators) and turn on Developer Mode on each.
+- [ ] Turn on **Advanced Data Protection** (D6), with a recovery contact or key.
+- [ ] Back up the `private/` folder. It isn't in git.
+- [x] Create the GitHub repository (public, with privacy hooks).
+- [x] Answer the decisions in [§16](#16-decisions).
+
+**Before the phases that need them.** Claude walks through each one when its phase starts.
+- **Phase 2:**
+  - An Anthropic Console organization, linked to plan credits where available, with App Attest registration.
+  - An OpenAI API key, only if GPT should be in the assistant.
+- **Phase 3:**
+  - A Google Cloud project in Personal mode.
+  - A Microsoft Entra app registration, plus the IT conversation for a work account ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)).
+  - An iCloud app-specific password.
+  - Fly.io, Cloudflare and Resend accounts, and a domain (D8).
+- **Phase 4:** samples of workout and brain-training data. They stay in `private/`.
+
+---
+
+## 19. Out of scope
+
+- An App Store release, other users or accounts, and Windows, Android or web versions of the app.
+- Scraping or automating the ChatGPT and Claude websites.
+- Email read tracking. Paid news APIs. Getting around paywalls.
+- Two-way sync with Apple Reminders. HQ is the source of truth; Siri capture comes later through a one-way bridge.
+- "Brain age," population percentiles and medical claims. Readiness never increases training load.
+- Payments on booking pages.
+
+---
+
+## 20. Research index
+
+The reports live in the gitignored `private/research/` folder because they quote the owner's personal context.
+
+| Report | Covers |
+|---|---|
+| `ai-hub.md` | Subscriptions vs API, embedded tabs, HQ assistant, MCP, history import, AI cost |
+| `tasks-notes-habits.md` | Tasks, notes, planner, habits, focus, best-in-class apps |
+| `calendar-booking.md` | Calendar access per provider, booking options, scheduling AI |
+| `email-notifications.md` | Mail per provider, triage, safe rendering, the notification system |
+| `journal.md` | Journaling apps, mood science, privacy, safety, resilience metrics |
+| `news.md` | Free sources, ranking pipeline, briefing design, legal, cost |
+| `gym-health.md` | Logging UX, progression, importer, HealthKit, readiness, exercise data |
+| `brain-mind.md` | Brain-training program search, evidence, measurement battery, timing, resilience |
+| `hq-ux-design.md` | Liquid Glass, IA, dashboard, palette, insights, extra modules, design tokens |
+| `tech-client.md` | Framework choice, module contract, persistence, toolchain, testing, distribution |
+| `tech-backend.md` | Sync, server, hosting, security, AI infrastructure, cost model, MCP, ops |

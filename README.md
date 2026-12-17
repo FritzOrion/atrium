@@ -1,0 +1,41 @@
+# HQ
+
+A personal command center for Mac, iPhone and iPad. It brings these into one dark "glass & depth" app, with a **Today** dashboard as home:
+- AI chats
+- journal
+- tasks and notes
+- planner and habits
+- calendar
+- booking links
+- email
+- news
+- important notifications
+- workouts
+- brain training
+
+HQ is built for a single owner. It isn't an App Store product.
+
+## Status
+The plan was approved in December 2026, and Phase 0 (Foundations) is next. There's no app code yet.
+
+## Read next
+| Doc | What |
+|---|---|
+| [`docs/PLAN.md`](docs/PLAN.md) | The product and build plan: modules, architecture, roadmap, costs, risks |
+| [`docs/decisions/`](docs/decisions/README.md) | Architecture decision records |
+| [`docs/design/dashboard-mockup.html`](docs/design/dashboard-mockup.html) | Interactive mockup of the Today dashboard (download it and open it in a browser) |
+| [`docs/design/tokens.md`](docs/design/tokens.md) | Design tokens and theming rules |
+| [`CLAUDE.md`](CLAUDE.md) | The working guide for AI coding agents (and humans) |
+
+## Planned stack
+- **App:** SwiftUI for iOS, iPadOS and macOS 27, in Swift 6.
+- **Data:** SQLiteData, synced through CloudKit.
+- **Server:** a small TypeScript (Hono) companion server.
+- **AI:** Apple Foundation Models and Claude.
+
+## Privacy
+This repository is public, so it contains no personal data:
+- The owner's details and research notes live in a gitignored `private/` folder.
+- Git hooks block personal terms, email addresses, home-directory paths, secrets and forbidden files. Run `make bootstrap` once after cloning to turn them on.
+
+See [ADR 0001](docs/decisions/0001-public-repo-private-owner-area.md).

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Blocks commits that would publish personal data or secrets. See scripts/privacy-check.sh.
+exec "$(git rev-parse --show-toplevel)/scripts/privacy-check.sh" --staged

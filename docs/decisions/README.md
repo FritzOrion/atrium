@@ -1,0 +1,46 @@
+# Architecture Decision Records (ADRs)
+
+Each accepted decision gets one short file, `NNNN-kebab-title.md`, numbered in order. Never edit an accepted ADR to change it. Write a new one that supersedes it, and update the old one's status.
+
+- [`../PLAN.md` §16](../PLAN.md#16-decisions) summarizes the decisions.
+- Spikes (PLAN.md §12) also end in ADRs.
+- **ADRs are public.** Write "the owner", and keep owner-specific details in `private/OWNER.md` ([0001](0001-public-repo-private-owner-area.md)).
+
+## Template
+
+```markdown
+# NNNN: Title
+
+- **Status:** Proposed | Accepted | Superseded by NNNN
+- **Date:** YYYY-MM-DD
+- **Deciders:** owner, Claude
+
+## Context
+What problem or question forced this decision?
+
+## Options
+1. Option A: pros and cons
+2. Option B: pros and cons
+
+## Decision
+What we chose, in one or two sentences.
+
+## Consequences
+What becomes easier or harder, what we must now do, and what would make us revisit this.
+```
+
+## Log
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-public-repo-private-owner-area.md) | Public repository, with personal data kept in a private folder | Accepted |
+| [0002](0002-native-swiftui-app.md) | A native SwiftUI app for Apple platforms | Accepted ("for now") |
+| [0003](0003-hybrid-sync.md) | Hybrid sync: personal data in iCloud, integration data on the server | Accepted |
+| [0004](0004-companion-server.md) | A small companion server on Fly.io | Accepted (built in Phase 3) |
+| [0005](0005-ai-models-and-spending.md) | AI models and spending: Opus 5.5 by default, with a hard cap | Accepted |
+| [0006](0006-journal-cloud-ai-opt-in.md) | Journal text reaches cloud AI only with a per-request opt-in | Accepted |
+| [0007](0007-phase-order.md) | Phase order | Accepted |
+| [0008](0008-email-triage-first.md) | Email v1 is triage-first | Accepted |
+| [0009](0009-notes-in-hq-database.md) | Notes live in the HQ database | Accepted |
+| [0010](0010-in-house-booking.md) | Booking pages are built in-house | Accepted (built in Phase 5) |
+| [0011](0011-microsoft-365-work-accounts.md) | Microsoft 365 work and school accounts | Accepted (strategy) |
+| [0012](0012-themeable-design-system.md) | A themeable design system, with "Glass & depth" as the default theme | Accepted |
