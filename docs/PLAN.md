@@ -582,7 +582,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 These are non-negotiable and also live in `CLAUDE.md`. The owner owns and controls all of their data ([ADR 0013](decisions/0013-owner-owns-and-controls-all-data.md)), and [`privacy/data-map.md`](privacy/data-map.md) lists every place it can go.
 
-1. **Personal content is encrypted on the device before it syncs:** journal, notes, tasks, habits, workouts, brain scores and AI chats (ADR 0013). Apple sees only record IDs, timestamps and sizes. The journal also gets a Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should still be on (D6): it end-to-end encrypts most of the rest of iCloud, such as backups, Photos, Drive and Notes.
+1. **Personal content is encrypted on the device before it syncs:** journal, notes, tasks, habits, workouts, brain scores and AI chats (ADR 0013). Apple sees only metadata: random IDs, item and field names, edit times, rough sizes and which item belongs to which (ADR 0017). The journal also gets a Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should still be on (D6): it end-to-end encrypts most of the rest of iCloud, such as backups, Photos, Drive and Notes.
 2. **Health data never goes to iCloud.** The Mac sees only summaries sent through an end-to-end-encrypted relay.
 3. **The server holds only integration data:** account tokens (KMS-encrypted), email metadata with a 30-day expiry, bookings and news. **Never** journal, tasks, notes or health.
 4. **Cloud AI never sees journal text unless you opt in for that request.** The on-device model is the default for personal text.
@@ -819,6 +819,11 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | B10 | Backup, restore and KMS | 3 | Restore < 30 min, < 1 min of data lost |
 | B11 | Hosting limits (credit, volume, memory) | 3 | Recovery proven; peak memory < 600 MB |
 
+**Results so far:**
+- **C6 passed:** a change reaches a screenshot in about 13 seconds ([ADR 0016](decisions/0016-change-to-screenshot-loop.md)).
+- **C7 passed:** modules plug in with no shell changes ([ADR 0015](decisions/0015-module-contract.md)).
+- **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
+
 ---
 
 ## 13. How we'll build: the quality bar
@@ -889,6 +894,8 @@ A spike is a short, throwaway experiment that answers one risky question before 
 
 The owner accepted every recommendation on 17 Dec 2026 ("go with your recommendations"). Architectural decisions have ADRs in [`decisions/`](decisions/README.md). Owner-specific answers, such as which plans and account types they have, are recorded privately.
 
+D17 onward record what the spikes found, for the owner's review.
+
 | # | Decision | Choice | Record |
 |---|---|---|---|
 | **D1** | Overall approach | **Native SwiftUI** (for now), personal data in iCloud, and a small companion server | [0002](decisions/0002-native-swiftui-app.md), [0003](decisions/0003-hybrid-sync.md), [0004](decisions/0004-companion-server.md) |
@@ -907,6 +914,9 @@ The owner accepted every recommendation on 17 Dec 2026 ("go with your recommenda
 | **D14** | Booking pages | **Built in-house** on the companion server | [0010](decisions/0010-in-house-booking.md) |
 | **D15** | Data ownership | **The owner owns and controls everything:** encrypt-before-sync for all personal content, owner-owned accounts, no-training AI terms, a data map | [0013](decisions/0013-owner-owns-and-controls-all-data.md) |
 | **D16** | Where tests run | **Docker where it fits:** the server and HQKit's portable targets in Docker; Apple-framework code on the Mac; clean-room runs in Xcode Cloud | [0014](decisions/0014-tests-in-docker-where-they-fit.md) |
+| **D17** | The module contract (spike C7) | **A protocol in ModuleKit.** Modules plug in through one list, and the shell never needs to know a feature | [0015](decisions/0015-module-contract.md) |
+| **D18** | Checking visual changes (spike C6) | **Simulator screenshots** (`make shot`, `make shots`) plus snapshot tests. The owner checks the Mac app by hand | [0016](decisions/0016-change-to-screenshot-loop.md) |
+| **D19** | Encrypting synced data (spike C5) | **A sealed copy for sync, a plaintext copy for the app.** A random recovery code kept offline, and text padded to hide its exact size | [0017](decisions/0017-encrypting-synced-data.md) |
 
 ---
 

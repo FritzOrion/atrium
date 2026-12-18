@@ -55,8 +55,10 @@ enum PrivacyCatalog {
             id: "icloud",
             name: "iCloud (your private database)",
             systemImage: "icloud",
-            holds: "Your personal content, encrypted on your device before it syncs",
-            whoCanRead: "Nobody can read the content. Apple sees only record IDs, times and sizes.",
+            holds:
+                "Your personal content, and a copy of HQ's key locked with your recovery code, all encrypted on your device first",
+            whoCanRead:
+                "Nobody can read the content. Apple sees only metadata: random IDs, item and field names, edit times, rough sizes and links between items.",
             keptFor: "Until you delete it",
             status: .arrives("Phase 0")
         ),

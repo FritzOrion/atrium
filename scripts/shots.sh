@@ -4,16 +4,50 @@
 # `make shots` builds first. The app runs with generic owner details (-HQGenericOwner), so the
 # images hold no personal data, but review every image before committing one (CLAUDE.md).
 # The simulators' settings are put back as they were when the script ends, even after an error.
+#
+# Quick mode, for checking one change (spike C6, ADR 0016): `scripts/shots.sh --one NAME [launch args...]`
+# shoots just that screen on one simulator (HQ_SHOT_DEVICE, the iPhone by default) at HQ_SHOT_PHASE
+# (morning by default). `make shot SHOT=NAME ARGS="..."` builds first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+usage() {
+  echo "usage: scripts/shots.sh [--one NAME [launch args...]]" >&2
+  echo "NAME names the image: lowercase letters, digits and hyphens, such as gallery-controls." >&2
+  exit 2
+}
+
+ONE=""
+if [ "${1:-}" = "--one" ]; then
+  [ $# -ge 2 ] || usage
+  ONE=$2
+  shift 2
+  # The letters are listed because a range such as a-z can match capitals in some locales.
+  case "$ONE" in "" | -* | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) usage ;; esac
+elif [ $# -gt 0 ]; then
+  usage
+fi
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 APP="build/DerivedData/Build/Products/Debug-iphonesimulator/HQ.app"
 OUT="build/shots"
 DEVICES="${HQ_SHOT_DEVICES:-iPhone 18 Pro
 iPad Pro 13-inch (M5)}"
+[ -z "$ONE" ] || DEVICES="${HQ_SHOT_DEVICE:-iPhone 18 Pro}"
 PHASES="${HQ_SHOT_PHASES:-morning day evening night}"
+ONE_PHASE="${HQ_SHOT_PHASE:-morning}"
 WAIT="${HQ_SHOT_WAIT:-3}"
+
+# The app ignores a time of day it doesn't know and follows the clock, so the image would be misnamed.
+for phase in $PHASES $ONE_PHASE; do
+  case "$phase" in
+    morning | day | evening | night) ;;
+    *)
+      echo "Unknown time of day '$phase': use morning, day, evening or night." >&2
+      exit 2
+      ;;
+  esac
+done
 
 [ -d "$APP" ] || { echo "Build the iOS app first: make build-ios" >&2; exit 1; }
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
@@ -92,6 +126,11 @@ while IFS= read -r device; do
     --cellularMode active --cellularBars 4 --wifiBars 3 --operatorName "" ||
     echo "  (couldn't set the status bar; carrying on)" >&2
   xcrun simctl install "$udid" "$APP"
+
+  if [ -n "$ONE" ]; then
+    shoot "$udid" "$device" "$ONE" "$ONE_PHASE" "$@"
+    continue
+  fi
 
   for phase in $PHASES; do shoot "$udid" "$device" dark "$phase"; done
   shoot "$udid" "$device" palette morning -HQOpenPalette YES

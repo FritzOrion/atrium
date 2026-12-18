@@ -50,11 +50,16 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - design system v1 and the Design Gallery
   - the app shell: sidebar, iPhone tabs, ⌘K, `hq://` links, menu bar, and Settings with Privacy & data
   - the Today dashboard, with placeholder cards
-  - spike C7 (the module contract), with per-window navigation
+  - spike C7, the module contract ([ADR 0015](docs/decisions/0015-module-contract.md)), with per-window navigation
+  - spike C6, the change-to-screenshot loop: `make shot` ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md))
   - the test lanes: Mac, Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)), snapshots and the privacy check's own tests (`make check`)
+  - spike C5 on a mock CloudKit: the encryption design for synced data ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md), approved)
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. The rest of Phase 0: the data layer (SQLiteData, CloudKit, on-device encryption) and the remaining spikes.
+  2. The rest of Phase 0:
+     - the data layer: SQLiteData, CloudKit and on-device encryption, built as ADR 0017 describes
+     - C5 on three real devices, which needs the Apple Developer Program
+     - spikes C1, C2, C3, C9, C10 and B2
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -100,6 +105,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0003](docs/decisions/0003-hybrid-sync.md)):
   - **Personal data** lives in Point-Free **SQLiteData**: GRDB, synced to the CloudKit **private** DB via `CKSyncEngine`.
+  - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
@@ -120,7 +126,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 ### Privacy & security
 1. **Personal content is encrypted on the device before it syncs** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
    - This covers journal, notes, tasks, habits, workouts, brain scores and AI chats. Use CryptoKit AES-GCM, with keys in iCloud Keychain plus a recovery key.
-   - CloudKit sees only record IDs, timestamps and sizes.
+   - CloudKit sees only metadata: random IDs, item and field names, edit times, rough sizes and links between items ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)).
    - Notifications never show journal text.
 2. **Health data:**
    - Never store HealthKit data, or values derived from it (HRV, sleep, readiness), in CloudKit or iCloud (App Store Guideline 5.1.3(ii)).
@@ -176,6 +182,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Additive migrations only.**
   - Last-writer-wins per column.
   - Long text goes in `revisions`.
+  - SQLite compiles every trigger into each statement it prepares, so bulk writes go through SQLiteData's query builder or one reused statement. Raw SQL prepared per row is about 14 times slower.
+  - SQLiteData's own tables (`sqlitedata_icloud_*`) are attached to the writer connection only, so read them there.
 - **Web views (`WKWebView`):**
   - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in.
   - Never script vendor pages.
@@ -203,6 +211,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Give each view a fixed date, calendar and time zone (UTC), so images don't depend on the machine.
   - Liquid Glass doesn't render in them. `make shots` covers the chrome.
   - Capsule outlines show faint slivers at their ends in the images. The app draws them cleanly, so ignore them.
+- **Screenshots cover the iPhone and iPad simulators only** ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md)). Capturing a Mac window needs Screen Recording, and Mac UI tests need Automation Mode. Neither is on, so the owner checks the Mac app by hand.
 - **Formatting:** `make lint` must pass. `.swift-format` doesn't indent `#if` blocks.
   - It mangles an `#if` inside a modifier chain, so platform-specific modifiers go in a small `ViewModifier`.
   - Its `NeverForceUnwrap` rule skips only files that `import Testing`, so test support files import it too.
@@ -220,6 +229,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make test-scripts` | Tests the privacy check against throwaway repos, with macOS's bash 3.2. |
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
+| `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-HQLink hq://gallery/controls"`. `HQ_SHOT_DEVICE` and `HQ_SHOT_PHASE` pick another simulator or time of day. |
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
 | `make lint` / `make format` | Checks or applies swift-format. |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, snapshots and the three builds. Run it before a commit. |

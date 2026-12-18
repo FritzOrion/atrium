@@ -3,7 +3,7 @@
 Each accepted decision gets one short file, `NNNN-kebab-title.md`, numbered in order. Never edit an accepted ADR to change it. Write a new one that supersedes it, and update the old one's status.
 
 - [`../PLAN.md` §16](../PLAN.md#16-decisions) summarizes the decisions.
-- Spikes (PLAN.md §12) also end in ADRs.
+- Spikes (PLAN.md §12) also end in ADRs. A spike's ADR adds a **Result** section, between Decision and Consequences, with what was measured.
 - **ADRs are public.** Write "the owner", and keep owner-specific details in `private/OWNER.md` ([0001](0001-public-repo-private-owner-area.md)).
 
 ## Template
@@ -46,3 +46,6 @@ What becomes easier or harder, what we must now do, and what would make us revis
 | [0012](0012-themeable-design-system.md) | A themeable design system, with "Glass & depth" as the default theme | Accepted |
 | [0013](0013-owner-owns-and-controls-all-data.md) | The owner owns and controls all of their data | Accepted |
 | [0014](0014-tests-in-docker-where-they-fit.md) | Tests run in Docker where they can | Accepted |
+| [0015](0015-module-contract.md) | The module contract (spike C7) | Accepted (spike passed) |
+| [0016](0016-change-to-screenshot-loop.md) | The change-to-screenshot loop (spike C6) | Accepted (spike passed) |
+| [0017](0017-encrypting-synced-data.md) | Encrypting synced data on the device (spike C5) | Accepted (passed on a mock CloudKit) |

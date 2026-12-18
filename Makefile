@@ -1,6 +1,6 @@
 # HQ developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-scripts test-docker \
-	snapshots shots lint format check
+	snapshots shot shots lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -10,6 +10,9 @@ IPHONE ?= iPhone 18 Pro
 IPAD ?= iPad Pro 13-inch (M5)
 # Snapshot recording: missing (default), all, failed or never.
 RECORD ?= missing
+# `make shot`: the image's name, and launch arguments (CLAUDE.md), e.g. ARGS="-HQLink hq://gallery/controls".
+SHOT ?= shot
+ARGS ?=
 DERIVED := build/DerivedData
 XCODEBUILD := xcodebuild -quiet -project HQ.xcodeproj -scheme HQ -derivedDataPath $(DERIVED)
 SWIFT_SOURCES := App Packages/HQKit/Sources Packages/HQKit/Tests Packages/HQKit/Package.swift
@@ -67,6 +70,9 @@ test-docker: ## Run the portable Swift tests and the script tests in a Linux con
 snapshots: ## Run the snapshot tests on the iPhone simulator (RECORD=all re-records)
 	cd Packages/HQKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet test -scheme HQKit \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' -only-testing:SnapshotTests
+
+shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SHOT=name ARGS="...")
+	scripts/shots.sh --one "$(SHOT)" $(ARGS)
 
 shots: build-ios ## Screenshot every phase and accessibility mode on iPhone and iPad
 	scripts/shots.sh
