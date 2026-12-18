@@ -54,11 +54,15 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - spike C6, the change-to-screenshot loop: `make shot` ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md))
   - the test lanes: Mac, Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)), snapshots and the privacy check's own tests (`make check`)
   - spike C5 on a mock CloudKit: the encryption design for synced data ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md), approved)
+  - data layer, step 1: the sealed-value format (`Sealing`, [spec](docs/privacy/encryption-format.md)) and HQ's database with its sealing SQL functions (`Persistence`)
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. The rest of Phase 0:
-     - the data layer: SQLiteData, CloudKit and on-device encryption, built as ADR 0017 describes
-     - C5 on three real devices, which needs the Apple Developer Program
+  2. The rest of the data layer, as ADR 0017 describes:
+     - step 2: the triggers, generated from each table's description, and the list of rows waiting to be opened
+     - step 3: keys in iCloud Keychain, the recovery code, and the screens for a missing key
+     - then CloudKit sync and the first synced table, which need the Apple Developer Program
+  3. The rest of Phase 0:
+     - C5 on three real devices, which also needs the Apple Developer Program
      - spikes C1, C2, C3, C9, C10 and B2
 
 ## Working agreement with the owner
@@ -83,16 +87,17 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `docs/decisions/` | ADRs, one per accepted decision (template in its README) |
 | `docs/design/` | The approved mockup (`dashboard-mockup.html`) and `tokens.md` (design tokens and theming rules) |
 | `docs/privacy/data-map.md` | Every place HQ's data can go: who can read it, how long it's kept, and the owner's controls |
+| `docs/privacy/encryption-format.md` | HQ's sealed-value format (`hq1`): keys, padding, encryption and test vectors |
 | `private/` | Owner context, research and samples. Local only (see above). |
 
 ## Architecture (accepted; see ADRs 0002–0006)
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
-    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `ModuleKit`, `DesignSystem`, `Persistence`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
+    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
-    - **Portable targets** (today `Core`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values. `Persistence` opens HQ's SQLiteData database and adds the sealing SQL functions to it. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Portable targets** (today `Core` and `Sealing`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
   - **Module contract:**
     - Each feature implements `HQModule`, which covers the descriptor, root view, URL routes (`hq://<module>/<route>`), dashboard tiles, search provider, palette commands, AI tools, notification sources, settings pane, namespaced migrations and synced tables.
@@ -106,6 +111,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Persistence and sync** ([ADR 0003](docs/decisions/0003-hybrid-sync.md)):
   - **Personal data** lives in Point-Free **SQLiteData**: GRDB, synced to the CloudKit **private** DB via `CKSyncEngine`.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
+    - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `hq_seal`, `hq_open` and `hq_opens`, which `HQDatabase` adds to every connection.
+    - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
@@ -184,6 +191,13 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Long text goes in `revisions`.
   - SQLite compiles every trigger into each statement it prepares, so bulk writes go through SQLiteData's query builder or one reused statement. Raw SQL prepared per row is about 14 times slower.
   - SQLiteData's own tables (`sqlitedata_icloud_*`) are attached to the writer connection only, so read them there.
+  - Never set `eraseDatabaseOnSchemaChange`, even in debug builds: the owner's real data may be in them. Never log SQL with its values (`expandedDescription`).
+  - `HQDatabase.open(at:)` gives tests and previews a temporary database, as SQLiteData does. To test the real file, wrap it in `withDependencies { $0.context = .live }`.
+- **The `hq1` format is frozen.** Data in iCloud depends on it, so a change needs a new version (`hq2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Its known-answer tests come from an independent implementation; don't regenerate them from HQ's own code.
+- **Macros:** SQLiteData's dependencies (swift-structured-queries, swift-perception) use Swift macros.
+  - Opening the project in Xcode asks to "Trust & Enable" them once.
+  - `make` passes `-skipMacroValidation` to `xcodebuild`, which otherwise stops at that prompt.
+  - Xcode Cloud will need `defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES` in `ci_scripts/ci_post_clone.sh`.
 - **Web views (`WKWebView`):**
   - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in.
   - Never script vendor pages.
@@ -204,6 +218,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **`@State` in SDK 27** may evaluate its initial value again on each re-init, so model `init`s have no side effects. `WindowModel.start(with:)` runs once, on appear.
 - **Bars over scrolling content** (such as the sidebar's Settings footer) use `safeAreaBar`, not `safeAreaInset`, so rows fade under them instead of drawing through.
 - **URLs:** `URLComponents` leaves `&`, `=` and `+` unencoded in query values. `Route` encodes them itself.
+- **Swift Testing:** a closure whose only `try` is inside `#expect(try …)` isn't inferred as throwing. Write `{ db throws in`.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
   - The simulator can't load a test bundle from inside `~/Documents` ("Failed to create a bundle instance"), so `make snapshots` uses Xcode's default DerivedData, not `build/`.

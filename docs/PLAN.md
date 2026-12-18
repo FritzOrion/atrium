@@ -474,7 +474,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - **Swift 6** language mode, set explicitly; Xcode's template defaults to 5.
 - **Code layout:**
   - **One local Swift package, `HQKit`.**
-    - Platform targets: Core, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor.
+    - Platform targets: Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor.
     - One target per feature module.
     - **Feature modules never import each other.** They talk through the module contract and the link graph.
   - **Thin app targets:** HQ, HQWidgets, HQShare, plus HQWatch later.
@@ -564,8 +564,9 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ```
 /                         public GitHub repo with no personal data (ADR 0001)
 ├── App/                  thin app targets: HQ, HQWidgets, HQShare, (HQWatch)
-├── Packages/HQKit/       Core, ModuleKit, DesignSystem, Persistence, Sync, Integrations,
-│                         AI, WebEmbedding, Editor, Features/<Module>…, TestSupport, Tests
+├── Packages/HQKit/       Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
+│                         Integrations, AI, WebEmbedding, Editor, Features/<Module>…,
+│                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract
 ├── web/                  only if the Tiptap editor wins the bake-off
 ├── UITests/  scripts/  ci_scripts/  project.yml  Makefile

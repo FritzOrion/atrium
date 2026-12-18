@@ -6,7 +6,11 @@ import PackageDescription
 /// (`make test-docker`, ADR 0014).
 let portableTargets: [Target] = [
     .target(name: "Core"),
+    // HQ's sealed-value format (ADR 0017). Its encryption needs CryptoKit, so that part is Apple-only.
+    .target(name: "Sealing"),
+
     .testTarget(name: "CoreTests", dependencies: ["Core"]),
+    .testTarget(name: "SealingTests", dependencies: ["Sealing"]),
 ]
 
 /// Everything that needs SwiftUI or other Apple frameworks.
@@ -15,6 +19,15 @@ let appleTargets: [Target] = [
     .target(name: "DesignSystem", dependencies: ["Core"]),
     .target(name: "ModuleKit", dependencies: ["Core", "DesignSystem"]),
     .target(name: "Shell", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
+    // HQ's database: SQLiteData, with the SQL functions that seal and open synced values (ADR 0003, 0017).
+    .target(
+        name: "Persistence",
+        dependencies: [
+            "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
 
     // Features. They never import each other (CLAUDE.md).
     .target(
@@ -38,6 +51,14 @@ let appleTargets: [Target] = [
     .testTarget(name: "ModuleKitTests", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
     .testTarget(name: "ShellTests", dependencies: ["Core", "DesignSystem", "ModuleKit", "Shell"]),
     .testTarget(
+        name: "PersistenceTests",
+        dependencies: [
+            "Persistence", "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+    .testTarget(
         name: "FeatureTests", dependencies: ["Core", "ModuleKit", "Dashboard", "DesignGallery", "Placeholders"]),
     .testTarget(name: "AppModulesTests", dependencies: ["ModuleKit", "AppModules"]),
     .testTarget(
@@ -53,7 +74,7 @@ let appleTargets: [Target] = [
 #if os(Linux)
 let package = Package(
     name: "HQKit",
-    products: [.library(name: "HQKit", targets: ["Core"])],
+    products: [.library(name: "HQKit", targets: ["Core", "Sealing"])],
     targets: portableTargets
 )
 #else
@@ -65,13 +86,15 @@ let package = Package(
         .library(
             name: "HQKit",
             targets: [
-                "Core", "DesignSystem", "ModuleKit", "Shell", "Dashboard", "DesignGallery", "Placeholders",
-                "AppModules",
+                "Core", "Sealing", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Dashboard",
+                "DesignGallery", "Placeholders", "AppModules",
             ]
         )
     ],
     dependencies: [
-        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.18.0")
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),
+        .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.13.0"),
+        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.18.0"),
     ],
     targets: portableTargets + appleTargets
 )

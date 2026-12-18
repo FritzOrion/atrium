@@ -1,0 +1,135 @@
+import Foundation
+import GRDB
+import SQLiteData
+import Sealing
+import Testing
+
+@testable import Persistence
+
+@Suite("Opening HQ's database")
+final class HQDatabaseTests {
+    let folder: URL
+    let file: URL
+
+    init() throws {
+        folder = FileManager.default.temporaryDirectory
+            .appending(path: "HQDatabaseTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        file = folder.appending(path: "HQ.sqlite")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Opens the database at `file`, as the app does.
+    private func openLive(keys: SealingKeys = SealingKeys(), migrator: DatabaseMigrator = DatabaseMigrator()) throws
+        -> any DatabaseWriter
+    {
+        try withDependencies {
+            $0.context = .live
+        } operation: {
+            try HQDatabase.open(at: file, keys: keys, migrator: migrator)
+        }
+    }
+
+    @Test("The app's database is the file it names, and each migration runs once")
+    func opensTheFile() throws {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("Create things") { db in
+            try db.execute(sql: #"CREATE TABLE "things" ("id" INTEGER PRIMARY KEY)"#)
+            try db.execute(sql: #"INSERT INTO "things" DEFAULT VALUES"#)
+        }
+        _ = try openLive(migrator: migrator)
+        let database = try openLive(migrator: migrator)
+
+        #expect(database.path == file.path(percentEncoded: false))
+        #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "things""#) } == 1)
+    }
+
+    @Test("Tests and previews get a temporary database, never the file", arguments: [DependencyContext.test, .preview])
+    func temporaryElsewhere(context: DependencyContext) throws {
+        let database = try withDependencies {
+            $0.context = context
+        } operation: {
+            try HQDatabase.open(at: file, keys: SealingKeys(), migrator: DatabaseMigrator())
+        }
+        #expect(database.path != file.path(percentEncoded: false))
+        #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
+    @Test("Every connection can seal and open, and sees a key that arrives later")
+    func everyConnection() async throws {
+        let keys = SealingKeys()
+        let database = try openLive(keys: keys)
+        let row = UUID()
+        let keyring = Keyring(current: .generate())
+        let sealed = try keyring.seal(.text("Hello"), at: FieldAddress(table: "sealedNotes", column: "title", row: row))
+        let openSQL = "SELECT hq_open(?, 'sealedNotes', 'title', ?)"
+
+        #expect(
+            try await database.read { try String.fetchOne($0, sql: openSQL, arguments: [sealed, row.uuidString]) }
+                == nil)
+        await #expect(throws: DatabaseError.self) {
+            try await database.write { db in
+                try db.execute(sql: "SELECT hq_seal('Hi', 'sealedNotes', 'title', ?)", arguments: [row.uuidString])
+            }
+        }
+
+        keys.update(keyring)
+        // Reads run at the same time, so they use several of the pool's connections.
+        try await withThrowingTaskGroup(of: String?.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    try await database.read {
+                        try String.fetchOne($0, sql: openSQL, arguments: [sealed, row.uuidString])
+                    }
+                }
+            }
+            for try await opened in group {
+                #expect(opened == "Hello")
+            }
+        }
+        let sealedByWriter = try await database.write { db in
+            try String.fetchOne(db, sql: "SELECT hq_seal('Hi', 'sealedNotes', 'title', ?)", arguments: [row.uuidString])
+        }
+        #expect(sealedByWriter?.hasPrefix("hq1.\(keyring.current.id).") == true)
+    }
+
+    @Test("Statements on many connections stay correct while the keys change")
+    func keysChangeUnderLoad() async throws {
+        let keyring = Keyring(current: .generate())
+        let keys = SealingKeys(keyring)
+        let database = try openLive(keys: keys)
+        let row = UUID()
+        let sealed = try keyring.seal(.text("Hello"), at: FieldAddress(table: "sealedNotes", column: "title", row: row))
+
+        let results = try await withThrowingTaskGroup(of: [String?].self) { group in
+            group.addTask {
+                for _ in 0..<2_000 {
+                    keys.update(nil)
+                    keys.update(keyring)
+                }
+                return []
+            }
+            for _ in 0..<4 {
+                group.addTask {
+                    var opened: [String?] = []
+                    for _ in 0..<250 {
+                        opened.append(
+                            try await database.read { db in
+                                try String.fetchOne(
+                                    db, sql: "SELECT hq_open(?, 'sealedNotes', 'title', ?)",
+                                    arguments: [sealed, row.uuidString])
+                            }
+                        )
+                    }
+                    return opened
+                }
+            }
+            return try await group.reduce(into: []) { $0 += $1 }
+        }
+        #expect(results.count == 1_000)
+        #expect(results.allSatisfy { $0 == nil || $0 == "Hello" })
+    }
+}

@@ -14,7 +14,11 @@ RECORD ?= missing
 SHOT ?= shot
 ARGS ?=
 DERIVED := build/DerivedData
-XCODEBUILD := xcodebuild -quiet -project HQ.xcodeproj -scheme HQ -derivedDataPath $(DERIVED)
+# SQLiteData's dependencies use Swift macros. Xcode asks a person to trust each macro package, which a
+# script can't do, so command-line builds skip that check. They run the same macros, pinned in
+# Package.resolved, that `make test` already runs.
+MACROS := -skipMacroValidation
+XCODEBUILD := xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -derivedDataPath $(DERIVED)
 SWIFT_SOURCES := App Packages/HQKit/Sources Packages/HQKit/Tests Packages/HQKit/Package.swift
 # The Linux image for `make test-docker`: the official Swift image matching Xcode's toolchain (ADR 0014).
 SWIFT_IMAGE ?= swift:6.4.4-noble
@@ -68,7 +72,7 @@ test-docker: ## Run the portable Swift tests and the script tests in a Linux con
 
 # Uses Xcode's default DerivedData: the simulator can't load test bundles from inside ~/Documents.
 snapshots: ## Run the snapshot tests on the iPhone simulator (RECORD=all re-records)
-	cd Packages/HQKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet test -scheme HQKit \
+	cd Packages/HQKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet $(MACROS) test -scheme HQKit \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' -only-testing:SnapshotTests
 
 shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SHOT=name ARGS="...")
