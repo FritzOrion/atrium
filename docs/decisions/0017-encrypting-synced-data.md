@@ -134,6 +134,10 @@ Timings were taken on the development Mac, in two separate runs, one test at a t
   - App code reads and writes only the plaintext tables. The sealed tables and triggers stay inside `Persistence`.
   - Bulk writes go through SQLiteData's query builder or a reused prepared statement.
   - Relationships use `ON DELETE CASCADE` for now. `SET NULL` needs its own test first. When the server reports a deleted parent, SQLiteData changes the synced row outside a sync, and that path is untested.
+  - Synced tables are `STRICT`, with no `CHECK` constraints, and each `NOT NULL` column has a default of its own type. This rule was added while building the triggers. HQ checks it each time it opens the database.
+    - SQLiteData merges rows field by field, so a row from iCloud can break a `CHECK` that each device's edits kept.
+    - If a trigger failed while SQLiteData saved a change, SQLiteData would drop that change on this device.
+    - Values are checked in Swift instead.
   - Very long text and files will be encrypted as CloudKit assets, designed with attachments. Ciphertext is about a third larger than the text, and a CloudKit record holds at most 1 MB.
 - **The device keeps two copies of synced data.** Text is small, so that's fine.
 - **If the owner loses every device, iCloud Keychain and the recovery key,** the data in iCloud can't be opened, by design. HQ's export is the second safety net.

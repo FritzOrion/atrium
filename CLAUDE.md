@@ -55,12 +55,12 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - the test lanes: Mac, Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)), snapshots and the privacy check's own tests (`make check`)
   - spike C5 on a mock CloudKit: the encryption design for synced data ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md), approved)
   - data layer, step 1: the sealed-value format (`Sealing`, [spec](docs/privacy/encryption-format.md)) and HQ's database with its sealing SQL functions (`Persistence`)
+  - data layer, step 2: the sealed mirror (`SealedMirror`). Each synced table's triggers are generated from its description, which is checked against the schema at launch. Rows that can't be opened wait in a local list, and a pass opens them, parents first.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. The rest of the data layer, as ADR 0017 describes:
-     - step 2: the triggers, generated from each table's description, and the list of rows waiting to be opened
-     - step 3: keys in iCloud Keychain, the recovery code, and the screens for a missing key
-     - then CloudKit sync and the first synced table, which need the Apple Developer Program
+     - step 3: keys in iCloud Keychain, the recovery code, the screens for a missing key, and opening waiting rows when the key arrives. Thousands of waiting rows take seconds to open, so open the database and run that pass off the main thread, in batches if one write would block the owner's edits for too long.
+     - then CloudKit sync and the first synced table, which need the Apple Developer Program. Waiting rows also open after each sync batch.
   3. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
      - spikes C1, C2, C3, C9, C10 and B2
@@ -96,7 +96,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Code layout:**
     - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values. `Persistence` opens HQ's SQLiteData database and adds the sealing SQL functions to it. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, and keeps each synced table's sealed copy in step. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
     - **Portable targets** (today `Core` and `Sealing`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
   - **Module contract:**
@@ -112,6 +112,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Personal data** lives in Point-Free **SQLiteData**: GRDB, synced to the CloudKit **private** DB via `CKSyncEngine`.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `hq_seal`, `hq_open` and `hq_opens`, which `HQDatabase` adds to every connection.
+    - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `HQDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
+    - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:)` opens what it can, parents first. HQ runs it at launch with the key.
     - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
@@ -193,6 +195,17 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - SQLiteData's own tables (`sqlitedata_icloud_*`) are attached to the writer connection only, so read them there.
   - Never set `eraseDatabaseOnSchemaChange`, even in debug builds: the owner's real data may be in them. Never log SQL with its values (`expandedDescription`).
   - `HQDatabase.open(at:)` gives tests and previews a temporary database, as SQLiteData does. To test the real file, wrap it in `withDependencies { $0.context = .live }`.
+  - **Synced tables** follow the rules that `SealedMirror` checks at launch (`SyncSchemaError` lists them):
+    - Both copies are `STRICT`.
+    - Neither copy has a `CHECK`.
+    - Each `NOT NULL` plaintext column has a default of its own type.
+    - Each reference has `ON DELETE CASCADE`.
+    - To add a synced table, a migration creates both `x` and `sealedX`, and a `SyncedTable` joins the mirror's list after its parents.
+  - **Only `HQDatabase.open` may open HQ's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync.
+  - **Nothing that runs while SQLiteData saves a change from iCloud may fail,** or SQLiteData drops that change on this device.
+    - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and SQLiteData's upserts make that `ABORT`.
+    - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
+  - **Never `INSERT OR REPLACE` into a synced table.** Replacing a row deletes its children through `ON DELETE CASCADE`, and those deletes sync. Use an upsert.
 - **The `hq1` format is frozen.** Data in iCloud depends on it, so a change needs a new version (`hq2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Its known-answer tests come from an independent implementation; don't regenerate them from HQ's own code.
 - **Macros:** SQLiteData's dependencies (swift-structured-queries, swift-perception) use Swift macros.
   - Opening the project in Xcode asks to "Trust & Enable" them once.
@@ -219,6 +232,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Bars over scrolling content** (such as the sidebar's Settings footer) use `safeAreaBar`, not `safeAreaInset`, so rows fade under them instead of drawing through.
 - **URLs:** `URLComponents` leaves `&`, `=` and `+` unencoded in query values. `Route` encodes them itself.
 - **Swift Testing:** a closure whose only `try` is inside `#expect(try …)` isn't inferred as throwing. Write `{ db throws in`.
+- **Tests of synced tables** use `MirrorFixture`.
+  - SQLiteData's "this write is a sync" flag is internal to its package, so `fromICloud` stands in for it on the writer. It runs the same upsert SQLiteData runs.
+  - `MirrorSyncEngineTests` uses the real sync engine, on SQLiteData's mock CloudKit.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
   - The simulator can't load a test bundle from inside `~/Documents` ("Failed to create a bundle instance"), so `make snapshots` uses Xcode's default DerivedData, not `build/`.

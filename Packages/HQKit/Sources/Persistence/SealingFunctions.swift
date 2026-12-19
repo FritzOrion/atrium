@@ -12,6 +12,9 @@ import Sealing
 ///   NULL sealed value opens to NULL.
 /// - `hq_opens(sealed, table, column, id)` is 1 if the sealed value is NULL or opens, and 0 if not, which
 ///   tells a NULL inside apart from a value that can't be opened.
+/// - `hq_opens(sealed, table, column, id, accepts)` also checks what's inside. It's 1 if the sealed value is
+///   NULL, or opens to a value whose storage class is in `accepts`, and 0 if not. `accepts` lists the
+///   classes the way `typeof()` names them, separated by spaces, such as `'text null'`.
 ///
 /// Opening never fails a statement, so a value that can't be opened never fails a sync. The triggers set
 /// such rows aside instead.
@@ -32,6 +35,15 @@ enum SealingFunctions {
         db.add(
             function: DatabaseFunction("hq_opens", argumentCount: 4, pure: false) { arguments in
                 open(arguments, keys: keys) != nil
+            }
+        )
+        db.add(
+            function: DatabaseFunction("hq_opens", argumentCount: 5, pure: false) { arguments in
+                if arguments[0].isNull { return true }
+                guard let value = open(arguments, keys: keys),
+                    case .string(let accepts) = arguments[4].storage
+                else { return false }
+                return accepts.split(separator: " ").contains { $0 == value.storageClass }
             }
         )
     }
@@ -79,6 +91,17 @@ extension PlainValue {
         case .real(let real): real.databaseValue
         case .text(let text): text.databaseValue
         case .blob(let blob): blob.databaseValue
+        }
+    }
+
+    /// The value's storage class, named as SQLite's `typeof()` names it.
+    var storageClass: String {
+        switch self {
+        case .null: "null"
+        case .integer: "integer"
+        case .real: "real"
+        case .text: "text"
+        case .blob: "blob"
         }
     }
 }

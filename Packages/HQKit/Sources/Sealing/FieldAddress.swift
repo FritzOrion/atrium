@@ -25,8 +25,9 @@ public struct FieldAddress: Hashable, Sendable {
     /// Whether `name` is ASCII letters, digits and underscores, and doesn't start with a digit.
     ///
     /// Such a name can't contain the zero byte that separates the parts of a value's additional data, so
-    /// two different addresses never produce the same bytes.
-    static func isPlainName(_ name: String) -> Bool {
+    /// two different addresses never produce the same bytes. It also needs no escaping in SQL, so the
+    /// triggers HQ generates for synced tables use the same rule.
+    public static func isPlainName(_ name: String) -> Bool {
         guard let first = name.utf8.first, !isDigit(first) else { return false }
         return name.utf8.allSatisfy { isDigit($0) || isLetter($0) || $0 == UInt8(ascii: "_") }
     }

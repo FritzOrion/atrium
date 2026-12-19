@@ -129,6 +129,51 @@ struct SealingFunctionsTests {
         }
     }
 
+    @Test("Checking what's inside, a value opens only into a column that takes its storage class")
+    func opensInto() throws {
+        let cases: [(label: String, value: PlainValue, accepts: String, opens: Bool)] = [
+            ("an integer where integers go", .integer(1), "integer", true),
+            ("an integer where reals and integers go", .integer(1), "real integer", true),
+            ("an integer where only text goes", .integer(1), "text", false),
+            ("an integer where a longer word goes", .integer(1), "integers", false),
+            ("a real where only integers go", .real(1), "integer", false),
+            ("text where text and NULL go", .text("Hi"), "text null", true),
+            ("a blob where text goes", .blob(Data([1])), "text", false),
+            ("a sealed NULL where NULL goes", .null, "text null", true),
+            ("a sealed NULL where it doesn't", .null, "text", false),
+            ("anything where nothing goes", .text("Hi"), "", false),
+        ]
+        try database.read { db throws in
+            for (label, value, accepts, expected) in cases {
+                let sealed = try #require(try seal(value.databaseValue, in: db))
+                #expect(try opens(sealed, into: accepts, in: db) == expected, "\(label)")
+            }
+        }
+    }
+
+    @Test("A missing value fits any column, where it takes the default")
+    func missingFits() throws {
+        try database.read { db throws in
+            #expect(try opens(nil, into: "integer", in: db))
+            #expect(try opens(nil, into: "", in: db))
+        }
+    }
+
+    @Test("Checking what's inside, a value that can't be opened, or a list of classes that isn't text, fails")
+    func notInto() throws {
+        try database.read { db throws in
+            let sealed = try #require(try seal("Hello", in: db))
+            #expect(try !opens("Hello", into: "text", in: db))
+            #expect(try !opens(sealed, into: nil, in: db))
+            #expect(try !opens(sealed, into: 1, in: db))
+        }
+        let sealed = try #require(try database.read { try seal("Hello", in: $0) })
+        keys.update(nil)
+        try database.read { db throws in
+            #expect(try !opens(sealed, into: "text", in: db))
+        }
+    }
+
     @Test("Sealing needs a plain table and column name, and a UUID row ID")
     func invalidField() throws {
         let id = row.uuidString
@@ -172,5 +217,15 @@ struct SealingFunctionsTests {
     private func opens(_ sealed: (any DatabaseValueConvertible)?, in db: Database) throws -> Bool {
         try Bool.fetchOne(
             db, sql: "SELECT hq_opens(?, 'sealedNotes', 'title', ?)", arguments: [sealed, row.uuidString]) ?? false
+    }
+
+    /// Whether `sealed` opens, for the field `sealedNotes.title` of this test's row, to a value whose storage
+    /// class `accepts` lists.
+    private func opens(
+        _ sealed: (any DatabaseValueConvertible)?, into accepts: (any DatabaseValueConvertible)?, in db: Database
+    ) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT hq_opens(?, 'sealedNotes', 'title', ?, ?)", arguments: [sealed, row.uuidString, accepts]
+        ) ?? false
     }
 }

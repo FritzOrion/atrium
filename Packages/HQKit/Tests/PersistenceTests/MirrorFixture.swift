@@ -1,0 +1,283 @@
+import Foundation
+import GRDB
+import SQLiteData
+import Sealing
+import Testing
+
+@testable import Persistence
+
+/// HQ's database for a test, opened the way the app opens it, with three synced tables:
+/// - `lists`, with a title
+/// - `tasks`, each in a list (`listID`, required), with a title and a done flag
+/// - `notes`, with a column of each kind a synced table can have, and an optional list
+///
+/// `edit(_:_:)` writes as the owner does, and `fromICloud(_:_:)` as SQLiteData does when it brings a change
+/// from iCloud.
+struct MirrorFixture {
+    static let mirror = SealedMirror([
+        SyncedTable("lists", sealing: ["title"]),
+        SyncedTable("tasks", sealing: ["title", "isDone"], references: ["listID": "lists"]),
+        SyncedTable(
+            "notes",
+            sealing: ["title", "body", "isPinned", "score", "thumbnail", "color", "extra"],
+            references: ["listID": "lists"]
+        ),
+    ])
+
+    /// The fixture's tables, as a module's migration would create them.
+    static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("Test: create lists, tasks and notes") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE "lists" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "title" TEXT NOT NULL DEFAULT ''
+                    ) STRICT;
+                    CREATE TABLE "sealedLists" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "title" TEXT
+                    ) STRICT;
+
+                    CREATE TABLE "tasks" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "listID" TEXT NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE,
+                        "title" TEXT NOT NULL DEFAULT '',
+                        "isDone" INTEGER NOT NULL DEFAULT 0
+                    ) STRICT;
+                    CREATE INDEX "tasks_listID" ON "tasks"("listID");
+                    CREATE TABLE "sealedTasks" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "listID" TEXT NOT NULL REFERENCES "sealedLists"("id") ON DELETE CASCADE,
+                        "title" TEXT,
+                        "isDone" TEXT
+                    ) STRICT;
+                    CREATE INDEX "sealedTasks_listID" ON "sealedTasks"("listID");
+
+                    CREATE TABLE "notes" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "listID" TEXT REFERENCES "lists"("id") ON DELETE CASCADE,
+                        "title" TEXT NOT NULL DEFAULT '',
+                        "body" TEXT,
+                        "isPinned" INTEGER NOT NULL DEFAULT 0,
+                        "score" REAL,
+                        "thumbnail" BLOB,
+                        "color" TEXT DEFAULT 'blue',
+                        "extra" ANY
+                    ) STRICT;
+                    CREATE INDEX "notes_listID" ON "notes"("listID");
+                    CREATE TABLE "sealedNotes" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "listID" TEXT REFERENCES "sealedLists"("id") ON DELETE CASCADE,
+                        "title" TEXT,
+                        "body" TEXT,
+                        "isPinned" TEXT,
+                        "score" TEXT,
+                        "thumbnail" TEXT,
+                        "color" TEXT,
+                        "extra" TEXT
+                    ) STRICT;
+                    CREATE INDEX "sealedNotes_listID" ON "sealedNotes"("listID");
+                    """
+            )
+        }
+        return migrator
+    }
+
+    /// The keys, which another device with the same key would seal with too.
+    let keyring = Keyring(current: .generate())
+    /// The keys HQ's database has: `keyring`, or none until a test gives it.
+    let keys: SealingKeys
+    let database: any DatabaseWriter
+
+    /// Opens a new temporary database.
+    ///
+    /// - Parameters:
+    ///   - withKey: Whether this device has the key yet.
+    ///   - standInForSync: Whether `fromICloud(_:_:)` stands in for SQLiteData's sync engine. Turn it off
+    ///     to test with the real one.
+    init(withKey: Bool = true, standInForSync: Bool = true) throws {
+        let keys = SealingKeys(withKey ? keyring : nil)
+        self.keys = keys
+        database = try withDependencies {
+            $0.context = .test
+        } operation: {
+            try HQDatabase.open(
+                at: URL(filePath: "/unused/in/tests.sqlite"),
+                keys: keys,
+                migrator: Self.migrator,
+                mirror: Self.mirror
+            )
+        }
+        if standInForSync {
+            try Self.standInForSync(on: database)
+        }
+    }
+
+    // MARK: - Writing
+
+    /// Writes as the owner does, through the app.
+    func edit(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
+        try database.write { try $0.execute(sql: sql, arguments: arguments) }
+    }
+
+    /// Writes as SQLiteData does when it brings changes from iCloud.
+    func fromICloud(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
+        try database.write { db in
+            try Syncing.$isActive.withValue(true) { try db.execute(sql: sql, arguments: arguments) }
+        }
+    }
+
+    /// Saves a row of a sealed table as SQLiteData does when it brings one from iCloud: it inserts a new
+    /// row, and updates an existing one with the values given.
+    ///
+    /// - Parameters:
+    ///   - table: The sealed table, such as `sealedTasks`.
+    ///   - sealing: Values to seal first, as another device with the same key would.
+    ///   - asIs: Values to save as they are, such as references and damaged values.
+    func fromICloud(
+        _ table: String,
+        _ id: UUID,
+        sealing values: [String: PlainValue] = [:],
+        asIs otherValues: [String: (any DatabaseValueConvertible)?] = [:]
+    ) throws {
+        var row = otherValues
+        for (column, value) in values {
+            row[column] = try sealed(value, table, column, id)
+        }
+        let columns = row.keys.sorted()
+        let assignments = columns.map { "\($0.quoted) = excluded.\($0.quoted)" }
+        try fromICloud(
+            """
+            INSERT INTO \(table.quoted) ("id", \(columns.map(\.quoted).joined(separator: ", ")))
+            VALUES (?, \(columns.map { _ in "?" }.joined(separator: ", ")))
+            ON CONFLICT ("id") DO UPDATE SET \(assignments.joined(separator: ", "))
+            """,
+            StatementArguments([id.lowercased] + columns.map { row[$0] ?? nil })
+        )
+    }
+
+    /// Opens the rows that wait, as HQ does when the key arrives.
+    @discardableResult
+    func openWaitingRows() throws -> Int {
+        try database.write { try Self.mirror.openWaitingRows(in: $0) }
+    }
+
+    /// `value`, sealed for a field of a sealed table, as another device with the same key would seal it.
+    func sealed(_ value: PlainValue, _ table: String, _ column: String, _ id: UUID) throws -> String {
+        try keyring.seal(value, at: FieldAddress(table: table, column: column, row: id))
+    }
+
+    // MARK: - Reading
+
+    /// The values of the row of `table` whose ID is `id`, by column, or `nil` if there's no such row.
+    func values(_ table: String, _ id: UUID) throws -> [String: PlainValue]? {
+        let row = try database.read { db in
+            try Row.fetchOne(db, sql: "SELECT * FROM \(table.quoted) WHERE \"id\" = ?", arguments: [id.lowercased])
+        }
+        return row.map { row in
+            Dictionary(uniqueKeysWithValues: zip(row.columnNames, row.databaseValues.map(PlainValue.init)))
+        }
+    }
+
+    /// The values of the row of the sealed table `table` whose ID is `id`, with its sealed values opened as
+    /// another device would open them, or `nil` if there's no such row. A sealed column that holds no sealed
+    /// value fails the test.
+    func opened(_ table: String, _ id: UUID) throws -> [String: PlainValue]? {
+        guard var values = try values(table, id) else { return nil }
+        let description = try #require(Self.mirror.tables.first { $0.sealedName == table })
+        for column in description.sealedColumns {
+            let sealed: String? = if case .text(let text)? = values[column] { text } else { nil }
+            values[column] = try keyring.open(
+                try #require(sealed, "\(table).\(column) holds no sealed value"),
+                at: FieldAddress(table: table, column: column, row: id)
+            )
+        }
+        return values
+    }
+
+    /// The rows waiting to be opened, as "sealed table, ID", sorted.
+    func waitingRows() throws -> [String] {
+        try database.read { db in
+            try String.fetchAll(
+                db,
+                sql: #"SELECT "tableName" || ' ' || "id" FROM "unopenedRows" ORDER BY "tableName", "id""#
+            )
+        }
+    }
+
+    func count(_ table: String) throws -> Int {
+        try database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM \(table.quoted)") ?? 0 }
+    }
+
+    // MARK: - Watching writes
+
+    /// Starts logging every insert, update and delete on `table`, with whether `hq_is_syncing()` said
+    /// SQLiteData was syncing at the time. `writes(to:)` reads the log.
+    func logWrites(to table: String) throws {
+        try database.write { db in
+            try db.execute(
+                sql: #"CREATE TEMPORARY TABLE IF NOT EXISTS "writeLog" ("tableName" TEXT, "event" TEXT, "syncing" INT)"#
+            )
+            for event in ["INSERT", "UPDATE", "DELETE"] {
+                try db.execute(
+                    sql: """
+                        CREATE TEMPORARY TRIGGER "log_\(table)_\(event)" AFTER \(event) ON \(table.quoted)
+                        BEGIN
+                        INSERT INTO "writeLog" VALUES ('\(table)', '\(event)', hq_is_syncing());
+                        END
+                        """
+                )
+            }
+        }
+    }
+
+    /// The writes logged on `table` since `logWrites(to:)`, in order, as "INSERT", or "INSERT while
+    /// syncing" if SQLiteData was syncing.
+    func writes(to table: String) throws -> [String] {
+        // The log is temporary, so only the connection that writes can see it.
+        try database.write { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT "event" || iif("syncing", ' while syncing', '') FROM "writeLog"
+                    WHERE "tableName" = ? ORDER BY rowid
+                    """,
+                arguments: [table]
+            )
+        }
+    }
+
+    // MARK: - Standing in for SQLiteData's sync engine
+
+    /// Whether the current write stands for SQLiteData bringing a change from iCloud.
+    ///
+    /// SQLiteData marks those writes with a task-local value that only its own package can set. The tests
+    /// replace `hq_is_syncing()` on the connection that writes with one that reads this value instead.
+    /// `MirrorSyncEngineTests` checks the real one, with SQLiteData's sync engine.
+    enum Syncing {
+        @TaskLocal static var isActive = false
+    }
+
+    static func standInForSync(on database: any DatabaseWriter) throws {
+        try database.write { db in
+            db.add(
+                function: DatabaseFunction("hq_is_syncing", argumentCount: 0, pure: false) { _ in Syncing.isActive }
+            )
+        }
+    }
+}
+
+extension UUID {
+    /// The ID as SQLiteData stores it: lowercase text.
+    var lowercased: String {
+        uuidString.lowercased()
+    }
+}
+
+extension String {
+    /// The name, quoted for SQL.
+    var quoted: String {
+        quotedDatabaseIdentifier
+    }
+}

@@ -23,13 +23,15 @@ final class HQDatabaseTests {
     }
 
     /// Opens the database at `file`, as the app does.
-    private func openLive(keys: SealingKeys = SealingKeys(), migrator: DatabaseMigrator = DatabaseMigrator()) throws
-        -> any DatabaseWriter
-    {
+    private func openLive(
+        keys: SealingKeys = SealingKeys(),
+        migrator: DatabaseMigrator = DatabaseMigrator(),
+        mirror: SealedMirror = SealedMirror([])
+    ) throws -> any DatabaseWriter {
         try withDependencies {
             $0.context = .live
         } operation: {
-            try HQDatabase.open(at: file, keys: keys, migrator: migrator)
+            try HQDatabase.open(at: file, keys: keys, migrator: migrator, mirror: mirror)
         }
     }
 
@@ -52,10 +54,48 @@ final class HQDatabaseTests {
         let database = try withDependencies {
             $0.context = context
         } operation: {
-            try HQDatabase.open(at: file, keys: SealingKeys(), migrator: DatabaseMigrator())
+            try HQDatabase.open(at: file, keys: SealingKeys(), migrator: DatabaseMigrator(), mirror: SealedMirror([]))
         }
         #expect(database.path != file.path(percentEncoded: false))
         #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
+    @Test("Rows that waited for the key open when HQ next opens the database with it")
+    func opensWaitingRows() throws {
+        let keyring = Keyring(current: .generate())
+        let list = UUID()
+        let address = try FieldAddress(table: "sealedLists", column: "title", row: list)
+        let title = try keyring.seal(.text("Groceries"), at: address)
+        do {
+            let database = try openLive(migrator: MirrorFixture.migrator, mirror: MirrorFixture.mirror)
+            try MirrorFixture.standInForSync(on: database)
+            try database.write { db in
+                try MirrorFixture.Syncing.$isActive.withValue(true) {
+                    try db.execute(
+                        sql: #"INSERT INTO "sealedLists" ("id", "title") VALUES (?, ?)"#,
+                        arguments: [list.lowercased, title]
+                    )
+                }
+            }
+            #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "lists""#) } == 0)
+            #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 1)
+        }
+
+        let database = try openLive(
+            keys: SealingKeys(keyring),
+            migrator: MirrorFixture.migrator,
+            mirror: MirrorFixture.mirror
+        )
+
+        #expect(try database.read { try String.fetchOne($0, sql: #"SELECT "title" FROM "lists""#) } == "Groceries")
+        #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 0)
+    }
+
+    @Test("A schema that doesn't match its synced tables' descriptions stops the database opening")
+    func checksTheSchema() throws {
+        #expect(throws: SyncSchemaError.missingTable("lists")) {
+            try openLive(mirror: MirrorFixture.mirror)
+        }
     }
 
     @Test("Every connection can seal and open, and sees a key that arrives later")
