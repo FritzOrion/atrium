@@ -44,3 +44,30 @@ public struct HQMeshCanvas: View {
         )
     }
 }
+
+extension View {
+    /// Draws the canvas behind a navigation stack's screens. Apply it to the stack's root view.
+    ///
+    /// On iOS a stack paints an opaque background over anything behind it, so the canvas takes that
+    /// background's place. On the Mac the window's canvas already shows through, except in a sheet, which is a
+    /// window of its own: pass `inSheet` there.
+    public func hqNavigationCanvas(inSheet: Bool = false) -> some View {
+        modifier(NavigationCanvas(inSheet: inSheet))
+    }
+}
+
+private struct NavigationCanvas: ViewModifier {
+    let inSheet: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.containerBackground(for: .navigation) { HQCanvasBackground() }
+        #else
+        if inSheet {
+            content.background { HQCanvasBackground() }
+        } else {
+            content
+        }
+        #endif
+    }
+}

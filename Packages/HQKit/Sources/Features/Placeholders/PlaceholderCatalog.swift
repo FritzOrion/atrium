@@ -9,23 +9,6 @@ public enum PlaceholderCatalog {
         [
             ComingSoonModule(
                 descriptor: ModuleDescriptor(
-                    id: .assistant,
-                    title: "Assistant",
-                    accent: .assistant,
-                    group: .main,
-                    order: 1,
-                    phonePlacement: .assistant,
-                    summary: "Your ChatGPT and Claude accounts, plus an assistant that knows your HQ."
-                ),
-                arrives: "Phase 2 (the ChatGPT and Claude tabs in Phase 1)",
-                highlights: [
-                    "Claude and ChatGPT side by side, signed in with your own accounts",
-                    "An HQ assistant that can see your tasks, calendar and notes",
-                    "Every change it suggests waits for your OK",
-                ]
-            ),
-            ComingSoonModule(
-                descriptor: ModuleDescriptor(
                     id: .planner,
                     title: "Planner & Habits",
                     shortTitle: "Planner",

@@ -84,10 +84,11 @@ enum PrivacyCatalog {
             id: "chat-tabs",
             name: "ChatGPT and Claude tabs",
             systemImage: "bubble.left.and.bubble.right",
-            holds: "What you type there. HQ never reads or scripts these pages.",
+            holds:
+                "What you type, say or upload there. Each tab's sign-in, and the dates you signed in, stay on this device. HQ never reads or scripts these pages.",
             whoCanRead: "OpenAI or Anthropic, under your own account settings",
-            keptFor: "Per your account settings",
-            status: .arrives("Phase 1")
+            keptFor: "Per your account settings. Sign-ins stay until you forget them in the Assistant.",
+            status: .inUse
         ),
         DataPlace(
             id: "weather",

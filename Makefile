@@ -1,6 +1,6 @@
 # HQ developer commands. Run `make help` to list them.
-.PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-scripts test-docker \
-	snapshots shot shots lint format check
+.PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
+	snapshots shot shots signin-test-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -54,6 +54,13 @@ build-ipad: gen ## Build for the iPad simulator
 test: ## Run the unit tests on the Mac
 	cd Packages/HQKit && swift test --explicit-target-dependency-import-check error
 
+# Tests whose subject only exists on iOS, such as keeping HQ's folders out of device backups. Like the
+# snapshots, they use Xcode's default DerivedData.
+test-ios: ## Run the tests that need iOS on the iPhone simulator
+	cd Packages/HQKit && xcodebuild -quiet $(MACROS) test -scheme HQKit \
+		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' \
+		-only-testing:CoreTests -only-testing:WebEmbeddingTests
+
 test-scripts: ## Test the privacy check, with macOS's bash 3.2
 	/bin/bash scripts/test-privacy-check.sh
 
@@ -81,10 +88,24 @@ shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SH
 shots: build-ios ## Screenshot every phase and accessibility mode on iPhone and iPad
 	scripts/shots.sh
 
+# Spike C1's 30-day sign-in test runs in a copy of the Mac app with its own bundle ID, name and link scheme
+# (ADR 0020), so its saved sign-ins live apart from HQ's and rebuilding HQ can't touch them. It's ad-hoc
+# signed like every local build, so a rebuild may look like a different app to macOS: rebuild it only to fix
+# the test itself.
+SIGNIN_TEST_APP := $(HOME)/Applications/HQ Sign-in Test.app
+signin-test-app: gen ## Build the Mac sign-in test app (spike C1) into ~/Applications
+	xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -configuration Release \
+		-derivedDataPath build/SignInTest -destination 'platform=macOS' \
+		HQ_BUNDLE_ID_SUFFIX=.signintest HQ_APP_DISPLAY_NAME="HQ Sign-in Test" HQ_URL_SCHEME=hq-signin-test build
+	mkdir -p "$(HOME)/Applications"
+	rm -rf "$(SIGNIN_TEST_APP)"
+	ditto build/SignInTest/Build/Products/Release/HQ.app "$(SIGNIN_TEST_APP)"
+	@echo "Built $(SIGNIN_TEST_APP)"
+
 lint: ## Check formatting with swift-format
 	xcrun swift-format lint --recursive --strict $(SWIFT_SOURCES)
 
 format: ## Reformat the Swift code with swift-format
 	xcrun swift-format format --recursive --in-place $(SWIFT_SOURCES)
 
-check: lint test test-scripts test-docker snapshots build ## Run every automated check (before a commit)
+check: lint test test-scripts test-docker test-ios snapshots build ## Run every automated check (before a commit)

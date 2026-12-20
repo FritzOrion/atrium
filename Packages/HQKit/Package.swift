@@ -8,9 +8,13 @@ let portableTargets: [Target] = [
     .target(name: "Core"),
     // HQ's sealed-value format (ADR 0017). Its encryption needs CryptoKit, so that part is Apple-only.
     .target(name: "Sealing"),
+    // What HQ knows about a site it shows in a tab, such as ChatGPT: which pages stay in the tab, which ask
+    // the owner to sign in, and the record of sign-ins (spike C1).
+    .target(name: "EmbeddedSites", dependencies: ["Core"]),
 
     .testTarget(name: "CoreTests", dependencies: ["Core"]),
     .testTarget(name: "SealingTests", dependencies: ["Sealing"]),
+    .testTarget(name: "EmbeddedSitesTests", dependencies: ["Core", "EmbeddedSites"]),
 ]
 
 /// Everything that needs SwiftUI or other Apple frameworks.
@@ -36,6 +40,9 @@ let appleTargets: [Target] = [
             .product(name: "GRDB", package: "GRDB.swift"),
         ]
     ),
+    // Websites in tabs, such as ChatGPT, through WebKit: each with its own saved sign-in, and never scripted
+    // (spike C1).
+    .target(name: "WebEmbedding", dependencies: ["Core", "EmbeddedSites"]),
 
     // Features. They never import each other (CLAUDE.md).
     .target(
@@ -50,9 +57,15 @@ let appleTargets: [Target] = [
         dependencies: ["Core", "DesignSystem", "ModuleKit"],
         path: "Sources/Features/Placeholders"
     ),
+    // The Assistant: ChatGPT and Claude in tabs (spike C1). The assistant that knows HQ arrives in Phase 2.
+    .target(
+        name: "AIHub",
+        dependencies: ["Core", "DesignSystem", "EmbeddedSites", "ModuleKit", "WebEmbedding"],
+        path: "Sources/Features/AIHub"
+    ),
 
     // The list of modules in the app. The only target that knows every feature.
-    .target(name: "AppModules", dependencies: ["ModuleKit", "Dashboard", "DesignGallery", "Placeholders"]),
+    .target(name: "AppModules", dependencies: ["ModuleKit", "AIHub", "Dashboard", "DesignGallery", "Placeholders"]),
 
     // Tests
     .testTarget(name: "DesignSystemTests", dependencies: ["Core", "DesignSystem"]),
@@ -73,13 +86,17 @@ let appleTargets: [Target] = [
             .product(name: "GRDB", package: "GRDB.swift"),
         ]
     ),
+    .testTarget(name: "WebEmbeddingTests", dependencies: ["Core", "EmbeddedSites", "WebEmbedding"]),
     .testTarget(
-        name: "FeatureTests", dependencies: ["Core", "ModuleKit", "Dashboard", "DesignGallery", "Placeholders"]),
+        name: "FeatureTests",
+        dependencies: ["Core", "EmbeddedSites", "ModuleKit", "AIHub", "Dashboard", "DesignGallery", "Placeholders"]
+    ),
     .testTarget(name: "AppModulesTests", dependencies: ["ModuleKit", "AppModules"]),
     .testTarget(
         name: "SnapshotTests",
         dependencies: [
-            "Core", "DesignSystem", "ModuleKit", "Dashboard", "DesignGallery", "Encryption", "Placeholders", "Sealing",
+            "Core", "DesignSystem", "EmbeddedSites", "ModuleKit", "AIHub", "Dashboard", "DesignGallery", "Encryption",
+            "Placeholders", "Sealing", "WebEmbedding",
             .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
         ],
         exclude: ["__Snapshots__"]
@@ -89,7 +106,7 @@ let appleTargets: [Target] = [
 #if os(Linux)
 let package = Package(
     name: "HQKit",
-    products: [.library(name: "HQKit", targets: ["Core", "Sealing"])],
+    products: [.library(name: "HQKit", targets: ["Core", "Sealing", "EmbeddedSites"])],
     targets: portableTargets
 )
 #else
@@ -101,8 +118,8 @@ let package = Package(
         .library(
             name: "HQKit",
             targets: [
-                "Core", "Sealing", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Encryption", "Dashboard",
-                "DesignGallery", "Placeholders", "AppModules",
+                "Core", "Sealing", "EmbeddedSites", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Encryption",
+                "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "AppModules",
             ]
         )
     ],

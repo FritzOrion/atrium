@@ -17,21 +17,12 @@ public struct ComingSoonModule: HQModule {
     }
 
     public func rootView(context: ModuleContext) -> AnyView {
-        AnyView(ComingSoonView(module: self, question: Self.question(in: context.request)))
-    }
-
-    /// The question the owner asked from ⌘K (`?q=` in the link), if any. A question in a link from outside
-    /// HQ isn't the owner's own, so it isn't shown as theirs (CLAUDE.md, rule 5).
-    static func question(in request: RouteRequest?) -> String? {
-        guard let request, request.origin == .inApp else { return nil }
-        let question = request.route.query["q"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return question.isEmpty ? nil : question
+        AnyView(ComingSoonView(module: self))
     }
 }
 
 struct ComingSoonView: View {
     let module: ComingSoonModule
-    let question: String?
     @Environment(\.hqStyle) private var style
     @Environment(\.hqIsCompact) private var isCompact
 
@@ -62,12 +53,6 @@ struct ComingSoonView: View {
                             }
                             .font(.hq(.body))
                         }
-                    }
-                    if let question {
-                        Text("You asked: “\(question)”. Answers will appear here once this arrives.")
-                            .font(.hq(.callout))
-                            .foregroundStyle(style.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     HQChip("Arrives in \(module.arrives)", accent: descriptor.accent)
                 }

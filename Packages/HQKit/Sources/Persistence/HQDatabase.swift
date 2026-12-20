@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import SQLiteData
 
@@ -89,25 +90,15 @@ public enum HQDatabase {
 }
 
 extension HQDatabase {
-    /// Where the app keeps its database: `HQ/HQ.sqlite` in Application Support. It creates the folder if
-    /// needed.
+    /// Where the app keeps its database: `HQ.sqlite` in HQ's folder on the device (`DeviceFolder`), which it
+    /// creates if needed.
     ///
-    /// On iPhone and iPad the folder stays out of device backups. The database holds readable data, which must
-    /// never reach iCloud Backup: a new device gets the data through sync instead, sealed (ADR 0018). On the
-    /// Mac, Time Machine copies stay on the owner's own disks.
+    /// On iPhone and iPad the folder stays out of device backups, which covers the database's other files too,
+    /// such as its write-ahead log. The database holds readable data, which must never reach iCloud Backup.
     ///
     /// When HQ gets an App Group, so its widgets can read the database, the database moves to the group's
     /// container.
     public static func defaultURL() throws -> URL {
-        let folder = URL.applicationSupportDirectory.appending(path: "HQ", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        #if os(iOS)
-        // Set on the folder, it covers the database's other files too, such as its write-ahead log.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var excluded = folder
-        try excluded.setResourceValues(values)
-        #endif
-        return folder.appending(path: "HQ.sqlite")
+        try DeviceFolder.url().appending(path: "HQ.sqlite")
     }
 }

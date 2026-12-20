@@ -1,3 +1,4 @@
+import AIHub
 import Dashboard
 import DesignGallery
 import ModuleKit
@@ -8,7 +9,7 @@ import Placeholders
 public enum AppModules {
     /// Every module. The registry sorts them into sidebar order.
     public static var all: [any HQModule] {
-        [TodayModule(), GalleryModule()] + PlaceholderCatalog.all
+        [TodayModule(), AssistantModule(), GalleryModule()] + PlaceholderCatalog.all
     }
 
     /// The checked list. An invalid list stops the app at launch; `AppModulesTests` catch it before that.

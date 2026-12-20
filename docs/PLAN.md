@@ -490,7 +490,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - Schema rules: UUID keys, no UNIQUE constraints, additive migrations only, last-writer-wins per field.
 - **Rich text.** Short fields use the native editor. Notes and Journal use whichever wins a **bake-off** between native TextKit 2 and Tiptap in a web view (spike C2). Either way, content is stored as portable blocks plus plain text for search.
 - **Email rendering:** a locked-down web view with scripts off, remote content blocked and sanitized HTML, shown on a "paper" card.
-- **ChatGPT and Claude tabs:** web views, each with its own persistent data store.
+- **ChatGPT and Claude tabs:** web views, each with its own persistent data store ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)).
 - **On-device AI:** Apple's Foundation Models framework.
   - **One assistant codebase** (`LanguageModelSession` plus tools) drives several models: Apple's on-device model, Apple's Private Cloud Compute model, **Claude through Anthropic's official Claude for Foundation Models package**, and OpenAI models through Apple's utilities.
 - **Mac extras:**
@@ -713,7 +713,7 @@ Scope:
   - **Today dashboard v1:** the hero modes, core cards, edit mode and the on-device AI Brief.
   - Capture everywhere: the palette, hotkey, share sheet, widgets and App Intents.
   - Local alerts and Important v1.
-- **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), the ChatGPT and Claude tabs, the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
+- **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), the ChatGPT and Claude tabs' final design (spike C1 built them plainly), the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
 
 Exit criteria:
 - You use HQ as your only task, planner and journal app for 2 weeks.
@@ -799,7 +799,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 
 | ID | Question | Phase | Done when (fallback) |
 |---|---|---|---|
-| C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
+| C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
 | C2 | Editor bake-off: native TextKit 2 vs Tiptap | 0 | Checklist passes, plus the owner's "feel" test (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
@@ -827,6 +827,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 - **C7 passed:** modules plug in with no shell changes ([ADR 0015](decisions/0015-module-contract.md)).
 - **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
 - **B2 on paper: go.** Google's rules for AI tools apply to HQ from Phase 3, and HQ meets them at no cost. Google doesn't say whether personal accounts are covered, so HQ assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
+- **C1 is built, and its 30-day test starts when the owner signs in.** ChatGPT and Claude run in tabs, each with its own saved sign-in on the device, kept out of iPhone and iPad backups. HQ never scripts the pages. Google's sign-in is refused with an explanation, so the owner signs in with email or Apple. A separate Mac copy, "HQ Sign-in Test", measures how long each sign-in lasts ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). iPhone and iPad testing needs the Apple Developer Program.
 
 ---
 
@@ -878,7 +879,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 |---|---|---|
 | **Microsoft work/school account blocked.** Since Nov 2025, organizations on Microsoft's default consent policy stop users from granting mail or calendar access to third-party apps. Microsoft is also shutting off EWS (Oct 2026–Apr 2027), which the Mac's own Calendar uses for Microsoft 365. | High for work/school accounts | A personal account works fine through Graph. For work: ask IT for admin consent, or fall back to the iPhone's Exchange account through Apple's calendar store and leave mail in Outlook ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
 | **Google's rules for AI tools** (from 1 Feb 2027): AI must reach Gmail and Google Calendar through Google's MCP servers. What's derived from the data is kept 30 days at most, and nothing is kept after disconnecting. Breaking the rules can cost access to Gmail or Google Calendar. Google doesn't say whether personal accounts are covered. | Medium | B2 on paper: assume they are covered, and meet them at no cost ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). Ordinary features use one client and the REST APIs. AI reads and acts only through Google's MCP servers, with a second client marked for AI. The live check comes in Phase 3. Fallback: Gmail and Google Calendar without AI. |
-| **ChatGPT and Claude tabs:** Google sign-in is blocked inside apps, and passkeys and notifications are limited | Medium | Use email or Apple sign-in, or "Open in app." Never script the pages. Spike C1. |
+| **ChatGPT and Claude tabs:** Google sign-in is blocked inside apps, and passkeys and notifications are limited | Medium | Use email or Apple sign-in, or "Open in app." Never script the pages. Spike C1 ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). |
 | **Beta building blocks** (Claude for Foundation Models 0.2.x, new OS 27 APIs, SQLiteData) | Medium | Spikes first, adapters everywhere, and fallbacks (server proxy, raw API, SwiftData) |
 | **The rich-text editor** is the hardest UI component | Medium | Bake-off, portable block storage, hybrid fallback |
 | **Prompt injection** through email, booking notes or news | High | Quarantined reader, proposals only, fresh confirmation for anything outbound, red-team tests in CI |
@@ -923,6 +924,7 @@ D17 onward record what the spikes found, for the owner's review.
 | **D19** | Encrypting synced data (spike C5) | **A sealed copy for sync, a plaintext copy for the app.** A random recovery code kept offline, and text padded to hide its exact size | [0017](decisions/0017-encrypting-synced-data.md) |
 | **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether HQ was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
 | **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
+| **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that HQ never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
 
 ---
 

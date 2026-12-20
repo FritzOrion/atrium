@@ -13,5 +13,8 @@ public enum Log {
     public static let navigation = Logger(subsystem: subsystem, category: "navigation")
     /// HQ's database and its keys. Never the values in it.
     public static let data = Logger(subsystem: subsystem, category: "data")
+    /// The tabs that show websites, such as ChatGPT. Never their pages' addresses, which can name a
+    /// conversation, or anything on the pages.
+    public static let web = Logger(subsystem: subsystem, category: "web")
 }
 #endif

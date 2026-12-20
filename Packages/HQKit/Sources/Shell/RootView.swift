@@ -129,19 +129,7 @@ struct ModuleHost: View {
                 )
             }
         }
-        .canvasNavigationBackground()
-    }
-}
-
-extension View {
-    /// Draws the canvas as a navigation stack's background. On iOS the stack paints an opaque system
-    /// background over anything behind it; on the Mac the window's canvas already shows through.
-    func canvasNavigationBackground() -> some View {
-        #if os(iOS)
-        containerBackground(for: .navigation) { HQCanvasBackground() }
-        #else
-        self
-        #endif
+        .hqNavigationCanvas()
     }
 }
 

@@ -107,7 +107,7 @@ struct ModuleList: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .canvasNavigationBackground()
+        .hqNavigationCanvas()
         .navigationTitle(title)
     }
 

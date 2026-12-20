@@ -27,7 +27,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: HQ
-        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_BUNDLE_ID_PREFIX).hq
+        # The sign-in test copy adds a suffix (`make signin-test-app`), so it keeps its data apart from HQ's.
+        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_BUNDLE_ID_PREFIX).hq$(HQ_BUNDLE_ID_SUFFIX)
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -42,6 +43,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: $(HQ_APP_DISPLAY_NAME)
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSFaceIDUsageDescription: HQ asks for Face ID before it shows a new recovery code.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: HQ uses the microphone when you talk to ChatGPT or Claude in the Assistant.
+        # iPhone and iPad's picker for attaching a file offers to take a photo. The Mac app never asks.
+        INFOPLIST_KEY_NSCameraUsageDescription: HQ uses the camera when you take a photo to attach in the Assistant.
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]": YES
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]": YES

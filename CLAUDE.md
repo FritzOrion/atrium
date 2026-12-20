@@ -63,6 +63,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - opening waiting rows in batches, off the main thread, when keys arrive
     - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-HQEncryption` shows every screen.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
+  - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. HQ never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. Data-layer step 4, which needs the Apple Developer Program:
@@ -71,7 +72,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
      - a device detects whether HQ was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
   3. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
-     - spikes C1, C2, C3, C9 and C10
+     - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
+     - spikes C2, C3, C9 and C10
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -102,10 +104,10 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
-    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
+    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding` and `Editor`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
-    - **Portable targets** (today `Core` and `Sealing`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites HQ shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Portable targets** (today `Core`, `Sealing` and `EmbeddedSites`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. Linux's Foundation lacks some newer shortcuts, such as `URL.applicationSupportDirectory`, so portable code uses the `FileManager` forms. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
   - **Module contract:**
     - Each feature implements `HQModule`, which covers the descriptor, root view, URL routes (`hq://<module>/<route>`), dashboard tiles, search provider, palette commands, AI tools, notification sources, settings pane, namespaced migrations and synced tables.
@@ -127,7 +129,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
       - When keys arrive, it opens the waiting rows in the background.
       - It makes the first key, and locks a copy of every key with the recovery code into the one-row `keyBackup` table.
       - It never deletes a key.
-    - **The database file** is `HQDatabase.defaultURL()`: `Application Support/HQ/HQ.sqlite`. On iPhone and iPad its folder is excluded from device backups, so plaintext never reaches iCloud Backup.
+    - **The database file** is `HQDatabase.defaultURL()`: `Application Support/HQ/HQ.sqlite`. Its folder, `DeviceFolder.url()`, is excluded from device backups on iPhone and iPad, so plaintext never reaches iCloud Backup. Other files that must stay on the device go there too, such as the Assistant's sign-in record.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
@@ -244,9 +246,19 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - `make` passes `-skipMacroValidation` to `xcodebuild`, which otherwise stops at that prompt.
   - Xcode Cloud will need `defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES` in `ci_scripts/ci_post_clone.sh`.
 - **Web views (`WKWebView`):**
-  - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in.
-  - Never script vendor pages.
+  - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in. HQ explains the refusal and never changes its user agent to get past it.
+  - Never script vendor pages: no user scripts, `evaluateJavaScript` or message handlers ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)).
+  - Never log or store a tab's address: chat addresses hold conversation IDs. `Log.web` logs error domains and codes only.
+  - An embedded site's `dataStoreID` never changes, or its tab starts signed out. A new site gets a new random one.
+  - `webView.url` shows the provisional address while a page loads. Read it only when `isLoading` is false, or in `didCommit` and `didFinish`.
+  - WebKit raises if a page dialog's completion handler is never called. `WebDialog` answers "no" in an `isolated deinit` when the owner doesn't.
+  - WebKit drops a `mailto:` navigation that a script starts (a click, `location` or `window.open`) before asking the delegate, so tests can't exercise one. The navigation rules' unit tests cover mail links.
+  - WebKit works in `swift test` and on the iOS simulator. Tests load pages with `loadHTMLString(_:baseURL:)`, with no network, into `.nonPersistent()` stores, so they leave nothing on disk.
+  - On iPhone and iPad, `Library/WebKit` (where the tabs' sign-ins live) is excluded from device backups before a tab loads.
+  - The Mac sandbox needs `network.client` for web views, `device.audio-input` for the microphone, and `files.user-selected.read-only` for uploads.
+  - Switching modules on the Mac and iPad rebuilds a module's view, so the Assistant's tabs reload. Keeping them alive is a Phase 1B item.
   - HTML email uses a non-persistent data store, JS off, remote content blocked via `WKContentRuleList`, and sanitized HTML.
+- **Usage descriptions** in `project.yml` (camera, microphone, Face ID) are unconditional. One limited to `[sdk=iphone*]` leaves the Mac's value empty, which the Mac build warns about.
 - **On-device model limits:** about a 4K-token context. Keep its prompts small.
 - **Signing and names:** `Config/HQ.xcconfig` holds generic defaults (ad-hoc signing, the name "HQ"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
 - **Launch arguments** (for screenshots and design review; they never touch data):
@@ -257,7 +269,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - `-HQEncryption <state>` (`ready`, `setup`, `code`, `check`, `waiting`, `recover`, `banner`, `finish` or `unavailable`) uses a made-up key in memory and a throwaway database, never the keychain or the owner's data. An unknown value shows `ready`. `make shot` and `make shots` pass `ready` unless told otherwise.
   - Opening an `hq://` link with `simctl openurl` shows an "Open in HQ?" prompt that can't be tapped from a script, so use `-HQLink`.
   - simctl can't turn on Reduce Transparency, so screenshots force it with its argument.
-- **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it. Draw the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS.
+- **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it, so a stack's root view applies `hqNavigationCanvas()`, which draws the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS. A sheet is a window of its own, so a sheet's stack passes `inSheet: true`, which draws the canvas on the Mac too.
 - **Sidebar selection:** iPadOS fills the selected row with the tint, which is a bright blue that white text can't meet 4.5:1 on. The sidebar sets `.tint(style.selection)`.
 - **Text:** `Text + Text` is deprecated in SDK 26+. Use interpolation.
 - **`onAppear` order:** a view drawn before a state change can run its `onAppear` after the change. Don't infer state from it. (A detail pane's late `onAppear` once undid the iPad's launch module.) Only modules pushed onto an iPhone stack report themselves visible.
@@ -298,13 +310,15 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make gen` | Generates `HQ.xcodeproj` from `project.yml` (XcodeGen). The build targets run it first. |
 | `make build` | Builds for Mac, iPhone and iPad (also `build-mac`, `build-ios`, `build-ipad`). |
 | `make test` | Runs the unit tests on the Mac (`swift test` in `Packages/HQKit`, with the import check). |
+| `make test-ios` | Runs the tests that need iOS (Core's and WebEmbedding's, such as keeping folders out of device backups) on the iPhone simulator. |
 | `make test-scripts` | Tests the privacy check against throwaway repos, with macOS's bash 3.2. |
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
 | `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-HQLink hq://gallery/controls"`. `HQ_SHOT_DEVICE` and `HQ_SHOT_PHASE` pick another simulator or time of day. |
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
+| `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "HQ Sign-in Test", into `~/Applications`. Its sign-ins live apart from HQ's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. |
-| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, snapshots and the three builds. Run it before a commit. |
+| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |
 
 Planned: `release`. **When a command starts working, add it here with a one-line description.**
 
@@ -317,7 +331,7 @@ Planned: `release`. **When a command starts working, add it here with a one-line
 1. **Confirm scope** against PLAN.md and the current phase. If scope changes, update PLAN.md (with the owner's OK).
 2. **Implement** in small vertical slices inside module boundaries.
 3. **Verify before saying "done":**
-   - Run `make check`: lint, the Mac, script and Docker tests, the snapshots and the builds for Mac, iPhone and iPad.
+   - Run `make check`: lint, the Mac, script, Docker and iOS tests, the snapshots and the builds for Mac, iPhone and iPad.
    - Look at real screenshots (`make shots`) in dark mode, Increase Contrast, Reduce Transparency and a large text size.
    - Check the performance budgets in PLAN.md §13.
 4. **Keep it public-safe.** The hooks must pass. Review any new image for personal data.
