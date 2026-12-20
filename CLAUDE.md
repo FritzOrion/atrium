@@ -62,6 +62,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - the setup, waiting and recovery screens, Today's notices, and Settings › Encryption (`Encryption`)
     - opening waiting rows in batches, off the main thread, when keys arrive
     - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-HQEncryption` shows every screen.
+  - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. Data-layer step 4, which needs the Apple Developer Program:
@@ -70,7 +71,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
      - a device detects whether HQ was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
   3. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
-     - spikes C1, C2, C3, C9, C10 and B2
+     - spikes C1, C2, C3, C9 and C10
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -131,7 +132,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
   - **Stack:** TypeScript on Node LTS with **Hono**, SQLite, and Litestream backups to R2/B2. It runs on one Fly.io machine behind Cloudflare.
-  - **Modules:** api, booking, watchers (Gmail, Graph, IMAP), triage, push (APNs), scheduler, vault (KMS), relay, and later mcp.
+  - **Modules:** api, booking, watchers (Gmail, Graph, IMAP), triage, google-ai (the client for Google's MCP servers, rule 11), push (APNs), scheduler, vault (KMS), relay, and later mcp.
   - **Holds only integration data:** OAuth tokens, email metadata/triage (30-day TTL), bookings and news.
   - **API contract:** OpenAPI generates both the Swift client and the TS types.
 - **AI** ([ADR 0005](docs/decisions/0005-ai-models-and-spending.md)):
@@ -165,12 +166,30 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
    - User-entered keys go in the Keychain.
    - Server secrets live in the platform secret store.
    - Refresh tokens never leave the server vault.
-8. **Everything is exportable.** Disconnecting an account revokes its tokens and deletes its server data.
+8. **Everything is exportable.** Disconnecting an account revokes its tokens and deletes everything HQ holds from it, on the server and on every device. Items the owner made from it, such as tasks, are listed so the owner can keep or delete them ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)).
 9. **The owner's details stay private.** Keep them out of every public file and every request to an outside service (see "This repo is public").
 10. **The owner owns and controls all of their data** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
     - Every service runs in an account the owner owns. Never set anything up in another account.
     - AI runs only under no-training terms. Personal data never goes to provider features that store content (files, batches, managed agents, playgrounds). OpenAI calls send `store: false`.
     - **A change that adds an integration, or a new place data can go, updates [`docs/privacy/data-map.md`](docs/privacy/data-map.md) and the in-app Privacy & data list in the same commit.**
+11. **Google's rules for AI tools** ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)). These bind HQ once it calls Google's APIs, in Phase 3, and cover Gmail, Google Calendar and any later Google service.
+    - **Two OAuth clients:**
+      - Ordinary features use the sync client and Google's REST APIs.
+      - Anything an AI reads or does in Google goes through Google's MCP servers. It uses the agent client, which is marked "Use this client for an AI-powered agent", and only the server calls them.
+    - **What never reaches AI:**
+      - HQ's synced copies of Google mail and events never reach a model, cloud or on-device.
+      - They never reach HQ's own MCP extension or connector either.
+      - From Phase 3, Google calendars that Apple's calendar store syncs count as Google data. Until then AI may read them, as the owner chose. The AI's calendar input sits behind one adapter, so Phase 3 can switch its source.
+    - **Owner control:**
+      - Each AI feature that uses Google data starts off. Turning it on shows what it reads, which AI provider gets it and why, immediately before an explicit "Turn on". The API terms require that opt-in.
+      - Each AI action is a proposal first. When Google's server asks for approval, that request is the proposal.
+    - **Retention and storage:**
+      - Mail and events are kept only while connected and only as features need, encrypted at rest.
+      - Anything derived from them is deleted within 30 days, whether AI or ordinary code made it: triage labels, summaries, sender statistics, search indexes, and chat turns that used them.
+      - Triage feedback becomes rules the owner confirms, never training.
+      - HQ's copies of Google mail and events stay out of iCloud.
+    - **Cost:** HQ stays on Google's free Standard tier.
+    - **The ADR's "Readings" section** lists the judgment calls behind these rules. Check it before relaxing any of them.
 
 ### Claude API
 - **Before writing Claude API code,** load the `claude-api` skill and read its TypeScript README. Use the official SDKs only: `@anthropic-ai/sdk` on the server, and Anthropic's Claude for Foundation Models package in Swift. Never use OpenAI-compatible shims for Claude.

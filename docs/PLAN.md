@@ -231,7 +231,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 - **MVP:**
   - **All your calendars in one view:**
     - **Phase 1:** read through Apple's calendar store. That covers iCloud, plus any Google or Exchange accounts added to your Mac or iPhone.
-    - **Phase 3:** direct Google and Microsoft connections add invites, RSVP and Meet or Teams links.
+    - **Phase 3:** direct Google and Microsoft connections add invites, RSVP and Meet or Teams links. From then on, AI reads Google calendars only through Google's MCP server, even ones that Apple's calendar store syncs ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
   - Day, week, multi-day, month and agenda views.
   - Drag and resize, with correct edits to recurring events.
   - Natural-language quick add, Join buttons and duplicate merging.
@@ -292,7 +292,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **Actions:** archive, snooze, reply and undo, with swipes and shortcuts. Send later, undo send and "remind me if no reply" are run by the server.
   - **Triage v1:**
     - Mail is sorted into **Important / Other / Feed / Paper Trail / Screener**, with a reason and feedback buttons.
-    - Rules run first and Claude classifies the rest.
+    - Rules run first and Claude classifies the rest. For Gmail, Claude gets each message through Google's own MCP server ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
     - The classifier is quarantined: it has no tools, and it can't be talked into marking something urgent.
   - **Important-email push** with Archive, Snooze 1h, Mark read, Reply and Not important.
   - **Cleanup and hand-off:** one-click unsubscribe and email → task.
@@ -518,6 +518,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
     - Microsoft: Graph webhooks + delta queries.
     - iCloud: IMAP IDLE.
   - `triage`: Claude with no tools and structured output.
+  - `google-ai`: a client for Google's Gmail and Calendar MCP servers. It's the only way AI reaches Google data, and it passes Google's approval requests on to you ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
   - `push`: APNs with encrypted payloads.
   - `scheduler`, `vault` and `relay`.
   - Later, a remote `mcp` connector.
@@ -533,7 +534,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 | Account | Calendar | Mail | Notes |
 |---|---|---|---|
-| **Google** (Gmail) | Google Calendar API | Gmail API + push via Pub/Sub | A **"Personal mode" OAuth app**: only your account can sign in, with no Google verification and no 7-day token expiry (verified). A Feb 2027 Google rule on AI agents might apply; we design around it ([§15](#15-risks)). |
+| **Google** (Gmail) | Google Calendar API | Gmail API + push via Pub/Sub | A **"Personal mode" OAuth app**: only your account can sign in, with no Google verification and no 7-day token expiry (verified). Google's rules for AI tools apply. Ordinary features use one OAuth client and the REST APIs. AI reads and acts only through Google's own MCP servers, with a second client marked for AI ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). |
 | **Microsoft** | Microsoft Graph | Graph Mail + webhooks/delta | Works for a **personal** account. A **work or school** account likely needs IT approval; the fallback is the iPhone's built-in Exchange account through Apple's calendar store ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
 | **iCloud** | Apple's calendar store on devices; CalDAV on the server | IMAP with an app-specific password | iCloud has no mail API. |
 | **Apple Health** | — | — | iPhone (and Watch) only. Apple Health isn't available on the Mac. |
@@ -590,8 +591,9 @@ These are non-negotiable and also live in `CLAUDE.md`. The owner owns and contro
 5. **AI proposes, you confirm.** Exact previews come before anything is sent, and there's undo and an audit log. Untrusted content is quarantined.
 6. **No analytics or tracking SDKs.** Logs never contain email bodies, subjects or tokens.
 7. **No secrets in the repo or the app.** Claude is reached through App Attest, keys you enter go in the Keychain, and server secrets stay in Fly's secret store.
-8. **Everything is exportable, and disconnecting an account deletes its server data.**
+8. **Everything is exportable. Disconnecting an account deletes everything HQ holds from it,** on the server and on every device. Items you made from it, such as tasks, are listed so you can keep or delete them ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
 9. **Owner-owned accounts only.** Every service runs in an account the owner owns. AI runs only under no-training terms, never through provider features that store content. Every new integration adds a data-map entry.
+10. **Google's rules for AI tools** ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). AI reads and acts on Google data only through Google's own MCP servers, and only for features you've turned on. Anything derived from Google data is deleted within 30 days.
 
 ---
 
@@ -809,7 +811,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | C10 | Xcode Cloud → TestFlight for iOS and Mac | 0 | Auto-updating builds on all devices for 2 weeks |
 | C11 | Apple Health and Watch | 4 | Workouts and timers round-trip to Health |
 | B1 | Google Personal mode + Gmail push | 3 | Token still valid after day 8; no security-assessment prompt |
-| B2 | Does Google's Feb 1, 2027 AI-agent rule apply to us? | 0 (paper), 3 (live) | A written go/no-go |
+| B2 | Does Google's Feb 1, 2027 AI-agent rule apply to us? ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)) | 0 (paper), 3 (live) | Paper: a written go/no-go. Live: for 7 days, AI reads mail and events through Google's MCP servers within the free tier; no AI send goes out without the owner's approval; disconnecting deletes every copy |
 | B3 | Microsoft Graph: work/school consent and webhooks ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)) | 3 | 7-day test with no lost messages |
 | B4 | iCloud IMAP IDLE and CalDAV | 3 | Alert latency < 60 s; busy times match Calendar.app |
 | B5 | Encrypted push payloads | 3 | ≥ 99% decrypt success over a week |
@@ -824,6 +826,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 - **C6 passed:** a change reaches a screenshot in about 13 seconds ([ADR 0016](decisions/0016-change-to-screenshot-loop.md)).
 - **C7 passed:** modules plug in with no shell changes ([ADR 0015](decisions/0015-module-contract.md)).
 - **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
+- **B2 on paper: go.** Google's rules for AI tools apply to HQ from Phase 3, and HQ meets them at no cost. Google doesn't say whether personal accounts are covered, so HQ assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
 
 ---
 
@@ -874,7 +877,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | Risk | Impact | Mitigation |
 |---|---|---|
 | **Microsoft work/school account blocked.** Since Nov 2025, organizations on Microsoft's default consent policy stop users from granting mail or calendar access to third-party apps. Microsoft is also shutting off EWS (Oct 2026–Apr 2027), which the Mac's own Calendar uses for Microsoft 365. | High for work/school accounts | A personal account works fine through Graph. For work: ask IT for admin consent, or fall back to the iPhone's Exchange account through Apple's calendar store and leave mail in Outlook ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
-| **Google's 1 Feb 2027 rule:** "AI agents" must reach Workspace data through Google's MCP servers or CLI. It's unclear whether this covers personal Gmail. | Medium | Sync mail deterministically (no AI in the sync path), send AI actions through Google's Gmail MCP server, keep Gmail-derived AI data for 30 days at most, and keep the adapter swappable. Spike B2. |
+| **Google's rules for AI tools** (from 1 Feb 2027): AI must reach Gmail and Google Calendar through Google's MCP servers. What's derived from the data is kept 30 days at most, and nothing is kept after disconnecting. Breaking the rules can cost access to Gmail or Google Calendar. Google doesn't say whether personal accounts are covered. | Medium | B2 on paper: assume they are covered, and meet them at no cost ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). Ordinary features use one client and the REST APIs. AI reads and acts only through Google's MCP servers, with a second client marked for AI. The live check comes in Phase 3. Fallback: Gmail and Google Calendar without AI. |
 | **ChatGPT and Claude tabs:** Google sign-in is blocked inside apps, and passkeys and notifications are limited | Medium | Use email or Apple sign-in, or "Open in app." Never script the pages. Spike C1. |
 | **Beta building blocks** (Claude for Foundation Models 0.2.x, new OS 27 APIs, SQLiteData) | Medium | Spikes first, adapters everywhere, and fallbacks (server proxy, raw API, SwiftData) |
 | **The rich-text editor** is the hardest UI component | Medium | Bake-off, portable block storage, hybrid fallback |
@@ -919,6 +922,7 @@ D17 onward record what the spikes found, for the owner's review.
 | **D18** | Checking visual changes (spike C6) | **Simulator screenshots** (`make shot`, `make shots`) plus snapshot tests. The owner checks the Mac app by hand | [0016](decisions/0016-change-to-screenshot-loop.md) |
 | **D19** | Encrypting synced data (spike C5) | **A sealed copy for sync, a plaintext copy for the app.** A random recovery code kept offline, and text padded to hide its exact size | [0017](decisions/0017-encrypting-synced-data.md) |
 | **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether HQ was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
+| **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
 
 ---
 
@@ -943,7 +947,7 @@ No answers needed now. I'll ask again at the start of each phase.
   - Your alert budget, quiet hours and digest times.
   - Should the Mac or the iPhone get alerts when you're at your desk?
   - Strict or lenient Screener?
-  - May HQ learn your writing style for drafts?
+  - May HQ learn your writing style for drafts? Within Google's rules, that means a style guide you write or approve. Nothing derived from Gmail is kept past 30 days ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
 - **Phase 4:**
   - **Training:** your goals, kg or lb, equipment, and whether you use RPE/RIR.
   - **Watch:** which model, and do you sleep with it?
@@ -976,7 +980,7 @@ No answers needed now. I'll ask again at the start of each phase.
   - An Anthropic Console organization, linked to plan credits where available, with App Attest registration.
   - An OpenAI API key, only if GPT should be in the assistant.
 - **Phase 3:**
-  - A Google Cloud project in Personal mode.
+  - A Google Cloud project in Personal mode, with two OAuth clients: one for sync, and one marked "Use this client for an AI-powered agent" ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
   - A Microsoft Entra app registration, plus the IT conversation for a work account ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)).
   - An iCloud app-specific password.
   - Fly.io, Cloudflare and Resend accounts, and a domain (D8).
