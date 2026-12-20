@@ -15,6 +15,8 @@ public enum HQTextRole: CaseIterable, Sendable {
     /// Journal entries and reflection prompts (New York).
     case journal
     case code
+    /// Codes the owner copies by hand, such as the recovery code.
+    case codeDisplay
 }
 
 extension Font {
@@ -32,6 +34,7 @@ extension Font {
         case .caption: .system(size: 11, weight: .medium)
         case .journal: .system(size: 15, design: .serif)
         case .code: .system(size: 12, design: .monospaced)
+        case .codeDisplay: .system(size: 20, weight: .semibold, design: .monospaced)
         }
         #else
         switch role {
@@ -45,6 +48,7 @@ extension Font {
         case .caption: .caption
         case .journal: .system(.body, design: .serif)
         case .code: .system(.subheadline, design: .monospaced)
+        case .codeDisplay: .system(.title2, design: .monospaced).weight(.semibold)
         }
         #endif
     }

@@ -1,8 +1,9 @@
 #!/bin/bash
 # Screenshots of HQ on the iPhone and iPad simulators: dark mode, Increase Contrast and
 # Reduce Transparency, for each time of day. Output goes to build/shots/ (gitignored).
-# `make shots` builds first. The app runs with generic owner details (-HQGenericOwner), so the
-# images hold no personal data, but review every image before committing one (CLAUDE.md).
+# `make shots` builds first. The app runs with generic owner details (-HQGenericOwner) and made-up
+# encryption keys (-HQEncryption), so the images hold no personal data and the script never touches the
+# simulator's keychain or HQ's database. Still, review every image before committing one (CLAUDE.md).
 # The simulators' settings are put back as they were when the script ends, even after an error.
 #
 # Quick mode, for checking one change (spike C6, ADR 0016): `scripts/shots.sh --one NAME [launch args...]`
@@ -101,6 +102,11 @@ slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/-
 shoot() { # udid name variant phase [launch args...]
   local udid=$1 name=$2 variant=$3 phase=$4
   shift 4
+  # Set up, with made-up keys, unless the arguments pick another encryption state.
+  case " $* " in
+    *" -HQEncryption "*) ;;
+    *) set -- -HQEncryption ready "$@" ;;
+  esac
   xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID" \
     -HQGenericOwner YES -HQDayPhase "$phase" "$@" >/dev/null
   sleep "$WAIT"
@@ -137,17 +143,24 @@ while IFS= read -r device; do
   shoot "$udid" "$device" gallery morning -HQModule gallery
   shoot "$udid" "$device" gallery-controls morning -HQLink hq://gallery/controls
   shoot "$udid" "$device" gallery-samples morning -HQLink hq://gallery/samples
+  # Setting up encryption and recovering (ADR 0018), and Today's notice while the key hasn't arrived.
+  for state in setup code check waiting recover banner; do
+    shoot "$udid" "$device" "encryption-$state" morning -HQEncryption "$state"
+  done
 
   shoot "$udid" "$device" reduce-transparency morning -HQReduceTransparency YES
+  shoot "$udid" "$device" reduce-transparency-encryption-code morning -HQReduceTransparency YES -HQEncryption code
 
   set_ui "$udid" increase_contrast enabled
   shoot "$udid" "$device" increase-contrast morning
+  shoot "$udid" "$device" increase-contrast-encryption-check morning -HQEncryption check
   set_ui "$udid" increase_contrast disabled
 
   # A large accessibility text size: nothing may run off the screen or break mid-word.
   set_ui "$udid" content_size accessibility-large
   shoot "$udid" "$device" large-text morning
   shoot "$udid" "$device" large-text-controls morning -HQLink hq://gallery/controls
+  shoot "$udid" "$device" large-text-encryption-code morning -HQEncryption code
   set_ui "$udid" content_size large
 done <<<"$DEVICES"
 echo "Saved to $OUT/"

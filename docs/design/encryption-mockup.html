@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HQ · Encryption setup and recovery · mockup</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+p, h1, h2, h3, figure { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+
+/* ---------- Page (follows the viewer's theme; no page background) ---------- */
+.page { display: grid; gap: 26px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif); color: var(--foreground, CanvasText); }
+.intro { font-size: 13.5px; line-height: 1.55; color: var(--muted-foreground, GrayText); max-width: 680px; }
+.intro b { color: var(--foreground, CanvasText); font-weight: 600; }
+.section { display: grid; gap: 12px; }
+.section > h2 { font-size: 14px; font-weight: 650; }
+.section > p { font-size: 13px; line-height: 1.5; color: var(--muted-foreground, GrayText); margin-top: -6px; }
+.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; }
+@media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+figure { display: grid; gap: 10px; justify-items: center; align-content: start; }
+figcaption { font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground, GrayText); max-width: 320px; }
+figcaption b { color: var(--foreground, CanvasText); font-weight: 600; }
+.notes { font-size: 12.5px; line-height: 1.55; color: var(--muted-foreground, GrayText); display: grid; gap: 10px; align-content: start; max-width: 320px; justify-self: center; }
+.notes b { color: var(--foreground, CanvasText); font-weight: 600; }
+
+/* Each phone is drawn at 390 × 844 and scaled to fit its column. */
+.fit { position: relative; width: 100%; max-width: 312px; aspect-ratio: 390 / 844; }
+.fit > .phone { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+
+/* ---------- HQ app tokens (from dashboard-mockup.html) ---------- */
+.hq {
+  --text: #F5F5F7; --text-2: rgba(245,245,247,.66); --text-3: rgba(245,245,247,.46);
+  --hair: rgba(255,255,255,.085); --hair-2: rgba(255,255,255,.14);
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --accent: #93AEFF; --onfill: #0A0B10; --ok: #5EDB9A; --warn: #FFD15C; --bad: #FF8A80;
+  /* Day palette */
+  --m1: #080B10; --m2: #10213A; --m3: #0B232C; --m4: #141833; --m5: #0A2633;
+  font-family: var(--ui); color: var(--text); -webkit-font-smoothing: antialiased;
+}
+.phone { width: 390px; height: 844px; border-radius: 52px; overflow: hidden; background: var(--m1);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 18px 46px rgba(0,0,0,.38); }
+.canvas { position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(46% 58% at 8% 4%, var(--m2), transparent 72%),
+    radial-gradient(42% 54% at 94% 8%, var(--m3), transparent 72%),
+    radial-gradient(58% 62% at 80% 98%, var(--m4), transparent 74%),
+    radial-gradient(48% 58% at 22% 92%, var(--m5), transparent 72%),
+    var(--m1); }
+.status { position: relative; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 34px 0 40px; font: 600 16px var(--ui); }
+.island { position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; margin-left: -62px; border-radius: 20px; background: #000; }
+.battery { width: 26px; height: 12px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,.55); padding: 1.5px; }
+.battery i { display: block; height: 100%; width: 75%; border-radius: 1.5px; background: var(--text); }
+.screen { position: relative; height: calc(844px - 54px); padding: 22px 24px 34px; display: flex; flex-direction: column; }
+
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.badge { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; color: var(--accent); margin: 26px 0 18px;
+  background: linear-gradient(180deg, rgba(147,174,255,.20), rgba(147,174,255,.08)); box-shadow: inset 0 0 0 1px rgba(147,174,255,.22); }
+.badge .ic { width: 28px; height: 28px; stroke-width: 1.7; }
+h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
+.lead { margin-top: 10px; font-size: 16px; line-height: 22px; color: var(--text-2); }
+
+/* Smoked card (content tier: no glass) */
+.card { position: relative; border-radius: 18px; padding: 16px; margin-top: 20px;
+  background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.048));
+  border: 1px solid var(--hair); box-shadow: 0 8px 24px rgba(0,0,0,.40); }
+.card h2 { font: 600 17px/22px var(--ui); }
+.card p { font-size: 14.5px; line-height: 20px; color: var(--text-2); margin-top: 6px; }
+
+/* Glass: chrome and floating controls only */
+.glass { position: relative; background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.10), 0 10px 30px rgba(0,0,0,.35); }
+
+.actions { margin-top: auto; display: grid; gap: 12px; }
+.btn { height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 17px var(--ui); white-space: nowrap; }
+.btn.primary { background: var(--accent); color: var(--onfill); box-shadow: 0 8px 22px rgba(147,174,255,.25); }
+.btn.link { height: 40px; color: var(--accent); font-weight: 500; }
+.fine { margin-top: 14px; text-align: center; font-size: 13.5px; line-height: 19px; color: var(--text-3); }
+
+/* The recovery code */
+.code { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; padding: 18px 20px; }
+.group { display: flex; align-items: baseline; gap: 10px; }
+.group small { width: 12px; font: 600 12px var(--ui); color: var(--text-3); text-align: right; }
+.group span { font: 600 25px/30px var(--mono); letter-spacing: .08em; }
+.tips { margin-top: 16px; display: grid; gap: 10px; font-size: 14.5px; line-height: 20px; color: var(--text-2); }
+.tips div { display: flex; gap: 10px; }
+.tips .ic { margin-top: 1px; }
+.tips .yes .ic { color: var(--ok); } .tips .no .ic { color: var(--bad); }
+.tips b { color: var(--text); font-weight: 600; }
+
+/* Fields */
+.label { font: 600 13px var(--ui); color: var(--text-2); margin: 4px 0 7px; }
+.field { height: 50px; border-radius: 13px; padding: 0 14px; display: flex; align-items: center; background: rgba(0,0,0,.22);
+  box-shadow: inset 0 0 0 1px var(--hair-2); font: 600 21px var(--mono); letter-spacing: .1em; }
+.field + .label { margin-top: 14px; }
+.field.focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.field.error { box-shadow: inset 0 0 0 2px var(--bad); }
+.caret { display: inline-block; width: 2px; height: 24px; background: var(--accent); margin-left: 2px; }
+.field.wide { font-size: 17px; letter-spacing: .05em; height: auto; padding: 13px 14px; line-height: 26px; }
+.error-text { display: flex; gap: 8px; margin-top: 10px; font-size: 14px; line-height: 19px; color: var(--bad); }
+.error-text .ic { margin-top: 1px; }
+
+/* Checklist */
+.list { padding: 6px 16px; }
+.item { display: flex; gap: 12px; padding: 12px 0; font-size: 15px; line-height: 20px; }
+.item + .item { border-top: 1px solid var(--hair); }
+.item .dot { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.item .dot .ic { width: 13px; height: 13px; stroke-width: 2.4; }
+.item.ok .dot { background: var(--ok); box-shadow: none; color: var(--onfill); }
+.item small { display: block; font-size: 13px; line-height: 18px; color: var(--text-3); margin-top: 2px; }
+.checking { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 18px; font-size: 14px; color: var(--text-2); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); border-top-color: var(--accent); animation: spin 1.1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* Settings */
+.navbar { display: flex; align-items: center; gap: 4px; height: 44px; margin: -12px -8px 0; color: var(--accent); font-size: 17px; }
+.navbar .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+.status-card { display: flex; gap: 14px; align-items: flex-start; }
+.status-card .badge { width: 44px; height: 44px; border-radius: 14px; margin: 0; }
+.status-card .badge .ic { width: 22px; height: 22px; }
+.on { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font: 600 12.5px/18px var(--ui);
+  color: var(--ok); background: rgba(94,219,154,.12); box-shadow: inset 0 0 0 1px rgba(94,219,154,.24); vertical-align: 2px; }
+.cells { margin-top: 16px; padding: 0 16px; }
+.cell { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 16px; }
+.cell + .cell { border-top: 1px solid var(--hair); }
+.cell .value { margin-left: auto; color: var(--text-2); }
+.cell .value.mono { font: 500 15px var(--mono); letter-spacing: .04em; }
+.cell.action { color: var(--accent); }
+.cell.action .ic { margin-left: auto; color: var(--text-3); }
+.foot { margin-top: 10px; padding: 0 6px; font-size: 13.5px; line-height: 19px; color: var(--text-3); }
+
+/* Today with the banner */
+.today-h { display: flex; align-items: baseline; justify-content: space-between; margin-top: 4px; }
+.today-h h1 { font: 700 34px/40px var(--display); letter-spacing: -.015em; }
+.today-h span { font-size: 15px; color: var(--text-2); }
+.banner { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255,209,92,.13), rgba(255,209,92,.07)); border: 1px solid rgba(255,209,92,.28); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.banner > .ic { color: var(--warn); width: 22px; height: 22px; margin-top: 1px; }
+.banner b { display: block; font-size: 15.5px; line-height: 21px; }
+.banner p { font-size: 14px; line-height: 19px; color: var(--text-2); margin-top: 3px; }
+.mini { height: 30px; padding: 0 13px; border-radius: 999px; font: 600 13.5px var(--ui); background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); flex: none; align-self: center; }
+.ghost { margin-top: 14px; height: 120px; border-radius: 18px; background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.035)); border: 1px solid var(--hair); padding: 16px; }
+.ghost i { display: block; height: 12px; border-radius: 6px; background: rgba(255,255,255,.10); }
+.ghost i + i { margin-top: 12px; }
+.tabbar { position: absolute; left: 16px; right: 16px; bottom: 26px; height: 64px; border-radius: 999px; display: flex; align-items: center; justify-content: space-around; padding: 0 10px; }
+.tab { display: grid; justify-items: center; gap: 3px; font: 600 10.5px var(--ui); color: var(--text-2); }
+.tab .ic { width: 22px; height: 22px; }
+.tab.is-active { color: var(--accent); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.9 12.1 19 4M15.5 7.5l2.2 2.2M13.3 9.7l1.8 1.8"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="7.5" rx="2"/><path d="M7 14h10v6H7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.2M12 17h.01"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5.5 8.5 12l6.5 6.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></symbol>
+</svg>
+
+<div class="page">
+  <p class="intro"><b>Mockup for data-layer step 3: keys and recovery.</b> HQ encrypts your data with a key that only your devices hold. iCloud Keychain carries it from one device to the next. A <b>recovery code</b> on paper gets it back if iCloud Keychain ever loses it. These are iPhone screens; Mac and iPad show the same steps in a centered window. Everything shown is made up, including the code.</p>
+
+  <section class="section">
+    <h2>Setting up, on the first device</h2>
+    <p>You see these screens once. They take about a minute.</p>
+    <div class="row">
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen">
+            <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
+            <h1 class="title">Set up encryption</h1>
+            <p class="lead">HQ locks your journal, tasks, notes and the rest on this iPhone before anything goes to iCloud. Only your devices hold the key.</p>
+            <div class="card">
+              <h2>Have you used HQ on another device?</h2>
+              <p>If you have, HQ waits for the key you already have instead of making a new one.</p>
+            </div>
+            <div class="actions">
+              <button class="btn primary">No, this is my first</button>
+              <button class="btn glass">Yes, I have</button>
+            </div>
+            <p class="fine">Not sure? Choose “Yes, I have”. Waiting is always safe.</p>
+          </div>
+        </div></div>
+        <figcaption><b>1. Start.</b> On a device with no key, HQ asks once. Two separate keys would split your data, so when in doubt, HQ waits. Once sync is built, HQ will answer this itself.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen">
+            <h1 class="title" style="margin-top: 18px">Your recovery code</h1>
+            <p class="lead">If you ever lose iCloud Keychain, this code is the only way to open your data on a new device. HQ shows it only now.</p>
+            <div class="card code">
+              <div class="group"><small>1</small><span>7KQ4</span></div>
+              <div class="group"><small>2</small><span>M2XD</span></div>
+              <div class="group"><small>3</small><span>9PHF</span></div>
+              <div class="group"><small>4</small><span>W3RT</span></div>
+              <div class="group"><small>5</small><span>6YBN</span></div>
+              <div class="group"><small>6</small><span>C8JV</span></div>
+              <div class="group"><small>7</small><span>4TAE</span></div>
+            </div>
+            <div class="tips">
+              <div class="yes"><svg class="ic"><use href="#i-check"/></svg><span><b>Write it down or print it,</b> and keep the paper somewhere safe.</span></div>
+              <div class="no"><svg class="ic"><use href="#i-x"/></svg><span><b>Not in Notes, Photos or Passwords.</b> They sync through the same iCloud this code backs up.</span></div>
+            </div>
+            <div class="actions">
+              <button class="btn glass"><svg class="ic"><use href="#i-print"/></svg>Print</button>
+              <button class="btn primary">I've written it down</button>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>2. The code.</b> 28 characters, in 7 numbered groups. The letters I, L, O and U are never used, so nothing looks like 1 or 0. Printing makes one page with the code and how to use it, nothing else.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen">
+            <h1 class="title" style="margin-top: 18px">Check your code</h1>
+            <p class="lead">Type two groups from your paper, to make sure it's written down right.</p>
+            <div class="card">
+              <p class="label">Group 3</p>
+              <div class="field">9PHF</div>
+              <p class="label">Group 6</p>
+              <div class="field focus">C8J<span class="caret"></span></div>
+            </div>
+            <div class="actions">
+              <button class="btn primary">Finish</button>
+              <button class="btn link">Show the code again</button>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>3. The check.</b> HQ picks two groups at random. Only after this does HQ save the locked copy of your key, so a code you never wrote down never works.</figcaption>
+      </figure>
+
+      <div class="notes">
+        <p><b>What happens underneath.</b> HQ makes your key and stores it in iCloud Keychain. After the check, it locks a copy with the code and keeps that copy in your iCloud. The code itself is never stored.</p>
+        <p><b>If you stop halfway,</b> HQ still works. Today shows “Finish your recovery code”, with a new code, because nobody may have written down the first one.</p>
+        <p><b>Why a random code,</b> not a password you choose: nobody can guess it, even holding the locked copy. You approved this in ADR 0017.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>On another device</h2>
+    <p>After you choose “Yes, I have”. Usually the key arrives by itself and this screen closes.</p>
+    <div class="row">
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen">
+            <div class="badge"><svg class="ic"><use href="#i-key"/></svg></div>
+            <h1 class="title">Waiting for your key</h1>
+            <p class="lead">Your key comes to this iPhone through iCloud Keychain. It usually takes a minute or two.</p>
+            <div class="card list">
+              <div class="item ok"><span class="dot"><svg class="ic"><use href="#i-check"/></svg></span><span>Signed in to iCloud</span></div>
+              <div class="item"><span class="dot"></span><span>iCloud Keychain is on<small>Settings › your name › iCloud › Passwords</small></span></div>
+              <div class="item"><span class="dot"></span><span>Your other device is unlocked and online</span></div>
+            </div>
+            <p class="checking"><span class="spinner"></span>HQ keeps checking</p>
+            <div class="actions">
+              <button class="btn glass">Use my recovery code</button>
+              <button class="btn link">Look around meanwhile</button>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>4. Waiting.</b> HQ checks every few seconds while this is open, and whenever you come back to the app. When the key arrives, your data opens in the background.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen">
+            <h1 class="title" style="margin-top: 18px">Enter your recovery code</h1>
+            <p class="lead">The 28 characters from your paper. Capitals, spaces and dashes don't matter.</p>
+            <div class="card">
+              <div class="field wide error">7KQ4 M2XD 9PHF W3RT<br>6YBN C8JV 4TEA</div>
+              <p class="error-text"><svg class="ic"><use href="#i-warn"/></svg><span>This code has a typo. Check each group against your paper.</span></p>
+            </div>
+            <div class="actions">
+              <button class="btn primary">Unlock</button>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>5. Recovery.</b> The last characters are a check, so HQ spots a typo or two swapped characters before trying the code. A right code brings your key back to this device and to iCloud Keychain.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Afterwards</h2>
+    <div class="row">
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen" style="padding-top: 12px">
+            <div class="navbar"><svg class="ic"><use href="#i-left"/></svg>Privacy &amp; data</div>
+            <h1 class="title" style="margin-top: 6px">Encryption</h1>
+            <div class="card status-card">
+              <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
+              <div>
+                <h2>Encrypted <span class="on">On</span></h2>
+                <p>HQ locks your data on this device before it syncs. Apple sees when things change, never what they say.</p>
+              </div>
+            </div>
+            <div class="card cells">
+              <div class="cell"><span>Key</span><span class="value mono">9170e41f</span></div>
+              <div class="cell"><span>Kept in</span><span class="value">iCloud Keychain</span></div>
+              <div class="cell"><span>Recovery code</span><span class="value">Made Mar 3, 2027</span></div>
+            </div>
+            <div class="card cells">
+              <div class="cell action"><span>Check my recovery code</span><svg class="ic"><use href="#i-right"/></svg></div>
+              <div class="cell action"><span>Make a new recovery code</span><svg class="ic"><use href="#i-right"/></svg></div>
+            </div>
+            <p class="foot">A new code replaces the old one, which stops working. HQ asks for Face ID first.</p>
+          </div>
+        </div></div>
+        <figcaption><b>6. Settings › Privacy &amp; data › Encryption.</b> Check your paper code any time without changing anything, or make a new one if the paper is lost.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="fit"><div class="phone hq">
+          <div class="canvas"></div>
+          <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
+          <div class="screen" style="padding-top: 14px">
+            <div class="today-h"><h1>Today</h1><span>Wed, Mar 3</span></div>
+            <div class="banner">
+              <svg class="ic"><use href="#i-key"/></svg>
+              <div><b>Waiting for your key</b><p>You can look around. Changes to your data can't be saved until it arrives.</p></div>
+              <button class="mini">Details</button>
+            </div>
+            <div class="ghost"><i style="width: 40%"></i><i style="width: 85%"></i><i style="width: 70%"></i></div>
+            <div class="ghost" style="height: 170px"><i style="width: 35%"></i><i style="width: 90%"></i><i style="width: 60%"></i><i style="width: 75%"></i></div>
+            <div class="tabbar glass">
+              <span class="tab is-active"><svg class="ic"><use href="#i-sun"/></svg>Today</span>
+              <span class="tab"><svg class="ic"><use href="#i-tasks"/></svg>Tasks</span>
+              <span class="tab"><svg class="ic"><use href="#i-cal"/></svg>Calendar</span>
+              <span class="tab"><svg class="ic"><use href="#i-more"/></svg>More</span>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>7. Using HQ without the key.</b> If you choose “Look around meanwhile”, a banner stays on Today until the key arrives. Your data shows as it was; saving changes waits for the key.</figcaption>
+      </figure>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Scale each 390 × 844 phone to the width of its column.
+  const fit = () => document.querySelectorAll('.fit').forEach((box) => {
+    box.firstElementChild.style.transform = `scale(${box.clientWidth / 390})`;
+  });
+  new ResizeObserver(fit).observe(document.body);
+  fit();
+</script>
+</body>
+</html>

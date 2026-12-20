@@ -49,38 +49,95 @@ public struct SealedMirror: Sendable {
         }
     }
 
-    /// Opens the rows that wait, table by table in the order of `tables`, so parents open first.
+    /// Opens the rows that wait, table by table in the order of `tables`, so parents open first, all in
+    /// `db`'s transaction.
     ///
-    /// HQ runs it when it opens the database with the key. Run it again whenever a waiting row might now
-    /// open: when the key arrives, and after each batch of changes from iCloud. A row that opens leaves the
-    /// list, and one that still can't stays. Opening isn't an edit, so nothing is sealed again or sent back.
+    /// Run it whenever a waiting row might now open: when the key arrives, and after each batch of changes
+    /// from iCloud. A row that opens leaves the list, and one that still can't stays. Opening isn't an edit,
+    /// so nothing is sealed again or sent back.
+    ///
+    /// Thousands of rows can wait, such as on a new device whose key arrived late, and opening them takes
+    /// seconds. `openWaitingRows(in:batchSize:)` does it in batches instead, so edits don't wait that long.
     ///
     /// - Parameter db: A connection with the triggers: one in a write to the database that
     ///   `HQDatabase.open(at:keys:migrator:mirror:)` returned.
     /// - Returns: How many rows opened.
     @discardableResult
     public func openWaitingRows(in db: Database) throws -> Int {
+        try openWaitingRows(in: db, from: WaitingRowsCursor(), limit: .max).opened
+    }
+
+    /// Opens the rows that wait, parents first, in batches of up to `batchSize` rows. Each batch is a write of
+    /// its own, so an edit waits for one batch at most, not for the whole pass.
+    ///
+    /// Rows that start to wait during the pass may wait for the next one. Cancelling the task stops the pass
+    /// between batches.
+    ///
+    /// - Parameter database: The database that `HQDatabase.open(at:keys:migrator:mirror:)` returned.
+    /// - Returns: How many rows opened.
+    @discardableResult
+    public func openWaitingRows(in database: any DatabaseWriter, batchSize: Int = 250) async throws -> Int {
+        precondition(batchSize > 0, "A batch holds at least one row")
+        var cursor: WaitingRowsCursor? = WaitingRowsCursor()
+        var opened = 0
+        while let start = cursor {
+            try Task.checkCancellation()
+            let batch = try await database.write { db in
+                try openWaitingRows(in: db, from: start, limit: batchSize)
+            }
+            opened += batch.opened
+            cursor = batch.next
+        }
+        return opened
+    }
+
+    /// Tries up to `limit` waiting rows, from `start` on.
+    ///
+    /// - Returns: How many rows opened, and where the next batch starts, or `nil` once every table is done.
+    func openWaitingRows(
+        in db: Database,
+        from start: WaitingRowsCursor,
+        limit: Int
+    ) throws -> (opened: Int, next: WaitingRowsCursor?) {
         let tables = try resolve(in: db)
         return try WriteOrigin.$isReopening.withValue(true) {
             var opened = 0
-            for table in tables {
+            var tried = 0
+            var cursor = start
+            while cursor.table < tables.count {
+                let table = tables[cursor.table]
                 let ids = try String.fetchAll(
                     db,
                     sql: """
                         SELECT "id" FROM \(Self.unopenedRows.quotedDatabaseIdentifier)
-                        WHERE "tableName" = ? ORDER BY "id"
+                        WHERE "tableName" = ? AND (? IS NULL OR "id" > ?)
+                        ORDER BY "id" LIMIT ?
                         """,
-                    arguments: [table.sealed]
+                    arguments: [table.sealed, cursor.afterID, cursor.afterID, limit - tried]
                 )
-                guard !ids.isEmpty else { continue }
-                // One statement, reused for every row (ADR 0017).
-                let open = try db.makeStatement(sql: table.openRow(id: "?"))
-                for id in ids {
-                    try open.execute(arguments: [id])
-                    opened += db.changesCount
+                if let last = ids.last {
+                    // One statement, reused for every row (ADR 0017).
+                    let open = try db.makeStatement(sql: table.openRow(id: "?"))
+                    for id in ids {
+                        try open.execute(arguments: [id])
+                        opened += db.changesCount
+                    }
+                    tried += ids.count
+                    cursor.afterID = last
                 }
+                // A full batch may have stopped partway through this table.
+                if tried == limit { return (opened, cursor) }
+                cursor = WaitingRowsCursor(table: cursor.table + 1)
             }
-            return opened
+            return (opened, nil)
         }
     }
+}
+
+/// Where a pass over the waiting rows has got to: the table, by its place in `SealedMirror.tables`, and
+/// the last ID tried there. Each batch starts after the last row the one before it tried, so a row that
+/// still can't open is tried once per pass.
+struct WaitingRowsCursor: Equatable, Sendable {
+    var table = 0
+    var afterID: String?
 }

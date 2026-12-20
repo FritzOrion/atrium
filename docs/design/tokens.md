@@ -161,6 +161,7 @@ Use system text styles. iOS respects Dynamic Type. macOS has no Dynamic Type, so
 | `caption` | 11 Medium | 12/16 | Labels |
 | `journal` | New York 15 | New York 17/26 | Journal entries and reflection prompts |
 | `code` | SF Mono 12 | SF Mono 15/20 (Subheadline) | Code, IDs |
+| `codeDisplay` | SF Mono 20 Semibold | SF Mono 22/28 Semibold (Title 2) | Codes the owner copies by hand, such as the recovery code |
 
 Nothing is smaller than 11 pt. Big numbers aren't a text role: `HQMetric` draws them in SF Pro Rounded Semibold with monospaced digits, 44 pt on iOS (it grows with Dynamic Type) and 40 pt on the Mac.
 

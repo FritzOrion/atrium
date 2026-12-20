@@ -100,6 +100,8 @@ struct GalleryView: View {
             .id(GalleryAnchor.colors)
             GallerySection("Controls") {
                 ControlSamples()
+                ScreenActionSamples()
+                NoticeSample()
             }
             .id(GalleryAnchor.controls)
             GallerySection("Sample cards", note: "Made-up data, for comparing with the approved mockup.") {

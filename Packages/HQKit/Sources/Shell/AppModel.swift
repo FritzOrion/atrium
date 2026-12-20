@@ -1,10 +1,11 @@
 import Core
 import DesignSystem
+import Encryption
 import Foundation
 import ModuleKit
 import Observation
 
-/// State shared by every HQ window: the modules, the owner, the clock and the time-of-day preview.
+/// State shared by every HQ window: the modules, the owner, the clock, the time-of-day preview and encryption.
 ///
 /// What a window shows lives in its own `WindowModel`, so two windows can show different modules
 /// (PLAN.md §4.4, "multiple windows"). The shell knows modules only through `ModuleRegistry`, so adding
@@ -15,6 +16,8 @@ public final class AppModel {
     public let registry: ModuleRegistry
     public let owner: OwnerConfig
     public let launch: LaunchOptions
+    /// The key and the recovery code (ADR 0018), or `nil` where nothing needs them, such as most tests.
+    public let encryption: EncryptionModel?
 
     /// A time of day chosen for preview, or `nil` to follow the clock.
     public private(set) var phaseOverride: DayPhase?
@@ -41,6 +44,7 @@ public final class AppModel {
         registry: ModuleRegistry,
         owner: OwnerConfig = .generic,
         launch: LaunchOptions = .none,
+        encryption: EncryptionModel? = nil,
         schedule: DayPhase.Schedule = .standard,
         now: @escaping @MainActor () -> Date = { .now },
         calendar: @escaping @MainActor () -> Calendar = { .autoupdatingCurrent }
@@ -48,6 +52,7 @@ public final class AppModel {
         self.registry = registry
         self.owner = owner
         self.launch = launch
+        self.encryption = encryption
         self.schedule = schedule
         self.now = now
         self.calendar = calendar
@@ -77,6 +82,22 @@ public final class AppModel {
 
     /// The module behind the Assistant button, if this build has one.
     public var assistant: ModuleDescriptor? { registry.assistant }
+
+    /// What HQ needs the owner to know, such as "Waiting for your key". Today shows them at the top.
+    public var notices: [HQNotice] {
+        guard let encryption, let notice = encryption.notice else { return [] }
+        return [
+            HQNotice(
+                id: "encryption.\(notice.rawValue)",
+                title: notice.title,
+                message: notice.message,
+                systemImage: notice.systemImage,
+                kind: notice.kind,
+                actionTitle: notice.actionTitle,
+                action: { Task { await encryption.act(on: notice) } }
+            )
+        ]
+    }
 
     // MARK: Windows
 

@@ -8,11 +8,15 @@ import Foundation
 ///
 /// The first device creates it, and iCloud Keychain brings it to the others. Values are never sealed with
 /// it directly. Each use gets its own key derived from it with HKDF, so uses added later can't interfere.
+///
+/// Its descriptions show only its ID, never the key.
 public struct ContentKey: Sendable {
     /// The key's public ID, which every value it seals records.
     public let id: KeyID
     /// The AES-256-GCM key for sealed values.
     let valueKey: SymmetricKey
+    /// The 256 random bits themselves.
+    private let key: SymmetricKey
 
     /// A new random key, from the system's secure random generator.
     public static func generate() -> ContentKey {
@@ -29,14 +33,33 @@ public struct ContentKey: Sendable {
     }
 
     private init(_ key: SymmetricKey) {
+        self.key = key
         let idBytes = Self.derive(from: key, info: "HQ key ID v1", byteCount: KeyID.byteCount)
         id = KeyID(bytes: idBytes.withUnsafeBytes { Array($0) })
         valueKey = Self.derive(from: key, info: "HQ sealed values v1", byteCount: 32)
+    }
+
+    /// The key's 32 bytes. Only HQKit reads them: to keep the key in iCloud Keychain, and to lock a copy with
+    /// the recovery code (`LockedKeys`).
+    package var rawRepresentation: Data {
+        key.withUnsafeBytes { Data($0) }
     }
 
     /// HKDF-SHA256 with no salt. The key is already uniformly random, so it needs none (RFC 5869, 3.1).
     private static func derive(from key: SymmetricKey, info: String, byteCount: Int) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data(info.utf8), outputByteCount: byteCount)
     }
+}
+
+extension ContentKey: Equatable {
+    /// Whether the two keys are the same 256 bits. CryptoKit compares them in constant time.
+    public static func == (lhs: ContentKey, rhs: ContentKey) -> Bool {
+        lhs.key == rhs.key
+    }
+}
+
+extension ContentKey: CustomStringConvertible, CustomReflectable {
+    public var description: String { "content key \(id)" }
+    public var customMirror: Mirror { Mirror(self, children: ["id": id]) }
 }
 #endif

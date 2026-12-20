@@ -117,6 +117,7 @@ struct TypeSamples: View {
         (.caption, "Caption", "PHASE 1"),
         (.journal, "Journal", "What would make today a good day?"),
         (.code, "Code", "hq://tasks/today"),
+        (.codeDisplay, "Code display", "7KQ4 M2XD"),
     ]
 
     var body: some View {
@@ -290,5 +291,44 @@ struct ControlSamples: View {
         case .danger: "Couldn't reach the server"
         case .info: "Arrives in Phase 1"
         }
+    }
+}
+
+/// A screen's actions, as a setup screen shows them at its bottom, on the canvas: the primary one, a second on
+/// glass and a quiet link.
+struct ScreenActionSamples: View {
+    @Environment(\.hqStyle) private var style
+
+    var body: some View {
+        VStack(spacing: style.theme.spacing.small) {
+            Button {
+            } label: {
+                Text("I've written it down")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.hqPrimary())
+            Button {
+            } label: {
+                Label("Print", systemImage: "printer")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.hqSecondary)
+            Button("Show the code again") {}
+                .buttonStyle(.hqLink())
+        }
+        .frame(maxWidth: style.theme.metrics.readableMaxWidth)
+    }
+}
+
+/// A notice, as Today shows one above its hero.
+struct NoticeSample: View {
+    var body: some View {
+        HQBanner(
+            "Waiting for your key",
+            message: "You can look around. Changes to your data can't be saved until it arrives.",
+            systemImage: "key.horizontal",
+            kind: .warning,
+            actionTitle: "Details"
+        ) {}
     }
 }

@@ -31,6 +31,7 @@ struct LaunchOptionsTests {
             defaults.set("hq://gallery/controls", forKey: "HQLink")
             defaults.set(true, forKey: "HQOpenPalette")
             defaults.set(true, forKey: "HQGenericOwner")
+            defaults.set("Code", forKey: "HQEncryption")
 
             let options = LaunchOptions(defaults: defaults)
             #expect(options.dayPhase == .evening)
@@ -41,6 +42,7 @@ struct LaunchOptionsTests {
             #expect(options.link == "hq://gallery/controls")
             #expect(options.opensPalette)
             #expect(options.usesGenericOwner)
+            #expect(options.encryption == "code")
         }
     }
 

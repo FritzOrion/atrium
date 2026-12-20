@@ -1,9 +1,11 @@
 import Core
 import DesignSystem
+import Encryption
 import ModuleKit
 import SwiftUI
 
-/// The root of every HQ window: the sidebar layout on Mac and iPad, tabs on iPhone, and ⌘K on top.
+/// The root of every HQ window: the sidebar layout on Mac and iPad, tabs on iPhone, and ⌘K on top. The
+/// encryption screens show over it when HQ needs them.
 ///
 /// Each window gets its own `WindowModel`, so windows navigate independently.
 public struct RootView: View {
@@ -26,9 +28,17 @@ public struct RootView: View {
             .onChange(of: appearsActive, initial: true) { _, isActive in
                 if isActive { app.windowBecameActive(window) }
             }
-            .task { app.startClock() }
+            .task {
+                app.startClock()
+                await app.encryption?.start()
+            }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { app.refreshClock() }
+                guard phase == .active else { return }
+                app.refreshClock()
+                // A key may have arrived while HQ was away.
+                if let encryption = app.encryption {
+                    Task { await encryption.refresh() }
+                }
             }
             .onOpenURL { url in window.open(url: url) }
             // Links open in a window that's already open instead of a new one.
@@ -36,6 +46,7 @@ public struct RootView: View {
             .focusedSceneValue(window)
             .modifier(SettingsPresentation(app: app, window: window))
             .modifier(HostWindowTracking(window: window))
+            .encryptionScreens(app.encryption, in: .window)
             .hqDesignRoot(phase: app.phase, forcing: app.forcedAccessibility)
     }
 }

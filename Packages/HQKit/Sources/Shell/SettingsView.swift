@@ -1,9 +1,10 @@
 import Core
 import DesignSystem
+import Encryption
 import ModuleKit
 import SwiftUI
 
-/// Settings: appearance, privacy & data, and about.
+/// Settings: appearance, privacy & data (with encryption), and about.
 ///
 /// On the Mac it's the Settings window, shared by every window. On iOS it's a sheet in one window, which
 /// `window` names.
@@ -28,6 +29,11 @@ public struct SettingsView: View {
             Tab("Privacy & Data", systemImage: "hand.raised") {
                 PrivacyDataView()
             }
+            if let encryption = app.encryption {
+                Tab("Encryption", systemImage: "lock") {
+                    EncryptionSettingsView(model: encryption)
+                }
+            }
             Tab("About", systemImage: "info.circle") {
                 Form { AboutSection(app: app, window: window) }.formStyle(.grouped)
             }
@@ -40,7 +46,7 @@ public struct SettingsView: View {
                 AppearanceSection(app: app)
                 Section {
                     NavigationLink {
-                        PrivacyDataView()
+                        PrivacyDataView(encryption: app.encryption)
                     } label: {
                         Label("Privacy & data", systemImage: "hand.raised")
                     }
@@ -126,8 +132,11 @@ private struct AboutSection: View {
     }
 }
 
-/// Every place HQ's data can go, with who can read it and how long it's kept (ADR 0013).
+/// Every place HQ's data can go, with who can read it and how long it's kept (ADR 0013). On iOS it leads to
+/// Encryption; the Mac's Settings window has a tab for it.
 struct PrivacyDataView: View {
+    var encryption: EncryptionModel?
+
     var body: some View {
         Form {
             Section {
@@ -137,6 +146,21 @@ struct PrivacyDataView: View {
             } footer: {
                 Text("HQ doesn't store any of your data yet. Each feature adds its entry below before it ships.")
             }
+            #if os(iOS)
+            if let encryption {
+                Section {
+                    NavigationLink {
+                        EncryptionSettingsView(model: encryption)
+                    } label: {
+                        LabeledContent {
+                            EncryptionStatusLabel(model: encryption)
+                        } label: {
+                            Label("Encryption", systemImage: "lock.shield")
+                        }
+                    }
+                }
+            }
+            #endif
             ForEach(PrivacyCatalog.sections) { section in
                 Section {
                     ForEach(section.places) { place in

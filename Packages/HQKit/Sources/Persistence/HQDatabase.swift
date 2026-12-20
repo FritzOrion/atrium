@@ -7,10 +7,11 @@ public enum HQDatabase {
     /// 1. It runs the migrations it hasn't run yet: HQ's own first, then `migrator`'s.
     /// 2. It checks the synced tables against `mirror`, and creates their triggers on the connection that
     ///    writes.
-    /// 3. With the key, it opens the rows that waited for it (`SealedMirror.openWaitingRows(in:)`).
     ///
-    /// Usually nothing waits, and it's quick. But when thousands of rows wait, such as on a new device whose
-    /// key arrived late, opening them takes seconds, so don't call this on the main thread.
+    /// It doesn't open the rows that wait for a key. `KeyManager` does that in the background, in batches,
+    /// because thousands of rows can wait, such as on a new device whose key arrived late.
+    ///
+    /// Opening a file and migrating it can take a moment, so don't call this on the main thread.
     ///
     /// In previews and tests SQLiteData opens a new temporary database instead of the one at `url`, so
     /// they never touch the owner's data.
@@ -37,9 +38,6 @@ public enum HQDatabase {
         try migrator.migrate(database)
         try database.write { db in
             try mirror.install(in: db)
-            if keys.keyring != nil {
-                try mirror.openWaitingRows(in: db)
-            }
         }
         return database
     }
@@ -73,6 +71,43 @@ public enum HQDatabase {
                     """
             )
         }
+        // The locked copy of the keys (`KeyBackup`): one row, which will sync as it is, because the recovery code
+        // has locked it already. Its shape follows the rules for synced tables.
+        migrator.registerMigration("Persistence: create keyBackup") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE "keyBackup" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "lockedKeys" TEXT NOT NULL DEFAULT '',
+                        "madeAt" REAL NOT NULL DEFAULT 0
+                    ) STRICT
+                    """
+            )
+        }
         return migrator
+    }
+}
+
+extension HQDatabase {
+    /// Where the app keeps its database: `HQ/HQ.sqlite` in Application Support. It creates the folder if
+    /// needed.
+    ///
+    /// On iPhone and iPad the folder stays out of device backups. The database holds readable data, which must
+    /// never reach iCloud Backup: a new device gets the data through sync instead, sealed (ADR 0018). On the
+    /// Mac, Time Machine copies stay on the owner's own disks.
+    ///
+    /// When HQ gets an App Group, so its widgets can read the database, the database moves to the group's
+    /// container.
+    public static func defaultURL() throws -> URL {
+        let folder = URL.applicationSupportDirectory.appending(path: "HQ", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #if os(iOS)
+        // Set on the folder, it covers the database's other files too, such as its write-ahead log.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var excluded = folder
+        try excluded.setResourceValues(values)
+        #endif
+        return folder.appending(path: "HQ.sqlite")
     }
 }

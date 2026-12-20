@@ -918,6 +918,7 @@ D17 onward record what the spikes found, for the owner's review.
 | **D17** | The module contract (spike C7) | **A protocol in ModuleKit.** Modules plug in through one list, and the shell never needs to know a feature | [0015](decisions/0015-module-contract.md) |
 | **D18** | Checking visual changes (spike C6) | **Simulator screenshots** (`make shot`, `make shots`) plus snapshot tests. The owner checks the Mac app by hand | [0016](decisions/0016-change-to-screenshot-loop.md) |
 | **D19** | Encrypting synced data (spike C5) | **A sealed copy for sync, a plaintext copy for the app.** A random recovery code kept offline, and text padded to hide its exact size | [0017](decisions/0017-encrypting-synced-data.md) |
+| **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether HQ was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
 
 ---
 

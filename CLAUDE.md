@@ -56,11 +56,18 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - spike C5 on a mock CloudKit: the encryption design for synced data ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md), approved)
   - data layer, step 1: the sealed-value format (`Sealing`, [spec](docs/privacy/encryption-format.md)) and HQ's database with its sealing SQL functions (`Persistence`)
   - data layer, step 2: the sealed mirror (`SealedMirror`). Each synced table's triggers are generated from its description, which is checked against the schema at launch. Rows that can't be opened wait in a local list, and a pass opens them, parents first.
+  - data layer, step 3 ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)):
+    - keys in iCloud Keychain (`KeyManager`, `KeychainKeyStore`)
+    - the recovery code and the locked copy of the keys (`hqr1`)
+    - the setup, waiting and recovery screens, Today's notices, and Settings › Encryption (`Encryption`)
+    - opening waiting rows in batches, off the main thread, when keys arrive
+    - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-HQEncryption` shows every screen.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. The rest of the data layer, as ADR 0017 describes:
-     - step 3: keys in iCloud Keychain, the recovery code, the screens for a missing key, and opening waiting rows when the key arrives. Thousands of waiting rows take seconds to open, so open the database and run that pass off the main thread, in batches if one write would block the owner's edits for too long.
-     - then CloudKit sync and the first synced table, which need the Apple Developer Program. Waiting rows also open after each sync batch.
+  2. Data-layer step 4, which needs the Apple Developer Program:
+     - CloudKit sync, the first synced table, and the `keyBackup` row, so the recovery code works on another device
+     - waiting rows also open after each sync batch
+     - a device detects whether HQ was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
   3. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
      - spikes C1, C2, C3, C9, C10 and B2
@@ -94,9 +101,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
-    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
+    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `WebEmbedding` and `Editor`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, and keeps each synced table's sealed copy in step. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. The features are `Dashboard`, `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
     - **Portable targets** (today `Core` and `Sealing`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
   - **Module contract:**
@@ -113,8 +120,13 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `hq_seal`, `hq_open` and `hq_opens`, which `HQDatabase` adds to every connection.
     - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `HQDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
-    - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:)` opens what it can, parents first. HQ runs it at launch with the key.
+    - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:batchSize:)` opens what it can, parents first, in batches that are each a write of their own.
     - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
+    - **Keys** ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)): `KeyManager`, an actor, reads them from a `KeyStore` (`KeychainKeyStore` in the app, `InMemoryKeyStore` in tests and demos) and gives them to `SealingKeys`. The oldest key seals; the others only open.
+      - When keys arrive, it opens the waiting rows in the background.
+      - It makes the first key, and locks a copy of every key with the recovery code into the one-row `keyBackup` table.
+      - It never deletes a key.
+    - **The database file** is `HQDatabase.defaultURL()`: `Application Support/HQ/HQ.sqlite`. On iPhone and iPad its folder is excluded from device backups, so plaintext never reaches iCloud Backup.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
@@ -181,6 +193,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Text contrast:** ≥ 4.5:1 (aim for 7:1 on small text).
 - **Accessibility settings must work:** Reduce Transparency (opaque fills, solid canvas), Increase Contrast and Reduce Motion (crossfades only).
 - **Layouts adapt to width and text size:** a row of buttons, chips or indicators uses `FlowStack`, so it wraps instead of squeezing, and `ViewThatFits` picks a shorter form. Text never breaks mid-word.
+  - Actions pinned to the bottom of a screen scroll with its content at accessibility text sizes, where they'd cover much of the screen (the encryption screens' `ScreenLayout`).
 - **The dashboard is finite** and its numbers are computed in code. The AI only phrases facts it is given.
 
 ### Swift conventions and gotchas
@@ -206,7 +219,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and SQLiteData's upserts make that `ABORT`.
     - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
   - **Never `INSERT OR REPLACE` into a synced table.** Replacing a row deletes its children through `ON DELETE CASCADE`, and those deletes sync. Use an upsert.
-- **The `hq1` format is frozen.** Data in iCloud depends on it, so a change needs a new version (`hq2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Its known-answer tests come from an independent implementation; don't regenerate them from HQ's own code.
+- **The `hq1` format, the recovery code and the `hqr1` locked copy are frozen.** Data in iCloud and codes on paper depend on them, so a change needs a new version (`hq2`, `hqr2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Their known-answer tests come from an independent implementation (`scripts/sealing-reference.py`); don't regenerate them from HQ's own code.
 - **Macros:** SQLiteData's dependencies (swift-structured-queries, swift-perception) use Swift macros.
   - Opening the project in Xcode asks to "Trust & Enable" them once.
   - `make` passes `-skipMacroValidation` to `xcodebuild`, which otherwise stops at that prompt.
@@ -222,6 +235,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - `-HQGenericOwner YES` uses made-up owner details. `make shots` always passes it.
   - `-HQReduceTransparency YES`, `-HQIncreaseContrast YES`, `-HQReduceMotion YES`
   - `-HQModule <id>`, `-HQLink hq://<module>/<path>` (for example `hq://gallery/controls`), `-HQOpenPalette YES`
+  - `-HQEncryption <state>` (`ready`, `setup`, `code`, `check`, `waiting`, `recover`, `banner`, `finish` or `unavailable`) uses a made-up key in memory and a throwaway database, never the keychain or the owner's data. An unknown value shows `ready`. `make shot` and `make shots` pass `ready` unless told otherwise.
   - Opening an `hq://` link with `simctl openurl` shows an "Open in HQ?" prompt that can't be tapped from a script, so use `-HQLink`.
   - simctl can't turn on Reduce Transparency, so screenshots force it with its argument.
 - **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it. Draw the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS.
@@ -232,11 +246,19 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Bars over scrolling content** (such as the sidebar's Settings footer) use `safeAreaBar`, not `safeAreaInset`, so rows fade under them instead of drawing through.
 - **URLs:** `URLComponents` leaves `&`, `=` and `+` unencoded in query values. `Route` encodes them itself.
 - **Swift Testing:** a closure whose only `try` is inside `#expect(try …)` isn't inferred as throwing. Write `{ db throws in`.
+- **A test stand-in that waits for the test** (as `StubOwnerCheck` does while it holds) gives up after ten seconds and records an issue, so a bug fails the tests instead of hanging them.
+- **Typed throws in closures:** inside a closure, a `catch` sees `any Error` even when the `do` calls only functions with typed throws. Write `do throws(KeyManagerError) { … }` to keep the type.
+- **The keychain without entitlements** doesn't fail a read: it finds nothing, as if there were no key. Only writes fail (`errSecMissingEntitlement`). `KeychainKeyStore` checks whether it could write before it reports "no key", so the app never offers setup when it couldn't keep the key. Xcode gives simulator builds a stand-in `application-identifier` entitlement, so the simulator's keychain works while the Mac build's doesn't.
+- **Presented sheets and covers** don't reliably inherit HQ's design environment, so they apply `hqDesignRoot` again (as `encryptionScreens(_:in:)` does).
+- **`isSceneCaptured`** (screen recording or sharing) exists only on iOS. A view that hides a secret also hides it when `scenePhase` isn't `.active`, so the app switcher's picture never holds it.
+- **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `HQStatusLabel` does.
 - **Tests of synced tables** use `MirrorFixture`.
   - SQLiteData's "this write is a sync" flag is internal to its package, so `fromICloud` stands in for it on the writer. It runs the same upsert SQLiteData runs.
   - `MirrorSyncEngineTests` uses the real sync engine, on SQLiteData's mock CloudKit.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
+  - `assertHQSnapshot` (`SnapshotSupport.swift`) pins dark mode, English, UTC and the accessibility settings. `.phone` shows a whole iPhone screen, and `.tallPhone` all of a screen that scrolls.
+  - Outside a scene, `scenePhase` is `.background`, so a view that hides while HQ isn't in front needs `.environment(\.scenePhase, .active)`.
   - The simulator can't load a test bundle from inside `~/Documents` ("Failed to create a bundle instance"), so `make snapshots` uses Xcode's default DerivedData, not `build/`.
   - Don't put a `.snapshots(record:)` trait on a suite: it overrides `RECORD`.
   - Give each view a fixed date, calendar and time zone (UTC), so images don't depend on the machine.
@@ -261,7 +283,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
 | `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-HQLink hq://gallery/controls"`. `HQ_SHOT_DEVICE` and `HQ_SHOT_PHASE` pick another simulator or time of day. |
-| `make shots` | Builds, then screenshots each time of day, the palette, the gallery, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
+| `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
 | `make lint` / `make format` | Checks or applies swift-format. |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, snapshots and the three builds. Run it before a commit. |
 

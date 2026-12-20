@@ -11,5 +11,7 @@ public enum Log {
 
     public static let app = Logger(subsystem: subsystem, category: "app")
     public static let navigation = Logger(subsystem: subsystem, category: "navigation")
+    /// HQ's database and its keys. Never the values in it.
+    public static let data = Logger(subsystem: subsystem, category: "data")
 }
 #endif

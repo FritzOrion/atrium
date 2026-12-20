@@ -166,6 +166,7 @@ public final class WindowModel {
             owner: app.owner,
             clockPhase: app.clockPhase,
             isPreviewingDayPhase: app.isPreviewingDayPhase,
+            notices: app.notices,
             navigate: { [weak self] route in _ = self?.open(route, origin: .inApp) },
             openPalette: { [weak self] in self?.isPaletteOpen = true },
             previewDayPhase: { [weak self] phase in self?.app.previewDayPhase(phase) }

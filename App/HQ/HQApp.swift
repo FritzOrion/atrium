@@ -1,5 +1,6 @@
 import AppModules
 import Core
+import Encryption
 import Shell
 import SwiftUI
 
@@ -28,13 +29,17 @@ struct HQApp: App {
         #endif
     }
 
+    /// Makes the app's model. It has no side effects: HQ's database opens once a window appears.
     private static func makeModel() -> AppModel {
         let launch = LaunchOptions(defaults: .standard)
         return AppModel(
             registry: AppModules.makeRegistry(),
             // Screenshots use generic details, so they never show the owner's name.
             owner: launch.usesGenericOwner ? .generic : OwnerConfig(bundle: .main),
-            launch: launch
+            launch: launch,
+            // Screenshots use a made-up key and a throwaway database, never the owner's.
+            encryption: EncryptionDemo(launchValue: launch.encryption).map { EncryptionModel.demo($0) }
+                ?? EncryptionModel.live()
         )
     }
 }

@@ -49,5 +49,9 @@ node_modules/
 dist/
 coverage/
 
+# Python's caches, from running the scripts
+__pycache__/
+*.pyc
+
 # macOS
 .DS_Store

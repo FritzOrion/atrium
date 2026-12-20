@@ -22,51 +22,16 @@ import UIKit
 @MainActor
 @Suite
 struct DesignSnapshotTests {
-    enum Variant: String, CaseIterable {
-        case standard
-        case increaseContrast
-        case reduceTransparency
+    typealias Variant = SnapshotVariant
 
-        var accessibility: HQAccessibility {
-            switch self {
-            case .standard: .standard
-            case .increaseContrast: HQAccessibility(increaseContrast: true)
-            case .reduceTransparency: HQAccessibility(reduceTransparency: true)
-            }
-        }
-    }
-
-    /// Contrast and text weight are pinned too, so the simulator's own settings (such as
-    /// `simctl ui … increase_contrast enabled`) can't leak into the images.
-    private static func traits(textSize: DynamicTypeSize) -> UITraitCollection {
-        UITraitCollection { traits in
-            traits.userInterfaceStyle = .dark
-            traits.preferredContentSizeCategory = UIContentSizeCategory(textSize)
-            traits.horizontalSizeClass = .compact
-            traits.displayScale = 2
-            traits.accessibilityContrast = .normal
-            traits.legibilityWeight = .regular
-        }
-    }
-
-    private static let theme = Theme.glassAndDepth
-
-    /// A fixed time and time zone for the hero, so its words never depend on when or where the tests run.
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }()
-    private static let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 13))!
+    /// A fixed time for the hero, so its words never depend on when the tests run. The snapshots are in UTC.
+    private static let now = SnapshotSettings.calendar.date(
+        from: DateComponents(year: 2026, month: 6, day: 10, hour: 13))!
 
     private func hero(_ phase: DayPhase) -> some View {
         TodayHero(phase: phase, now: Self.now, context: .inert, isCompact: true)
-            .environment(\.calendar, Self.calendar)
-            .environment(\.timeZone, Self.calendar.timeZone)
     }
 
-    /// The view on the canvas at phone width. The canvas is the palette's base color, since the mesh is drawn
-    /// with Metal and doesn't render here.
     private func snapshot(
         _ view: some View,
         phase: DayPhase = .morning,
@@ -80,22 +45,15 @@ struct DesignSnapshotTests {
         line: UInt = #line,
         column: UInt = #column
     ) {
-        let canvas = Self.theme.canvas.palette(for: phase).base
-        let framed =
-            view
-            .padding(16)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(canvas.color)
-            .hqDesignRoot(theme: Self.theme, phase: phase, forcing: variant.accessibility)
-            // Set in SwiftUI too: the trait alone applies after the image is measured, which clips large text.
-            .dynamicTypeSize(textSize)
-        assertSnapshot(
-            of: framed,
-            as: .image(precision: 0.995, perceptualPrecision: 0.98, traits: Self.traits(textSize: textSize)),
+        assertHQSnapshot(
+            view,
+            phase: phase,
+            variant: variant,
             named: name,
+            size: .width(width),
+            textSize: textSize,
             fileID: fileID,
-            file: filePath,
+            filePath: filePath,
             testName: testName,
             line: line,
             column: column
@@ -123,11 +81,18 @@ struct DesignSnapshotTests {
         snapshot(ComponentSheet(), variant: variant, named: variant.rawValue)
     }
 
+    /// The second action is glass, which doesn't render here: Reduce Transparency shows its opaque fill.
+    @Test("A screen's actions and a notice, on the canvas", arguments: Variant.allCases)
+    func screenActions(variant: Variant) {
+        snapshot(ScreenActionSheet(), variant: variant, named: variant.rawValue)
+    }
+
     /// Nothing may make the screen wider than the phone: rows wrap, words stay whole.
     @Test("The hero and components at a large accessibility text size")
     func largeText() {
         snapshot(hero(.morning), named: "hero", textSize: .accessibility3)
         snapshot(ComponentSheet(), named: "components", textSize: .accessibility3)
+        snapshot(ScreenActionSheet(), named: "screenActions", textSize: .accessibility3)
     }
 
     @Test("Module accents on a card", arguments: [Variant.standard, .increaseContrast])
@@ -145,6 +110,16 @@ struct DesignSnapshotTests {
             named: "\(Int(width))",
             width: width
         )
+    }
+}
+
+/// The gallery's notice and a screen's actions, as they sit on the canvas.
+private struct ScreenActionSheet: View {
+    var body: some View {
+        VStack(spacing: 24) {
+            NoticeSample()
+            ScreenActionSamples()
+        }
     }
 }
 

@@ -39,12 +39,15 @@ public struct ModuleContext {
     public var openPalette: @MainActor () -> Void
     /// Previews a time of day. The clock's own phase, or `nil`, goes back to following the clock.
     public var previewDayPhase: @MainActor (DayPhase?) -> Void
+    /// What HQ needs the owner to know, such as "Waiting for your key". Today shows them at the top.
+    public var notices: [HQNotice]
 
     public init(
         request: RouteRequest? = nil,
         owner: OwnerConfig,
         clockPhase: DayPhase,
         isPreviewingDayPhase: Bool = false,
+        notices: [HQNotice] = [],
         navigate: @escaping @MainActor (Route) -> Void,
         openPalette: @escaping @MainActor () -> Void,
         previewDayPhase: @escaping @MainActor (DayPhase?) -> Void
@@ -53,6 +56,7 @@ public struct ModuleContext {
         self.owner = owner
         self.clockPhase = clockPhase
         self.isPreviewingDayPhase = isPreviewingDayPhase
+        self.notices = notices
         self.navigate = navigate
         self.openPalette = openPalette
         self.previewDayPhase = previewDayPhase

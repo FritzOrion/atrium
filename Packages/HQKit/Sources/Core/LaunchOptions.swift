@@ -3,7 +3,8 @@ import Foundation
 /// Overrides passed as launch arguments, for screenshots and design review.
 ///
 /// Example: `-HQDayPhase evening -HQReduceTransparency YES -HQLink hq://gallery/controls`.
-/// They only change how HQ looks. They never touch data.
+/// They only change how HQ looks. They never touch data: `-HQEncryption` uses made-up keys in memory and a
+/// throwaway database instead of the owner's.
 public struct LaunchOptions: Equatable, Sendable {
     /// Pins the time of day, as if the clock said so.
     public var dayPhase: DayPhase?
@@ -17,6 +18,9 @@ public struct LaunchOptions: Equatable, Sendable {
     public var opensPalette: Bool
     /// Use generic owner details (`OwnerConfig.generic`), so screenshots never show the owner's name.
     public var usesGenericOwner: Bool
+    /// A made-up state for the encryption screens, such as `ready` or `code` (`EncryptionDemo`). With it, HQ
+    /// never touches the keychain or the owner's database.
+    public var encryption: String?
 
     public init(
         dayPhase: DayPhase? = nil,
@@ -26,7 +30,8 @@ public struct LaunchOptions: Equatable, Sendable {
         module: String? = nil,
         link: String? = nil,
         opensPalette: Bool = false,
-        usesGenericOwner: Bool = false
+        usesGenericOwner: Bool = false,
+        encryption: String? = nil
     ) {
         self.dayPhase = dayPhase
         self.reduceTransparency = reduceTransparency
@@ -36,6 +41,7 @@ public struct LaunchOptions: Equatable, Sendable {
         self.link = link
         self.opensPalette = opensPalette
         self.usesGenericOwner = usesGenericOwner
+        self.encryption = encryption
     }
 
     /// Launch arguments land in the argument domain of `UserDefaults.standard`.
@@ -48,7 +54,8 @@ public struct LaunchOptions: Equatable, Sendable {
             module: defaults.string(forKey: "HQModule")?.lowercased(),
             link: defaults.string(forKey: "HQLink"),
             opensPalette: defaults.bool(forKey: "HQOpenPalette"),
-            usesGenericOwner: defaults.bool(forKey: "HQGenericOwner")
+            usesGenericOwner: defaults.bool(forKey: "HQGenericOwner"),
+            encryption: defaults.string(forKey: "HQEncryption")?.lowercased()
         )
     }
 

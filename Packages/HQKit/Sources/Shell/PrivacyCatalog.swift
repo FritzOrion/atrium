@@ -46,7 +46,7 @@ enum PrivacyCatalog {
             id: "devices",
             name: "Your Mac, iPhone and iPad",
             systemImage: "laptopcomputer.and.iphone",
-            holds: "Everything. Readable data exists only here.",
+            holds: "Everything. Readable data exists only here, and stays out of iPhone and iPad backups.",
             whoCanRead: "You, behind your passcode, Face ID or Touch ID",
             keptFor: "Until you delete it",
             status: .inUse

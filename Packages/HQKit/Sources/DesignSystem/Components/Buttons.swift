@@ -25,6 +25,8 @@ private struct HQPrimaryButton: View {
         configuration.label
             .font(.hq(.body).weight(.semibold))
             .foregroundStyle(style.onFill(accent))
+            // A title too long for one line, at a large text size, stays centered.
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 20)
             .frame(minHeight: style.theme.metrics.primaryButtonHeight)
             .background {
@@ -90,6 +92,76 @@ private struct HQMiniButton: View {
     }
 }
 
+/// A screen's second action, beside its primary one, such as "Print": a glass capsule, opaque under Reduce
+/// Transparency.
+public struct HQSecondaryButtonStyle: ButtonStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        HQSecondaryButton(configuration: configuration)
+    }
+}
+
+private struct HQSecondaryButton: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.hqStyle) private var style
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let accessibility = style.accessibility
+        configuration.label
+            .font(.hq(.body).weight(.semibold))
+            .foregroundStyle(style.textPrimary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .frame(minHeight: style.theme.metrics.primaryButtonHeight)
+            .hqFloatingGlass(in: Capsule())
+            .overlay {
+                // Glass has no edge of its own, so Increase Contrast adds one. The opaque fill under Reduce
+                // Transparency has its own.
+                if accessibility.increaseContrast && !accessibility.reduceTransparency {
+                    Capsule().strokeBorder(style.theme.stroke.strong.color, lineWidth: 1)
+                }
+            }
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+            .scaleEffect(configuration.isPressed && !accessibility.reduceMotion ? 0.97 : 1)
+            .animation(style.animation(.micro), value: configuration.isPressed)
+            .contentShape(Capsule())
+    }
+}
+
+/// A quiet action that reads as a link, such as "Show the code again": accent text with no fill.
+public struct HQLinkButtonStyle: ButtonStyle {
+    private let accent: AccentRole
+
+    public init(accent: AccentRole = .today) {
+        self.accent = accent
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        HQLinkButton(configuration: configuration, accent: accent)
+    }
+}
+
+private struct HQLinkButton: View {
+    let configuration: ButtonStyleConfiguration
+    let accent: AccentRole
+    @Environment(\.hqStyle) private var style
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let metrics = style.theme.metrics
+        configuration.label
+            .font(.hq(.body).weight(.medium))
+            .foregroundStyle(style.accent(accent))
+            .multilineTextAlignment(.center)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.5)
+            // The text looks small, but its hit target is at least the platform minimum.
+            .frame(minWidth: metrics.minimumHitTarget, minHeight: metrics.minimumHitTarget)
+            .contentShape(Rectangle())
+    }
+}
+
 extension ButtonStyle where Self == HQPrimaryButtonStyle {
     /// The screen's one primary action, in `accent`'s fill color.
     public static func hqPrimary(_ accent: AccentRole = .today) -> HQPrimaryButtonStyle {
@@ -101,5 +173,17 @@ extension ButtonStyle where Self == HQMiniButtonStyle {
     /// A small action inside a card.
     public static func hqMini(_ accent: AccentRole? = nil) -> HQMiniButtonStyle {
         HQMiniButtonStyle(accent: accent)
+    }
+}
+
+extension ButtonStyle where Self == HQSecondaryButtonStyle {
+    /// A screen's second action, on glass.
+    public static var hqSecondary: HQSecondaryButtonStyle { HQSecondaryButtonStyle() }
+}
+
+extension ButtonStyle where Self == HQLinkButtonStyle {
+    /// A quiet action that reads as a link, in `accent`'s color.
+    public static func hqLink(_ accent: AccentRole = .today) -> HQLinkButtonStyle {
+        HQLinkButtonStyle(accent: accent)
     }
 }

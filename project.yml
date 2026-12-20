@@ -41,6 +41,7 @@ targets:
         INFOPLIST_FILE: App/HQ/Support/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: $(HQ_APP_DISPLAY_NAME)
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSFaceIDUsageDescription: HQ asks for Face ID before it shows a new recovery code.
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]": YES
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]": YES

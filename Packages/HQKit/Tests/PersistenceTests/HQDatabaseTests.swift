@@ -60,8 +60,8 @@ final class HQDatabaseTests {
         #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
     }
 
-    @Test("Rows that waited for the key open when HQ next opens the database with it")
-    func opensWaitingRows() throws {
+    @Test("Rows that waited for the key open once the key manager finds it, after the database opens")
+    func opensWaitingRows() async throws {
         let keyring = Keyring(current: .generate())
         let list = UUID()
         let address = try FieldAddress(table: "sealedLists", column: "title", row: list)
@@ -69,7 +69,7 @@ final class HQDatabaseTests {
         do {
             let database = try openLive(migrator: MirrorFixture.migrator, mirror: MirrorFixture.mirror)
             try MirrorFixture.standInForSync(on: database)
-            try database.write { db in
+            try await database.write { db in
                 try MirrorFixture.Syncing.$isActive.withValue(true) {
                     try db.execute(
                         sql: #"INSERT INTO "sealedLists" ("id", "title") VALUES (?, ?)"#,
@@ -77,18 +77,25 @@ final class HQDatabaseTests {
                     )
                 }
             }
-            #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "lists""#) } == 0)
-            #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 1)
+            #expect(try await database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "lists""#) } == 0)
+            #expect(try await database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 1)
         }
 
-        let database = try openLive(
-            keys: SealingKeys(keyring),
-            migrator: MirrorFixture.migrator,
-            mirror: MirrorFixture.mirror
-        )
+        // At the next launch the database opens first, and the rows still wait.
+        let keys = SealingKeys()
+        let database = try openLive(keys: keys, migrator: MirrorFixture.migrator, mirror: MirrorFixture.mirror)
+        #expect(try await database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 1)
 
-        #expect(try database.read { try String.fetchOne($0, sql: #"SELECT "title" FROM "lists""#) } == "Groceries")
-        #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 0)
+        // Then the key manager finds the key and opens them in the background.
+        let manager = KeyManager(
+            store: InMemoryKeyStore([StoredKey(key: keyring.current, madeAt: Date())]),
+            database: database, keys: keys, mirror: MirrorFixture.mirror)
+        try await manager.refresh()
+        await manager.waitUntilWaitingRowsOpened()
+
+        #expect(
+            try await database.read { try String.fetchOne($0, sql: #"SELECT "title" FROM "lists""#) } == "Groceries")
+        #expect(try await database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "unopenedRows""#) } == 0)
     }
 
     @Test("A schema that doesn't match its synced tables' descriptions stops the database opening")

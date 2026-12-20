@@ -18,14 +18,22 @@ let appleTargets: [Target] = [
     // Platform
     .target(name: "DesignSystem", dependencies: ["Core"]),
     .target(name: "ModuleKit", dependencies: ["Core", "DesignSystem"]),
-    .target(name: "Shell", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
+    .target(name: "Shell", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit"]),
     // HQ's database: SQLiteData, with the SQL functions that seal and open synced values (ADR 0003, 0017).
     .target(
         name: "Persistence",
         dependencies: [
-            "Sealing",
+            "Core", "Sealing",
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+    // The key and the recovery code: setting them up, recovering, and what Settings and Today show (ADR 0018).
+    .target(
+        name: "Encryption",
+        dependencies: [
+            "Core", "DesignSystem", "Persistence", "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
         ]
     ),
 
@@ -49,7 +57,7 @@ let appleTargets: [Target] = [
     // Tests
     .testTarget(name: "DesignSystemTests", dependencies: ["Core", "DesignSystem"]),
     .testTarget(name: "ModuleKitTests", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
-    .testTarget(name: "ShellTests", dependencies: ["Core", "DesignSystem", "ModuleKit", "Shell"]),
+    .testTarget(name: "ShellTests", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Shell"]),
     .testTarget(
         name: "PersistenceTests",
         dependencies: [
@@ -59,12 +67,19 @@ let appleTargets: [Target] = [
         ]
     ),
     .testTarget(
+        name: "EncryptionTests",
+        dependencies: [
+            "Core", "DesignSystem", "Encryption", "Persistence", "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
+        ]
+    ),
+    .testTarget(
         name: "FeatureTests", dependencies: ["Core", "ModuleKit", "Dashboard", "DesignGallery", "Placeholders"]),
     .testTarget(name: "AppModulesTests", dependencies: ["ModuleKit", "AppModules"]),
     .testTarget(
         name: "SnapshotTests",
         dependencies: [
-            "Core", "DesignSystem", "ModuleKit", "Dashboard", "DesignGallery", "Placeholders",
+            "Core", "DesignSystem", "ModuleKit", "Dashboard", "DesignGallery", "Encryption", "Placeholders", "Sealing",
             .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
         ],
         exclude: ["__Snapshots__"]
@@ -86,7 +101,7 @@ let package = Package(
         .library(
             name: "HQKit",
             targets: [
-                "Core", "Sealing", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Dashboard",
+                "Core", "Sealing", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Encryption", "Dashboard",
                 "DesignGallery", "Placeholders", "AppModules",
             ]
         )

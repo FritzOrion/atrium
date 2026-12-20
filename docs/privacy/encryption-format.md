@@ -1,12 +1,13 @@
 # HQ's encryption format
 
-How HQ seals each synced value on the device before it goes to iCloud ([ADR 0017](../decisions/0017-encrypting-synced-data.md)).
+How HQ seals each synced value on the device before it goes to iCloud ([ADR 0017](../decisions/0017-encrypting-synced-data.md)), and how the recovery code locks a copy of its keys ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
 
 The format is public on purpose. Its security rests on the key alone, so anyone with the key and this page could read their data without HQ.
 
-- **Version:** `hq1`
+- **Versions:** `hq1` for sealed values, and `hqr1` for the locked copy of the keys
 - **Code:** `Packages/HQKit/Sources/Sealing`
 - **Checked by:** `SealingTests`, against the [test vectors](#test-vectors). An independent implementation written from this page produced them: [`scripts/sealing-reference.py`](../../scripts/sealing-reference.py), in Python with pyca/cryptography.
+- **Frozen:** data in iCloud and codes on paper depend on this page. A change needs a new version, such as `hq2`.
 
 ## Keys
 - **The content key** is 32 random bytes from the system's secure random generator.
@@ -75,23 +76,78 @@ hq1.<key ID>.<base64 of the nonce, the ciphertext and the tag>
    - If none opens it, the value was changed, damaged or copied from another field, and it's set aside.
 4. **Read the plaintext.**
 
+## The recovery code
+The recovery code unlocks a copy of the content keys that HQ keeps in iCloud. A device that can't get the keys from iCloud Keychain gets them back with it.
+
+- **The characters** are the 32 of Crockford's Base32: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. Each stands for its position, 0 to 31. There's no I, L, O or U, so nothing looks like 1 or 0.
+- **A code** is 28 characters:
+  - The first 26 are random. Each is drawn uniformly from the 32 with the system's secure random generator, so a code holds 130 random bits.
+  - The last 2 are check characters.
+- **HQ writes it** in 7 groups of 4, joined by hyphens, such as `0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX`.
+
+### Check characters
+They catch a mistyped code before HQ tries it.
+- **The arithmetic** is in GF(32), the field of polynomials over GF(2) modulo x⁵ + x² + 1 (`0x25`):
+  - Adding is XOR.
+  - α is the polynomial x, the value 2. It generates every nonzero value.
+- **For a code's values** c₀ to c₂₇, both of these sums are 0:
+  - c₀ + c₁ + … + c₂₇
+  - c₀ + α·c₁ + α²·c₂ + … + α²⁷·c₂₇
+- **So the check characters are:**
+  - c₂₆ = (B + α²⁷·A) / (α²⁶ + α²⁷)
+  - c₂₇ = A + c₂₆
+  - Here A = c₀ + c₁ + … + c₂₅, and B = c₀ + α·c₁ + … + α²⁵·c₂₅.
+- **What they catch:**
+  - always: one wrong character, two swapped characters, and any other mistake in at most two places
+  - all but about 1 in 1,024 larger mistakes
+
+### Reading a typed code
+1. Go through the text one Unicode code point at a time. Skip every one that isn't an ASCII letter or digit, such as spaces, line breaks, hyphens, dashes and accents.
+2. Read letters in either case. Read O as 0, and I and L as 1. U isn't valid.
+3. There must be exactly 28 characters, and both sums must be 0.
+
+### The recovery key
+- **The recovery key** is 32 bytes of HKDF-SHA256 of the code.
+  - The input is the code's 28 characters in capitals, without hyphens, in ASCII.
+  - There's no salt, and the info is `HQ recovery code v1`.
+- **No slow password hash is needed.** The code is random, so slowing down each guess would add nothing.
+
+## The locked copy of the keys
+HQ keeps one locked copy of the content keys in iCloud, as this text:
+
+```
+hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
+```
+
+- **The key IDs** belong to the keys inside, in order, joined by `+`. The first is the key that seals new values. The others only open older ones.
+- **The plaintext** is each key's 32 bytes, in the same order. A copy holds 1 to 16 keys.
+- **The cipher** is AES-256-GCM with the recovery key, a random 12-byte nonce and a 16-byte tag.
+- **The additional authenticated data** is the text before the last `.`, in ASCII: `hqr1.` and the key IDs.
+- **Base64** is written as for sealed values, and a reader accepts only the exact text a writer makes.
+- **A reader rejects** a copy that doesn't open, and a copy whose keys don't have the IDs it lists, in order.
+- **One code locks one copy.** A new code locks a new copy, which replaces the old one in iCloud, so the old code no longer opens it.
+
 ## What this protects, and what it doesn't
 - **Protected:** what every sealed value contains.
   - Nobody without the key can read it or change it unnoticed.
   - A value copied into another field, item or table doesn't open.
-- **Visible:** metadata ([ADR 0017, "What Apple can still see"](../decisions/0017-encrypting-synced-data.md#what-apple-can-still-see)). That includes each value's rough size, and so whether a number field is empty.
-- **Not prevented:** someone who can write to the owner's iCloud database could put back an older value of the same field, which still opens. They can't make new values or move values between fields.
+- **Protected:** the locked copy of the keys. The recovery code holds 130 random bits, so nobody can guess it, even with the locked copy in hand.
+- **Visible:** metadata ([ADR 0017, "What Apple can still see"](../decisions/0017-encrypting-synced-data.md#what-apple-can-still-see)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
+- **Not prevented:**
+  - Someone who can write to the owner's iCloud database could put back an older value of the same field, which still opens. They can't make new values or move values between fields.
+  - They could also delete or replace the locked copy, so the owner's code no longer opens it. They still can't read the keys, and HQ shows it when the owner next checks the code.
+  - Whoever has a recovery code and a saved copy of what it locked can read the keys inside. A new code doesn't change the keys, so it doesn't undo that. Only a new content key would ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
 - **Nonces:** random 12-byte nonces stay safe for about 4 billion (2³²) values per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), section 8.3). HQ seals a value each time a field is saved, so it would need over 100,000 saves a day for a century to get there. A new key starts the count again.
 
 ## Test vectors
-All of them use:
-- **Content key:** the 32 bytes `00 01 02 … 1f`
+They use:
+- **Content key:** the 32 bytes `00 01 02 … 1f`, whose key ID is `9170e41f`
 - **Nonce:** the 12 bytes `a0 a1 a2 … ab`
-- **Field:** table `sealedNotes`, column `title`, row `6f9619ff-8b86-d011-b42d-00c04fc964ff`
 
 The vectors reuse one nonce only so they can be repeated. HQ never reuses a nonce.
 
-This gives key ID `9170e41f`, and these sealed values:
+### Sealed values
+For table `sealedNotes`, column `title` and row `6f9619ff-8b86-d011-b42d-00c04fc964ff`:
 
 | Value | Sealed value |
 |---|---|
@@ -100,3 +156,31 @@ This gives key ID `9170e41f`, and these sealed values:
 | NULL | `hq1.9170e41f.oKGio6SlpqeoqaqrHXaIxBnWKKyV4FSuEifo7XzB2gSO7/UnDttz7ba8Du7CSaEUIwxv9iyPtINScLrQWHFeYzMEjmGMXOPFHsNHD/mnLua7HtmI9J5VdatWV8A=` |
 
 `SealingTests` also checks longer and padded values, and every kind of value that must be rejected.
+
+### Recovery codes
+| Random values c₀ to c₂₅ | Code |
+|---|---|
+| 0, 1, 2, …, 25 | `0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX` |
+| 26 zeros | `0000-0000-0000-0000-0000-0000-0000` |
+| 26 values of 31 | `ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZEE` |
+| 5, 6, 7, …, 30 | `5678-9ABC-DEFG-HJKM-NPQR-STVW-XYMF` |
+
+The first code's recovery key is `f9229100628cea9e1440d20aea3462af7d9acf173a381649383d02cdffd47550`.
+
+Reading typed codes:
+
+| Typed | Read as |
+|---|---|
+| `0123 4567 89ab cdef ghjk mnpq rswx` | the first code |
+| `Ol23-4567-89AB-CDEF-GHJK-MNPQ-RSWX` | the first code |
+| `0122456789ABCDEFGHJKMNPQRSWX` | a typo (one wrong character) |
+| `0123465789ABCDEFGHJKMNPQRSWX` | a typo (two characters swapped) |
+| `0123456789UBCDEFGHJKMNPQRSWX` | not valid (U) |
+| `0123456789ABCDEFGHJKMNPQRSW` | the wrong length |
+
+`SealingTests` also checks line breaks, dashes, lowercase o, i and l, an empty code, and characters outside ASCII.
+
+### The locked copy
+Locking with the first code above and the nonce:
+- **The content key alone** gives `hqr1.9170e41f.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+n17b/vMMHYKlnhlTCtO53H`
+- **It and a second key,** the 32 bytes `20 21 22 … 3f` with key ID `ad2b5c52`, give `hqr1.9170e41f+ad2b5c52.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+kLPBdwEBfxP3pW+nu+vpBb3y/Q3GgqpyvcJuFp1q1O2IOek+yVgaEQuyqBZu3LIsE=`

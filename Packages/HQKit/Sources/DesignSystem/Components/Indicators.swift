@@ -110,7 +110,23 @@ public struct HQStatusLabel: View {
         } icon: {
             Image(systemName: kind.systemImage).foregroundStyle(style.status(kind))
         }
+        .labelStyle(StatusLabelStyle(spacing: style.theme.spacing.small))
         .font(.hq(.callout))
+    }
+}
+
+/// The icon beside its words, the same everywhere. A form would otherwise put the icon in its own icon column,
+/// far from the words. VoiceOver reads the words, which say what the icon means.
+private struct StatusLabelStyle: LabelStyle {
+    let spacing: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            configuration.icon
+                .accessibilityHidden(true)
+            configuration.title
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

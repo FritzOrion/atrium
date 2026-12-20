@@ -1,7 +1,9 @@
-"""An independent implementation of HQ's sealed-value format, written from docs/privacy/encryption-format.md.
+"""An independent implementation of HQ's sealed-value format, its recovery code and its locked copy of the keys,
+written from docs/privacy/encryption-format.md.
 
-It produced the known answers in SealingTests (Packages/HQKit/Tests/SealingTests/KeyringTests.swift). It uses
-pyca/cryptography (OpenSSL) rather than Apple's CryptoKit, so the two implementations share no code.
+It produced the known answers in SealingTests (KeyringTests.swift, RecoveryCodeTests.swift and LockedKeysTests.swift
+in Packages/HQKit/Tests/SealingTests). It uses pyca/cryptography (OpenSSL) rather than Apple's CryptoKit, so the two
+implementations share no code.
 
 Run it in a throwaway virtual environment; `make` doesn't need it:
 
@@ -98,6 +100,109 @@ def open_sealed(key: bytes, sealed: str, table: str, column: str, row: str):
     return decode(plaintext)
 
 
+# The recovery code
+
+ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+MODULUS = 0b100101  # x^5 + x^2 + 1
+
+
+def gf_multiply(a: int, b: int) -> int:
+    """Multiplies in GF(32): multiply the polynomials over GF(2), then reduce modulo x^5 + x^2 + 1."""
+    product = 0
+    for bit in range(5):
+        if (b >> bit) & 1:
+            product ^= a << bit
+    for degree in range(8, 4, -1):
+        if (product >> degree) & 1:
+            product ^= MODULUS << (degree - 5)
+    return product
+
+
+def gf_alpha_power(exponent: int) -> int:
+    result = 1
+    for _ in range(exponent):
+        result = gf_multiply(result, 2)
+    return result
+
+
+def gf_divide(a: int, b: int) -> int:
+    """a / b, found by trying every value: the one c with b * c = a."""
+    matches = [c for c in range(32) if gf_multiply(b, c) == a]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def check_values(values: list) -> list:
+    assert len(values) == 26 and all(0 <= v < 32 for v in values)
+    a = 0
+    b = 0
+    for i, value in enumerate(values):
+        a ^= value
+        b ^= gf_multiply(gf_alpha_power(i), value)
+    c26 = gf_divide(b ^ gf_multiply(gf_alpha_power(27), a), gf_alpha_power(26) ^ gf_alpha_power(27))
+    return [c26, a ^ c26]
+
+
+def sums(values: list) -> tuple:
+    first = 0
+    second = 0
+    for i, value in enumerate(values):
+        first ^= value
+        second ^= gf_multiply(gf_alpha_power(i), value)
+    return first, second
+
+
+def code_from(values: list) -> str:
+    code = "".join(ALPHABET[v] for v in values + check_values(values))
+    assert sums([ALPHABET.index(c) for c in code]) == (0, 0)
+    return code
+
+
+def formatted(code: str) -> str:
+    return "-".join(code[i:i + 4] for i in range(0, 28, 4))
+
+
+def read_typed(text: str) -> str:
+    """The code a person typed, in capitals without hyphens, or an error name."""
+    characters = []
+    for character in text:
+        if not (character.isascii() and character.isalnum()):
+            continue
+        character = {"O": "0", "I": "1", "L": "1"}.get(character.upper(), character.upper())
+        if character not in ALPHABET:
+            return "invalidCharacter"
+        characters.append(character)
+    if len(characters) != 28:
+        return "wrongLength"
+    if sums([ALPHABET.index(c) for c in characters]) != (0, 0):
+        return "typo"
+    return "".join(characters)
+
+
+def recovery_key(code: str) -> bytes:
+    return hkdf(code.encode("ascii"), b"HQ recovery code v1", 32)
+
+
+# The locked copy of the keys
+
+def lock_keys(keys: list, code: str, nonce: bytes) -> str:
+    header = "hqr1." + "+".join(key_id(key) for key in keys)
+    box = nonce + AESGCM(recovery_key(code)).encrypt(nonce, b"".join(keys), header.encode("ascii"))
+    return f"{header}.{base64.b64encode(box).decode()}"
+
+
+def unlock_keys(text: str, code: str) -> list:
+    header, encoded = text.rsplit(".", 1)
+    version, ids = header.split(".")
+    assert version == "hqr1"
+    box = base64.b64decode(encoded, validate=True)
+    assert base64.b64encode(box).decode() == encoded
+    plaintext = AESGCM(recovery_key(code)).decrypt(box[:12], box[12:], header.encode("ascii"))
+    keys = [plaintext[i:i + 32] for i in range(0, len(plaintext), 32)]
+    assert [key_id(key) for key in keys] == ids.split("+") and 1 <= len(keys) <= 16
+    return keys
+
+
 # Test vectors
 
 def colliding_keys():
@@ -139,8 +244,51 @@ def main():
         assert opened_kind == kind and (opened == value or (kind == "real" and str(opened) == str(value)))
         vectors.append({"kind": kind, "value": value, "sealed": sealed, "plaintextLength": len(encode(kind, value))})
 
+    code = code_from(list(range(26)))
+    second_key = bytes(range(0x20, 0x40))
+    locked_one = lock_keys([key], code, nonce)
+    locked_two = lock_keys([key, second_key], code, nonce)
+    assert unlock_keys(locked_one, code) == [key] and unlock_keys(locked_two, code) == [key, second_key]
+    shown = formatted(code)
+    swapped = code[:5] + code[6] + code[5] + code[7:]
+    typed = [
+        shown.lower(),
+        " ".join(shown.split("-")),
+        " ".join(shown.lower().split("-")),
+        "\n".join(shown.split("-")),
+        shown.replace("0", "O").replace("1", "l"),
+        shown.replace("0", "o").replace("1", "i"),
+        shown.replace("1", "I"),
+        "  " + shown + "  ",
+        shown.replace("-", "\u2013"),
+        code[:3] + ("2" if code[3] != "2" else "3") + code[4:],
+        swapped,
+        code[:27],
+        code + "0",
+        "",
+        code[:10] + "U" + code[11:],
+        code[:10] + "u" + code[11:],
+        code[:10] + "\u00e9" + code[11:],   # é in place of a character: skipped, so one is missing
+        code[:10] + "\u00e9" + code[10:],   # é added: skipped
+        code[:11] + "\u0301" + code[11:],   # an accent typed as its own code point: skipped
+        "\uff10" + code[1:],                # a full-width 0 isn't ASCII: skipped
+    ]
+    recovery = {
+        "code": code,
+        "formatted": shown,
+        "recoveryKey": recovery_key(code).hex(),
+        "otherCodes": {",".join(map(str, values)): code_from(values)
+                       for values in [[0] * 26, [31] * 26, [i % 32 for i in range(5, 31)]]},
+        "typed": [{"input": text, "result": read_typed(text)} for text in typed],
+        "locked": [
+            {"keys": [key.hex()], "text": locked_one},
+            {"keys": [key.hex(), second_key.hex()], "keyIDs": [key_id(key), key_id(second_key)], "text": locked_two},
+        ],
+    }
+
     a, b, kid, tries = colliding_keys()
     json.dump({
+        "recovery": recovery,
         "keyID": key_id(key),
         "vectors": vectors,
         "collision": {"keyA": a.hex(), "keyB": b.hex(), "keyID": kid, "tries": tries,

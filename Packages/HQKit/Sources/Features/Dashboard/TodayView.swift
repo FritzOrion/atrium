@@ -28,6 +28,17 @@ struct TodayView: View {
         let grid = SpanGrid.dashboard(style.theme, compact: isCompact, textScale: textScale)
         return ScrollView {
             VStack(alignment: .leading, spacing: spacing.gutter(compact: isCompact)) {
+                // What HQ needs the owner to know comes first, such as "Waiting for your key".
+                ForEach(context.notices) { notice in
+                    HQBanner(
+                        notice.title,
+                        message: notice.message,
+                        systemImage: notice.systemImage,
+                        kind: notice.kind,
+                        actionTitle: notice.actionTitle,
+                        action: notice.action
+                    )
+                }
                 TodayHero(phase: phase, now: now, context: context, isCompact: isCompact)
                 grid {
                     ForEach(TodayCard.cards(for: phase)) { card in
