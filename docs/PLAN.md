@@ -499,7 +499,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 - **Persistence: Point-Free's SQLiteData** (SQLite via GRDB, synced through CloudKit's `CKSyncEngine`).
   - Full-text search (FTS5), a content-addressed file store, and revision history for long text.
   - Schema rules: UUID keys, no UNIQUE constraints, additive migrations only, last-writer-wins per field.
-- **Rich text.** Short fields use the native editor. Notes and Journal use whichever wins a **bake-off** between native TextKit 2 and Tiptap in a web view (spike C2). Either way, content is stored as portable blocks plus plain text for search.
+- **Rich text.** Short fields use the native editor. Notes and Journal use **Tiptap in a web view**, which won the bake-off against native TextKit 2 (spike C2, [ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)). Content is stored as portable blocks plus plain text for search.
 - **Voice** (D23), one shared component:
   - **Speech in:** Apple's on-device speech recognition (`SpeechAnalyzer`) for Talk in Notes, Journal and capture. It's unavailable on watchOS, so the Watch's voice notes are transcribed on the iPhone or Mac.
   - **Speech out:** the News brief, read by Apple's built-in voices or an optional cloud voice.
@@ -583,7 +583,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 │                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract
-├── web/                  only if the Tiptap editor wins the bake-off
+├── web/                  the Tiptap editor's page (ADR 0021)
 ├── UITests/  scripts/  ci_scripts/  project.yml  Makefile
 ├── .claude/skills/apple/ Apple's Xcode agent skills
 ├── docs/                 PLAN.md, decisions/ (ADRs), design/ (mockups, tokens)
@@ -814,7 +814,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | ID | Question | Phase | Done when (fallback) |
 |---|---|---|---|
 | C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
-| C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
+| C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both ([ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)) | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
 | C5 | Is SQLiteData + CloudKit sync reliable across 3 devices, with personal content encrypted before sync (ADR 0013)? | 0 | No loss in conflict tests; search < 50 ms over 50k items; CloudKit holds only ciphertext and metadata |
@@ -895,7 +895,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | **Google's rules for AI tools** (from 1 Feb 2027): AI must reach Gmail and Google Calendar through Google's MCP servers. What's derived from the data is kept 30 days at most, and nothing is kept after disconnecting. Breaking the rules can cost access to Gmail or Google Calendar. Google doesn't say whether personal accounts are covered. | Medium | B2 on paper: assume they are covered, and meet them at no cost ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). Ordinary features use one client and the REST APIs. AI reads and acts only through Google's MCP servers, with a second client marked for AI. The live check comes in Phase 3. Fallback: Gmail and Google Calendar without AI. |
 | **ChatGPT and Claude tabs:** Google sign-in is blocked inside apps, and passkeys and notifications are limited | Medium | Use email or Apple sign-in, or "Open in app." Never script the pages. Spike C1 ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). |
 | **Beta building blocks** (Claude for Foundation Models 0.2.x, new OS 27 APIs, SQLiteData) | Medium | Spikes first, adapters everywhere, and fallbacks (server proxy, raw API, SwiftData) |
-| **The rich-text editor** is the hardest UI component | Medium | Bake-off, portable block storage, hybrid fallback |
+| **The rich-text editor** is the hardest UI component | Medium | Bake-off (Tiptap won, [ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)), portable block storage, a native fallback on any device where Tiptap falls short |
 | **Prompt injection** through email, booking notes or news | High | Quarantined reader, proposals only, fresh confirmation for anything outbound, red-team tests in CI |
 | **AI cost overrun** | Medium | Per-call logging, hard cap, alerts, graceful fallback to rules and on-device AI |
 | **The server goes down** | Medium | Everything personal works offline. Uptime alerts, restore in < 30 min, continuous backups. |
@@ -940,6 +940,7 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
 | **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that HQ never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
 | **D23** | Voice (20 Dec 2026) | **Talk in the first Notes and Journal release:** speech is transcribed on the device, and your words appear as you speak. **The first News release reads the brief aloud** and learns from your feedback, with a page that shows what it learned, where you can edit it | This plan ([§5.3](#53-tasks--notes), [§5.9](#59-news), [§5.12](#512-journal)) |
+| **D24** | The note and journal editor (spike C2) | **Tiptap in a web view, on the Mac, iPhone and iPad.** Both looked right to the owner, who chose by performance: on the Mac Tiptap opened long notes in half the time, and it's the only one of the two that runs on the iPhone. HQ's own page may talk to Swift, and vendor pages stay unscripted | [0021](decisions/0021-tiptap-for-notes-and-journal.md) |
 
 ---
 

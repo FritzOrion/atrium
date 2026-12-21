@@ -64,6 +64,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-HQEncryption` shows every screen.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. HQ never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
+  - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. Data-layer step 4, which needs the Apple Developer Program:
@@ -73,7 +74,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   3. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
      - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
-     - spikes C2, C3, C9 and C10
+     - C2's feel test on iPhone and iPad, once a test app can be installed there
+     - spikes C3, C9 and C10
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -248,12 +250,15 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Web views (`WKWebView`):**
   - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in. HQ explains the refusal and never changes its user agent to get past it.
   - Never script vendor pages: no user scripts, `evaluateJavaScript` or message handlers ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)).
+  - HQ's own editor page is the one page Swift may script ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)). It ships in the app and loads only through its own URL schemes. Its content security policy allows nothing else, HQ refuses every navigation, and it talks to Swift through one message handler.
   - Never log or store a tab's address: chat addresses hold conversation IDs. `Log.web` logs error domains and codes only.
   - An embedded site's `dataStoreID` never changes, or its tab starts signed out. A new site gets a new random one.
   - `webView.url` shows the provisional address while a page loads. Read it only when `isLoading` is false, or in `didCommit` and `didFinish`.
   - WebKit raises if a page dialog's completion handler is never called. `WebDialog` answers "no" in an `isolated deinit` when the owner doesn't.
   - WebKit drops a `mailto:` navigation that a script starts (a click, `location` or `window.open`) before asking the delegate, so tests can't exercise one. The navigation rules' unit tests cover mail links.
   - WebKit works in `swift test` and on the iOS simulator. Tests load pages with `loadHTMLString(_:baseURL:)`, with no network, into `.nonPersistent()` stores, so they leave nothing on disk.
+  - WebKit runs a page's frames (`requestAnimationFrame`) close to 60 times a second, even on a faster display, and not at all while the window is off screen. `performance.now()` counts whole milliseconds, so time a page's work from Swift, or average many samples.
+  - A page that HQ ships needs a `viewport` tag (`width=device-width, initial-scale=1`). Without one, iOS lays the page out 980 pixels wide and shrinks it to fit.
   - On iPhone and iPad, `Library/WebKit` (where the tabs' sign-ins live) is excluded from device backups before a tab loads.
   - The Mac sandbox needs `network.client` for web views, `device.audio-input` for the microphone, and `files.user-selected.read-only` for uploads.
   - Switching modules on the Mac and iPad rebuilds a module's view, so the Assistant's tabs reload. Keeping them alive is a Phase 1B item.
