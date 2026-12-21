@@ -79,16 +79,6 @@ struct ThemeContrastTests {
         #expect(hero >= 4.5, "hero: \(hero)")
     }
 
-    @Test("Tertiary text is at least 3:1, and 4.5:1 under Increase Contrast", arguments: themes)
-    func tertiaryText(theme: Theme) {
-        for kind in Self.contentSurfaces {
-            let standard = theme.brightestComposite(of: kind)
-            let increased = theme.brightestComposite(of: kind, accessibility: Self.increased)
-            #expect(contrast(theme.text.tertiary, on: standard) >= 3, "\(kind)")
-            #expect(contrast(theme.text.tertiaryHighContrast, on: increased) >= 4.5, "\(kind)")
-        }
-    }
-
     @Test("Increase Contrast reaches 7:1 for secondary text", arguments: themes)
     func highContrastText(theme: Theme) {
         for kind in Self.contentSurfaces {

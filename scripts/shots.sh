@@ -1,6 +1,7 @@
 #!/bin/bash
-# Screenshots of HQ on the iPhone and iPad simulators: dark mode, Increase Contrast and
-# Reduce Transparency, for each time of day. Output goes to build/shots/ (gitignored).
+# Screenshots of HQ on the iPhone and iPad simulators: dark mode for each time of day, Increase Contrast,
+# Reduce Transparency, both ends of the Liquid Glass slider and a large text size. Output goes to
+# build/shots/ (gitignored), and `make contrast` measures the text in it.
 # `make shots` builds first. The app runs with generic owner details (-HQGenericOwner) and made-up
 # encryption keys (-HQEncryption), so the images hold no personal data and the script never touches the
 # simulator's keychain or HQ's database. Still, review every image before committing one (CLAUDE.md).
@@ -54,12 +55,20 @@ done
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 mkdir -p "$OUT"
 
-# Each line is "<udid> <setting> <value to restore>", or "<udid> status_bar".
+# Each line is "<udid> <setting> <value to restore>", "<udid> default <domain> <key> <type> <value or
+# absent>", or "<udid> status_bar".
 RESTORE=$(mktemp "${TMPDIR:-/tmp}/hq-shots.XXXXXX")
 restore() {
   while read -r udid setting value; do
     if [ "$setting" = status_bar ]; then
       xcrun simctl status_bar "$udid" clear || true
+    elif [ "$setting" = default ]; then
+      read -r domain key type old <<<"$value"
+      if [ "$old" = absent ]; then
+        xcrun simctl spawn "$udid" defaults delete "$domain" "$key" 2>/dev/null || true
+      else
+        xcrun simctl spawn "$udid" defaults write "$domain" "$key" "-$type" "$old" || true
+      fi
     else
       xcrun simctl ui "$udid" "$setting" "$value" || true
     fi
@@ -75,6 +84,20 @@ set_ui() { # udid setting value
   fi
   xcrun simctl ui "$1" "$2" "$3"
 }
+
+# Changes a simulator setting that simctl has no command for, by its default, remembering its first value
+# so `restore` can put it back. Apps read it when they launch.
+set_default() { # udid domain key type value
+  if ! grep -q "^$1 default $2 $3 " "$RESTORE"; then
+    echo "$1 default $2 $3 $4 $(xcrun simctl spawn "$1" defaults read "$2" "$3" 2>/dev/null || echo absent)" >>"$RESTORE"
+  fi
+  xcrun simctl spawn "$1" defaults write "$2" "$3" "-$4" "$5"
+}
+
+# Reduce Transparency, as the Settings app sets it.
+reduce_transparency() { set_default "$1" com.apple.Accessibility EnhancedBackgroundContrastEnabled bool "$2"; }
+# The Liquid Glass slider: 0 is Clear, 0.5 (the default) the middle, and 1 Tinted.
+glass_tint() { set_default "$1" com.apple.UIKit UIViewGlassTintAmount float "$2"; }
 
 # The newest iOS simulator with this exact name.
 udid_for() {
@@ -127,6 +150,8 @@ while IFS= read -r device; do
   set_ui "$udid" appearance dark
   set_ui "$udid" increase_contrast disabled
   set_ui "$udid" content_size large
+  reduce_transparency "$udid" NO
+  glass_tint "$udid" 0.5
   echo "$udid status_bar" >>"$RESTORE"
   xcrun simctl status_bar "$udid" override --time "09:41" --batteryState charged --batteryLevel 100 \
     --cellularMode active --cellularBars 4 --wifiBars 3 --operatorName "" ||
@@ -148,8 +173,19 @@ while IFS= read -r device; do
     shoot "$udid" "$device" "encryption-$state" morning -HQEncryption "$state"
   done
 
-  shoot "$udid" "$device" reduce-transparency morning -HQReduceTransparency YES
-  shoot "$udid" "$device" reduce-transparency-encryption-code morning -HQReduceTransparency YES -HQEncryption code
+  # The system's setting, not HQ's launch argument, so the system's glass turns opaque too.
+  reduce_transparency "$udid" YES
+  shoot "$udid" "$device" reduce-transparency morning
+  shoot "$udid" "$device" reduce-transparency-encryption-code morning -HQEncryption code
+  reduce_transparency "$udid" NO
+
+  # Text on glass is hardest to read at the slider's ends, over the day's bright glow (spike C3).
+  for end in clear:0 tinted:1; do
+    glass_tint "$udid" "${end#*:}"
+    shoot "$udid" "$device" "glass-${end%%:*}" day
+    shoot "$udid" "$device" "glass-${end%%:*}-palette" morning -HQOpenPalette YES
+  done
+  glass_tint "$udid" 0.5
 
   set_ui "$udid" increase_contrast enabled
   shoot "$udid" "$device" increase-contrast morning

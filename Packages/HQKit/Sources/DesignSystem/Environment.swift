@@ -81,12 +81,8 @@ public struct HQStyle: Equatable, Sendable {
         public var textSecondary: RGBA {
             increaseContrast ? theme.text.secondaryHighContrast : theme.text.secondary
         }
-        /// Secondary text on a chip, badge or control fill.
+        /// Secondary text on a chip, badge or control fill, or on glass.
         public var textSecondaryOnFill: RGBA { increaseContrast ? theme.text.primary : theme.text.secondaryOnFill }
-        /// Large or non-essential text only.
-        public var textTertiary: RGBA {
-            increaseContrast ? theme.text.tertiaryHighContrast : theme.text.tertiary
-        }
         public var separator: RGBA { increaseContrast ? theme.stroke.strong : theme.stroke.separator }
         /// The fill behind the selected item in a sidebar, switch or list.
         public var selection: RGBA {
@@ -127,7 +123,6 @@ public struct HQStyle: Equatable, Sendable {
     public var textPrimary: Color { rgba.textPrimary.color }
     public var textSecondary: Color { rgba.textSecondary.color }
     public var textSecondaryOnFill: Color { rgba.textSecondaryOnFill.color }
-    public var textTertiary: Color { rgba.textTertiary.color }
     public var separator: Color { rgba.separator.color }
     public var selection: Color { rgba.selection.color }
     public var controlFill: Color { rgba.controlFill.color }

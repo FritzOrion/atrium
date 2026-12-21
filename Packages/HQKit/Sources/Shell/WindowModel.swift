@@ -71,6 +71,9 @@ public final class WindowModel {
         if opening.opensPalette {
             isPaletteOpen = true
         }
+        if opening.runsTour {
+            Task { await SmoothnessTour().run(in: self) }
+        }
     }
 
     // MARK: Navigation

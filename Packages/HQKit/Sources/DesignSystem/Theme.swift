@@ -292,28 +292,21 @@ public struct TextTokens: Equatable, Sendable {
     public var primary: RGBA
     public var secondary: RGBA
     public var secondaryHighContrast: RGBA
-    /// Secondary text on a fill (a chip, a badge, a control), which sits brighter than the surface
-    /// under it.
+    /// Secondary text on a fill (a chip, a badge, a control) or on glass, which sit brighter than the
+    /// surface under them.
     public var secondaryOnFill: RGBA
-    /// Large or non-essential text only.
-    public var tertiary: RGBA
-    public var tertiaryHighContrast: RGBA
 
     /// `secondaryOnFill` defaults to `secondaryHighContrast`.
     public init(
         primary: RGBA,
         secondary: RGBA,
         secondaryHighContrast: RGBA,
-        secondaryOnFill: RGBA? = nil,
-        tertiary: RGBA,
-        tertiaryHighContrast: RGBA
+        secondaryOnFill: RGBA? = nil
     ) {
         self.primary = primary
         self.secondary = secondary
         self.secondaryHighContrast = secondaryHighContrast
         self.secondaryOnFill = secondaryOnFill ?? secondaryHighContrast
-        self.tertiary = tertiary
-        self.tertiaryHighContrast = tertiaryHighContrast
     }
 }
 
@@ -531,22 +524,14 @@ public struct ShadowToken: Equatable, Sendable {
     }
 }
 
-/// In dark mode, lift comes from luminance plus the stroke; shadows only help.
+/// In dark mode, lift comes from luminance plus the stroke, so surfaces cast no shadow (ADR 0022).
 public struct ElevationTokens: Equatable, Sendable {
-    public var card: ShadowToken
-    public var raised: ShadowToken
-    public var hero: ShadowToken
     /// The colored glow under a primary button. Only its color's opacity is used: the glow takes the
     /// button's fill color.
     public var accentGlow: ShadowToken
     public var raisedScale: CGFloat
 
-    public init(
-        card: ShadowToken, raised: ShadowToken, hero: ShadowToken, accentGlow: ShadowToken, raisedScale: CGFloat
-    ) {
-        self.card = card
-        self.raised = raised
-        self.hero = hero
+    public init(accentGlow: ShadowToken, raisedScale: CGFloat) {
         self.accentGlow = accentGlow
         self.raisedScale = raisedScale
     }

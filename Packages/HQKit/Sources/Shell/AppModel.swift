@@ -134,6 +134,7 @@ public final class AppModel {
             opening.module = launch.module.map(ModuleID.init(rawValue:))
             opening.link = launch.link.flatMap(URL.init(string:))
             opening.opensPalette = launch.opensPalette
+            opening.runsTour = launch.runsTour
         }
         if let module = nextWindowModule {
             opening.module = module
@@ -198,6 +199,8 @@ struct WindowOpening: Equatable {
     /// An `hq://` link, from a launch argument.
     var link: URL?
     var opensPalette = false
+    /// Runs the smoothness tour, from a launch argument.
+    var runsTour = false
 }
 
 private struct WeakWindow {

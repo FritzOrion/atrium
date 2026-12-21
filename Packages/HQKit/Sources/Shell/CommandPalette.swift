@@ -44,26 +44,30 @@ struct CommandPalette: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: style.theme.spacing.small) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(style.textSecondary)
+                    .foregroundStyle(style.textSecondaryOnFill)
                     .accessibilityHidden(true)
-                TextField("Search, run a command, or ask", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.hq(.title2).weight(.regular))
-                    .focused($isFieldFocused)
-                    .onSubmit { run(results.first { $0.id == current }) }
-                    .onKeyPress(.downArrow) {
-                        move(by: 1, in: results)
-                        return .handled
-                    }
-                    .onKeyPress(.upArrow) {
-                        move(by: -1, in: results)
-                        return .handled
-                    }
-                    .onKeyPress(.escape) {
-                        close()
-                        return .handled
-                    }
-                    .onChange(of: query) { highlightedID = nil }
+                // The system's placeholder gray measured 2.4:1 on the palette's glass (spike C3).
+                TextField(
+                    "Search, run a command, or ask", text: $query,
+                    prompt: Text("Search, run a command, or ask").foregroundStyle(style.textSecondaryOnFill)
+                )
+                .textFieldStyle(.plain)
+                .font(.hq(.title2).weight(.regular))
+                .focused($isFieldFocused)
+                .onSubmit { run(results.first { $0.id == current }) }
+                .onKeyPress(.downArrow) {
+                    move(by: 1, in: results)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    move(by: -1, in: results)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    close()
+                    return .handled
+                }
+                .onChange(of: query) { highlightedID = nil }
             }
             // Lines the field's icon up with the row icons below it (list padding + row padding).
             .padding(.horizontal, style.theme.spacing.xSmall + style.theme.spacing.small)
@@ -79,7 +83,7 @@ struct CommandPalette: View {
                             if !items.isEmpty {
                                 Text(section.title)
                                     .font(.hq(.caption).weight(.semibold))
-                                    .foregroundStyle(style.textSecondary)
+                                    .foregroundStyle(style.textSecondaryOnFill)
                                     .padding(.horizontal, style.theme.spacing.small)
                                     .padding(.top, style.theme.spacing.small)
                                     .padding(.bottom, style.theme.spacing.xxSmall)
@@ -93,7 +97,7 @@ struct CommandPalette: View {
                         if results.isEmpty {
                             Text("No matches")
                                 .font(.hq(.body))
-                                .foregroundStyle(style.textSecondary)
+                                .foregroundStyle(style.textSecondaryOnFill)
                                 .padding(style.theme.spacing.medium)
                         }
                     }
@@ -163,7 +167,8 @@ struct CommandPalette: View {
             }
         }
         .font(.hq(.callout))
-        .foregroundStyle(style.textTertiary)
+        // On the highlighted row's fill, the on-fill shade measured only 4.5:1 (spike C3).
+        .foregroundStyle(isHighlighted ? style.textPrimary : style.textSecondaryOnFill)
         .accessibilityHidden(true)
     }
 

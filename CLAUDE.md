@@ -65,6 +65,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. HQ never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
+  - spike C3, legible and smooth glass ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)): text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider. Cards no longer cast a shadow, which barely showed on the dark canvas but nearly doubled the system's time to draw a scroll's slowest frames on the Mac. Scrolling at 120 Hz is still over budget (Next). `make contrast` and `make hitches` measure both.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. Data-layer step 4, which needs the Apple Developer Program:
@@ -75,7 +76,11 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
      - C5 on three real devices, which also needs the Apple Developer Program
      - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
      - C2's feel test on iPhone and iPad, once a test app can be installed there
-     - spikes C3, C9 and C10
+     - C3's follow-ups:
+       - scrolling the Design Gallery at 120 Hz: 8.3–16.6 ms of hitches a second against a budget of 5, because the system and the GPU take twice as long over each of HQ's frames as over a plain list's
+       - opening ⌘K and changing the time of day, which still hitch on the Mac, where HQ's own work takes 7–9 ms a frame
+       - hitches on iPhone and iPad, which need a device, so the Apple Developer Program
+     - spikes C9 and C10
 
 ## Working agreement with the owner
 - **Quality over speed.** Thorough research is welcome.
@@ -207,13 +212,14 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 
 ### Design
 - **Liquid Glass on chrome only:** the sidebar, toolbars, tab bar, ⌘K palette and inspector.
-- **Content surfaces are "smoked" cards:** a white 6–9% fill, a hairline stroke and a shadow, over a dark MeshGradient canvas (`canvas.base #07080C`) whose palette follows time of day.
+- **Content surfaces are "smoked" cards:** a white 6–9% fill and a hairline stroke, over a dark MeshGradient canvas (`canvas.base #07080C`) whose palette follows time of day.
+  - No surface casts a shadow. On the dark canvas a shadow barely shows, yet it nearly doubled the system's time to draw a scroll's slowest frames ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)).
 - **Use semantic tokens from `DesignSystem`, never literals.** The `DesignSystem` target is the source of truth; [`docs/design/tokens.md`](docs/design/tokens.md) explains the values.
   - Spacing and sizes come from `theme.spacing` and `theme.metrics`. A size only one view needs gets a named constant.
-  - Accent text on anything brighter than a card (a tint, a control, the hero) uses `accentOnTint`. Secondary text on a fill uses `secondaryOnFill`.
+  - Accent text on anything brighter than a card (a tint, a control, the hero) uses `accentOnTint`. Secondary text on a fill or on glass uses `secondaryOnFill`, because glass brightens whatever is under it ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)).
 - **Themeable** ([ADR 0012](docs/decisions/0012-themeable-design-system.md)): values come from the current `Theme`, and "Glass & depth" is the default. A theme can't weaken contrast or accessibility behavior.
 - **Accent colors:** each module has one. Color is never the only signal.
-- **Text contrast:** ≥ 4.5:1 (aim for 7:1 on small text).
+- **Text contrast:** ≥ 4.5:1, or ≥ 3:1 for large text (≥ 18 pt, or ≥ 14 pt bold). Aim for 7:1 on small text. Token tests can't see glass, so `make contrast` measures every word in `make shots`' images.
 - **Accessibility settings must work:** Reduce Transparency (opaque fills, solid canvas), Increase Contrast and Reduce Motion (crossfades only).
 - **Layouts adapt to width and text size:** a row of buttons, chips or indicators uses `FlowStack`, so it wraps instead of squeezing, and `ViewThatFits` picks a shorter form. Text never breaks mid-word.
   - Actions pinned to the bottom of a screen scroll with its content at accessibility text sizes, where they'd cover much of the screen (the encryption screens' `ScreenLayout`).
@@ -263,6 +269,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - The Mac sandbox needs `network.client` for web views, `device.audio-input` for the microphone, and `files.user-selected.read-only` for uploads.
   - Switching modules on the Mac and iPad rebuilds a module's view, so the Assistant's tabs reload. Keeping them alive is a Phase 1B item.
   - HTML email uses a non-persistent data store, JS off, remote content blocked via `WKContentRuleList`, and sanitized HTML.
+- **120 Hz on iPhone:** `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`. Without it, iPhone runs an app's own animations at 60 Hz at most ([Apple's ProMotion guide](https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays)). iPad and the Mac ignore it.
 - **Usage descriptions** in `project.yml` (camera, microphone, Face ID) are unconditional. One limited to `[sdk=iphone*]` leaves the Mac's value empty, which the Mac build warns about.
 - **On-device model limits:** about a 4K-token context. Keep its prompts small.
 - **Signing and names:** `Config/HQ.xcconfig` holds generic defaults (ad-hoc signing, the name "HQ"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
@@ -272,8 +279,11 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - `-HQReduceTransparency YES`, `-HQIncreaseContrast YES`, `-HQReduceMotion YES`
   - `-HQModule <id>`, `-HQLink hq://<module>/<path>` (for example `hq://gallery/controls`), `-HQOpenPalette YES`
   - `-HQEncryption <state>` (`ready`, `setup`, `code`, `check`, `waiting`, `recover`, `banner`, `finish` or `unavailable`) uses a made-up key in memory and a throwaway database, never the keychain or the owner's data. An unknown value shows `ready`. `make shot` and `make shots` pass `ready` unless told otherwise.
+  - `-HQTour YES` runs the smoothness tour (`SmoothnessTour`) in the first window. It waits up to 20 seconds for Instruments, and 5 more because signposts switch on before Instruments records them. Then it scrolls, opens ⌘K, previews each time of day and switches modules, and quits HQ on the Mac. On a display faster than 120 Hz, it first moves its window to a slower display, and moves it back before it quits. `make hitches` passes it.
   - Opening an `hq://` link with `simctl openurl` shows an "Open in HQ?" prompt that can't be tapped from a script, so use `-HQLink`.
-  - simctl can't turn on Reduce Transparency, so screenshots force it with its argument.
+  - simctl has no command for Reduce Transparency or the Liquid Glass slider, but a simulator's defaults do, and apps read them when they launch. `make shots` sets them with `simctl spawn <udid> defaults write`, then puts them back.
+    - Reduce Transparency is `com.apple.Accessibility EnhancedBackgroundContrastEnabled`. `ReduceTransparencyEnabled` does nothing.
+    - The slider is `com.apple.UIKit UIViewGlassTintAmount`: 0 is Clear, 0.5 the default and 1 Tinted.
 - **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it, so a stack's root view applies `hqNavigationCanvas()`, which draws the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS. A sheet is a window of its own, so a sheet's stack passes `inSheet: true`, which draws the canvas on the Mac too.
 - **Sidebar selection:** iPadOS fills the selected row with the tint, which is a bright blue that white text can't meet 4.5:1 on. The sidebar sets `.tint(style.selection)`.
 - **Text:** `Text + Text` is deprecated in SDK 26+. Use interpolation.
@@ -288,6 +298,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Presented sheets and covers** don't reliably inherit HQ's design environment, so they apply `hqDesignRoot` again (as `encryptionScreens(_:in:)` does).
 - **`isSceneCaptured`** (screen recording or sharing) exists only on iOS. A view that hides a secret also hides it when `scenePhase` isn't `.active`, so the app switcher's picture never holds it.
 - **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `HQStatusLabel` does.
+- **A text field on glass sets its prompt's color** (`TextField(_:text:prompt:)` with a styled `Text`). The system's placeholder gray measured 2.4:1 on the ⌘K palette.
+- **`NSApp` is nil in `swift test`,** so Mac code that tests reach writes `NSApp?`.
 - **Tests of synced tables** use `MirrorFixture`.
   - SQLiteData's "this write is a sync" flag is internal to its package, so `fromICloud` stands in for it on the writer. It runs the same upsert SQLiteData runs.
   - `MirrorSyncEngineTests` uses the real sync engine, on SQLiteData's mock CloudKit.
@@ -301,6 +313,13 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Liquid Glass doesn't render in them. `make shots` covers the chrome.
   - Capsule outlines show faint slivers at their ends in the images. The app draws them cleanly, so ignore them.
 - **Screenshots cover the iPhone and iPad simulators only** ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md)). Capturing a Mac window needs Screen Recording, and Mac UI tests need Automation Mode. Neither is on, so the owner checks the Mac app by hand.
+- **Instruments** ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)):
+  - `make hitches` records with only the Hitches and Points of Interest instruments, attached to HQ. The Animation Hitches template wrote 84 GB in 90 seconds, and recording every process made a trace take over 10 minutes to save.
+  - HQ launched by `xctrace record --launch` didn't run its tour, so the script starts HQ itself.
+  - A trace names the Mac and its model. Keep traces in `build/`.
+  - Release builds compile both Mac architectures unless `ONLY_ACTIVE_ARCH=YES`, which `make hitches` passes.
+  - Instruments records only the frames the screen shows. While HQ's window is covered, or the Mac is locked or asleep, it records almost none of HQ's frames and finds no hitches. That spoiled 10 of 21 recordings in one day. So `make hitches` won't start on a locked Mac, the tour logs when its window is hidden, and the report refuses a recording with too few of HQ's frames.
+  - The tour's frame clock asks for the display's full rate but gets 120 frames a second at most. A faster display then shows some frames twice, and Instruments counts each as a hitch. So the tour moves its window to a display of 120 Hz or less, if there is one, and the report won't judge the budget on a faster one.
 - **Formatting:** `make lint` must pass. `.swift-format` doesn't indent `#if` blocks.
   - It mangles an `#if` inside a modifier chain, so platform-specific modifiers go in a small `ViewModifier`.
   - Its `NeverForceUnwrap` rule skips only files that `import Testing`, so test support files import it too.
@@ -320,7 +339,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
 | `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-HQLink hq://gallery/controls"`. `HQ_SHOT_DEVICE` and `HQ_SHOT_PHASE` pick another simulator or time of day. |
-| `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast and a large text size on iPhone and iPad, into `build/shots/`. |
+| `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast, a large text size and both ends of the Liquid Glass slider on iPhone and iPad, into `build/shots/`. |
+| `make contrast` | Lists the words in `make shots`' images that measure under 4.5:1, read from the pixels. WCAG exempts some of them, such as disabled buttons, so read the list. |
+| `make hitches` | Builds a Release copy for this Mac and records HQ's smoothness tour with Instruments, which takes about a minute with HQ's window in front. It reports the hitches in each step, and fails when scrolling goes over 5 ms of hitches a second. `ARGS="..."` passes launch arguments. |
 | `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "HQ Sign-in Test", into `~/Applications`. Its sign-ins live apart from HQ's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |

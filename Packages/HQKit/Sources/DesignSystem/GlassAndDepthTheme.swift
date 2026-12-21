@@ -77,9 +77,7 @@ extension Theme {
         text: TextTokens(
             primary: RGBA(hex: 0xF5F5F7),
             secondary: .white(0.60),
-            secondaryHighContrast: .white(0.75),
-            tertiary: .white(0.45),
-            tertiaryHighContrast: .white(0.62)
+            secondaryHighContrast: .white(0.75)
         ),
         status: StatusTokens(
             success: RGBA(hex: 0x4ADE80),
@@ -133,9 +131,6 @@ extension Theme {
             reducedCrossfade: 0.2
         ),
         elevation: ElevationTokens(
-            card: ShadowToken(color: .black(0.40), radius: 12, y: 8),
-            raised: ShadowToken(color: .black(0.50), radius: 16, y: 16),
-            hero: ShadowToken(color: .black(0.45), radius: 20, y: 16),
             accentGlow: ShadowToken(color: .white(0.38), radius: 11, y: 8),
             raisedScale: 1.02
         )

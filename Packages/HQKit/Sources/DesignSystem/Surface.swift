@@ -14,8 +14,11 @@ public enum HQSurfaceKind: CaseIterable, Sendable {
     case inset
 }
 
-/// A "smoked" surface: a soft white fill, a hairline edge and a shadow.
+/// A "smoked" surface: a soft white fill and a hairline edge.
 /// Under Reduce Transparency it's opaque; under Increase Contrast the edge is strong.
+///
+/// It casts no shadow. On the dark canvas a shadow barely showed, yet it nearly doubled the time the system took
+/// to draw a scroll's slowest frames (ADR 0022).
 public struct HQSurface: View {
     private let kind: HQSurfaceKind
     private let cornerRadius: CGFloat?
@@ -29,7 +32,6 @@ public struct HQSurface: View {
 
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let shadow = self.shadow
         shape
             .fill(fillStyle)
             .overlay {
@@ -41,7 +43,6 @@ public struct HQSurface: View {
                 }
             }
             .overlay { shape.strokeBorder(stroke, lineWidth: 1) }
-            .shadow(color: shadow?.color.color ?? .clear, radius: shadow?.radius ?? 0, y: shadow?.y ?? 0)
             // The glow changes color with the canvas, at the same pace.
             .animation(style.animation(.canvas), value: phase)
     }
@@ -78,15 +79,6 @@ public struct HQSurface: View {
             )
         case .raised, .hero:
             return AnyShapeStyle(stroke.raised.color)
-        }
-    }
-
-    private var shadow: ShadowToken? {
-        switch kind {
-        case .card: style.theme.elevation.card
-        case .raised: style.theme.elevation.raised
-        case .hero: style.theme.elevation.hero
-        case .inset: nil
         }
     }
 }

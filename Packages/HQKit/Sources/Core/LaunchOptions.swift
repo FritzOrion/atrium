@@ -21,6 +21,8 @@ public struct LaunchOptions: Equatable, Sendable {
     /// A made-up state for the encryption screens, such as `ready` or `code` (`EncryptionDemo`). With it, HQ
     /// never touches the keychain or the owner's database.
     public var encryption: String?
+    /// Runs the smoothness tour (`SmoothnessTour`), which `make hitches` records.
+    public var runsTour: Bool
 
     public init(
         dayPhase: DayPhase? = nil,
@@ -31,7 +33,8 @@ public struct LaunchOptions: Equatable, Sendable {
         link: String? = nil,
         opensPalette: Bool = false,
         usesGenericOwner: Bool = false,
-        encryption: String? = nil
+        encryption: String? = nil,
+        runsTour: Bool = false
     ) {
         self.dayPhase = dayPhase
         self.reduceTransparency = reduceTransparency
@@ -42,6 +45,7 @@ public struct LaunchOptions: Equatable, Sendable {
         self.opensPalette = opensPalette
         self.usesGenericOwner = usesGenericOwner
         self.encryption = encryption
+        self.runsTour = runsTour
     }
 
     /// Launch arguments land in the argument domain of `UserDefaults.standard`.
@@ -55,7 +59,8 @@ public struct LaunchOptions: Equatable, Sendable {
             link: defaults.string(forKey: "HQLink"),
             opensPalette: defaults.bool(forKey: "HQOpenPalette"),
             usesGenericOwner: defaults.bool(forKey: "HQGenericOwner"),
-            encryption: defaults.string(forKey: "HQEncryption")?.lowercased()
+            encryption: defaults.string(forKey: "HQEncryption")?.lowercased(),
+            runsTour: defaults.bool(forKey: "HQTour")
         )
     }
 

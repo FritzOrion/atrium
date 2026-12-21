@@ -58,7 +58,8 @@ public struct HQPhaseSwitch: View {
         } label: {
             label(phase, showsTitle: showsTitle)
                 .font(.hq(.callout).weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? style.textPrimary : style.textSecondary)
+                // The switch is glass, where plain secondary text measured under 4.5:1 (spike C3).
+                .foregroundStyle(isSelected ? style.textPrimary : style.textSecondaryOnFill)
                 .lineLimit(1)
                 .padding(.horizontal, 11)
                 .frame(minWidth: showsTitle ? nil : metrics.minimumHitTarget, minHeight: metrics.segmentHeight)

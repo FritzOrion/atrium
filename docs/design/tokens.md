@@ -62,8 +62,7 @@ Each palette also has a `glow` for the Today hero's soft radial light: dawn `#FF
 | `separator` | white 12% | Dividers |
 | `text.primary` | `#F5F5F7` | ≥ 11:1 on all cards |
 | `text.secondary` | white 60% (75% under Increase Contrast) | ≥ 5.4:1 |
-| `text.secondaryOnFill` | white 75% | Secondary text on anything brighter than a card: chips, badges, controls |
-| `text.tertiary` | white 45% (62% under Increase Contrast) | Large or non-essential text only, such as shortcut hints. Never headers or labels. |
+| `text.secondaryOnFill` | white 75% | Secondary text on anything brighter than a card: chips, badges, controls, and glass, which brightens what's under it |
 | `surface.selection` | white 14% (21% under Increase Contrast) | The selected sidebar row, palette row or switch segment, as in the mockup |
 | `status.success` / `warning` / `danger` / `info` | `#4ADE80` / `#FBBF24` / `#FF6B6B` / `#60A5FA` | Always paired with an icon shape. `danger` is ≈ 4.5:1 on the worst card, so use it for icons, badges and larger text. |
 
@@ -193,11 +192,13 @@ There's an in-app "Full / Minimal / Off" setting.
 Never use haptics for passive data changes.
 
 ## 8. Elevation
-In dark mode, shadows alone don't show elevation. Lift comes from luminance plus the stroke. (SwiftUI's shadow radius is about half a CSS blur.)
-- **Card:** `surface.card` + hairline + shadow (black 40%, radius 12, y 8).
-- **Raised or dragged:** white 9% fill + `stroke.raised` + shadow (black 50%, radius 16, y 16) + scale 1.02.
-- **Hero:** `surface.hero` + `stroke.raised` + shadow (black 45%, radius 20, y 16).
-- **Primary button:** a glow in its own fill color at 38% (radius 11, y 8), only while enabled.
+In dark mode, shadows don't show elevation. Lift comes from luminance plus the stroke, so surfaces cast no shadow.
+
+Spike C3 measured it ([ADR 0022](../decisions/0022-legible-and-smooth-glass.md)). On the dark canvas, the cards' shadows changed pixels by at most 6 of 255 steps, with translucent cards and with opaque ones under Reduce Transparency. Yet they nearly doubled the time the system took to draw a scroll's slowest frames.
+- **Card:** `surface.card` + hairline.
+- **Raised or dragged:** white 9% fill + `stroke.raised` + scale 1.02.
+- **Hero:** `surface.hero` + `stroke.raised`.
+- **Primary button:** a glow in its own fill color at 38% (radius 11, y 8), only while enabled. (SwiftUI's shadow radius is about half a CSS blur.)
 
 ## 9. Accessibility checklist (every theme, every screen)
 - [ ] **Accessibility settings:**
@@ -206,7 +207,7 @@ In dark mode, shadows alone don't show elevation. Lift comes from luminance plus
   - Reduce Transparency switches to opaque fills and a solid canvas.
   - Increased contrast switches to strong strokes and increased-contrast accents.
 - [ ] **Contrast:**
-  - Text meets ≥ 4.5:1 at ≤ 17 pt, and ≥ 3:1 at ≥ 18 pt or bold. Aim for 7:1 on small custom text.
+  - Text meets ≥ 4.5:1, or ≥ 3:1 when it is large (≥ 18 pt, or ≥ 14 pt bold). Aim for 7:1 on small custom text.
   - Interactive boundaries meet ≥ 3:1 under Increase Contrast.
 - [ ] **Glass:**
   - No text sits directly on glass over unpredictable imagery without a scroll-edge effect or dimming.

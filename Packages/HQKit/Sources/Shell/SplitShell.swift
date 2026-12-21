@@ -169,10 +169,10 @@ private struct SearchPillLabel: View {
                 #if os(macOS)
                 Text("⌘K")
                     .font(.hq(.callout))
-                    .foregroundStyle(style.textTertiary)
                 #endif
             }
-            .foregroundStyle(style.textSecondary)
+            // The field sits on the toolbar's glass, so it uses the on-fill shade (spike C3).
+            .foregroundStyle(style.textSecondaryOnFill)
             .frame(width: width)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Search or ask")

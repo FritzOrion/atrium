@@ -32,6 +32,7 @@ struct LaunchOptionsTests {
             defaults.set(true, forKey: "HQOpenPalette")
             defaults.set(true, forKey: "HQGenericOwner")
             defaults.set("Code", forKey: "HQEncryption")
+            defaults.set("YES", forKey: "HQTour")
 
             let options = LaunchOptions(defaults: defaults)
             #expect(options.dayPhase == .evening)
@@ -43,6 +44,7 @@ struct LaunchOptionsTests {
             #expect(options.opensPalette)
             #expect(options.usesGenericOwner)
             #expect(options.encryption == "code")
+            #expect(options.runsTour)
         }
     }
 

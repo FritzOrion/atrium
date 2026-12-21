@@ -1,6 +1,6 @@
 # HQ developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	snapshots shot shots signin-test-app lint format check
+	snapshots shot shots contrast hitches signin-test-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -87,6 +87,21 @@ shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SH
 
 shots: build-ios ## Screenshot every phase and accessibility mode on iPhone and iPad
 	scripts/shots.sh
+
+# Reads the text in the screenshots and measures it from the pixels, glass included (spike C3). It lists
+# lines to look at; some are exempt, such as disabled buttons (see the top of scripts/contrast.swift).
+contrast: ## List the words in `make shots`' images that measure under 4.5:1
+	@mkdir -p build
+	xcrun swiftc -O scripts/contrast.swift -o build/contrast
+	build/contrast --json build/contrast.json build/shots/*.png
+
+# Spike C3 (ADR 0022): Instruments records the smoothness tour in a Release build, which runs as the owner's
+# copy does, built for this Mac only. HQ's window comes to the front for about a minute, so leave the Mac
+# alone while it records.
+hitches: gen ## Record the smoothness tour on the Mac and report its hitches (HQ comes to the front)
+	xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -configuration Release ONLY_ACTIVE_ARCH=YES \
+		-derivedDataPath build/Release -destination 'platform=macOS' build
+	scripts/hitches.sh build/Release/Build/Products/Release/HQ.app $(ARGS)
 
 # Spike C1's 30-day sign-in test runs in a copy of the Mac app with its own bundle ID, name and link scheme
 # (ADR 0020), so its saved sign-ins live apart from HQ's and rebuilding HQ can't touch them. It's ad-hoc

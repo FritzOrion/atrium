@@ -43,7 +43,7 @@ private struct AgendaSample: View {
                             VStack(alignment: .trailing, spacing: spacing.xxSmall) {
                                 Text(event.start).font(.hq(.callout).weight(.semibold))
                                     .foregroundStyle(style.textPrimary)
-                                Text(event.end).font(.hq(.footnote)).foregroundStyle(style.textTertiary)
+                                Text(event.end).font(.hq(.footnote)).foregroundStyle(style.textSecondary)
                             }
                         }
                         .monospacedDigit()
@@ -107,8 +107,8 @@ private struct TopThreeSample: View {
             VStack(alignment: .leading, spacing: spacing.xxSmall) {
                 Text(title)
                     .font(.hq(.body).weight(.semibold))
-                    .foregroundStyle(isDone ? style.textTertiary : style.textPrimary)
-                    .strikethrough(isDone, color: style.textTertiary)
+                    .foregroundStyle(isDone ? style.textSecondary : style.textPrimary)
+                    .strikethrough(isDone, color: style.textSecondary)
                 Text(detail)
                     .font(.hq(.callout))
                     .foregroundStyle(isDue ? style.accent(.important) : style.textSecondary)

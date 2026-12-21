@@ -658,7 +658,7 @@ Two adjustments on top of that:
 *Research: `hq-ux-design.md` §1, §9 · Mockup: [`dashboard-mockup.html`](design/dashboard-mockup.html) · Tokens: [`tokens.md`](design/tokens.md)*
 
 - **Liquid Glass only on the chrome:** the sidebar, toolbars, tab bar, ⌘K palette and inspector. Apple's guidance and legibility testing both say glass on content hurts readability.
-- **Content sits on "smoked glass" cards:** a 6–9% white fill, a hairline edge and a soft shadow, over a **dark living gradient**.
+- **Content sits on "smoked glass" cards:** a 6–9% white fill and a hairline edge, over a **dark living gradient**. Under Reduce Transparency the cards turn opaque. No card casts a shadow ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
 - **The background shifts with the time of day:** dawn, day, dusk and night. It's always very dark, and nothing moves behind text.
 - **Module colors.** Each module has an accent color, used for its icon, selection and charts:
 
@@ -815,7 +815,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 |---|---|---|---|
 | C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
 | C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both ([ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)) | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
-| C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
+| C3 | Is dark glass legible and smooth at 120 fps? ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)) | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
 | C5 | Is SQLiteData + CloudKit sync reliable across 3 devices, with personal content encrypted before sync (ADR 0013)? | 0 | No loss in conflict tests; search < 50 ms over 50k items; CloudKit holds only ciphertext and metadata |
 | C6 | Agent toolchain: build → screenshot loop | 0 | Change → verified screenshot in < 3 min |
@@ -842,6 +842,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 - **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
 - **B2 on paper: go.** Google's rules for AI tools apply to HQ from Phase 3, and HQ meets them at no cost. Google doesn't say whether personal accounts are covered, so HQ assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
 - **C1 is built, and its 30-day test starts when the owner signs in.** ChatGPT and Claude run in tabs, each with its own saved sign-in on the device, kept out of iPhone and iPad backups. HQ never scripts the pages. Google's sign-in is refused with an explanation, so the owner signs in with email or Apple. A separate Mac copy, "HQ Sign-in Test", measures how long each sign-in lasts ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). iPhone and iPad testing needs the Apple Developer Program.
+- **C3: the glass is legible, and cards no longer cast shadows,** which the owner approved. Text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider, now that secondary text on glass uses the on-fill shade. On the Mac, the cards' shadows barely showed on the dark canvas, yet they nearly doubled the system's time to draw a scroll's slowest frames. Without them, scrolling the Design Gallery at 120 Hz still came to 8.3–16.6 ms of hitches a second (2.8–8.3 under Reduce Transparency), over the 5 ms budget, where a plain list had none: the system and the GPU take twice as long over each of HQ's frames. That, opening ⌘K and changing the time of day are fixed before Phase 1 ships. Hitches on iPhone and iPad need a device ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
 
 ---
 
@@ -861,6 +862,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 - Module switch ≤ 100 ms (p95).
 - Dashboard first paint ≤ 150 ms.
 - No main-thread hangs over 250 ms.
+- Scrolling: under 5 ms of hitches per second (`make hitches` on the Mac). Apple's current guide calls 10 or less good, so this is stricter.
 - Memory < 300 MB, excluding web views.
 
 **Process:**
@@ -941,6 +943,7 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that HQ never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
 | **D23** | Voice (20 Dec 2026) | **Talk in the first Notes and Journal release:** speech is transcribed on the device, and your words appear as you speak. **The first News release reads the brief aloud** and learns from your feedback, with a page that shows what it learned, where you can edit it | This plan ([§5.3](#53-tasks--notes), [§5.9](#59-news), [§5.12](#512-journal)) |
 | **D24** | The note and journal editor (spike C2) | **Tiptap in a web view, on the Mac, iPhone and iPad.** Both looked right to the owner, who chose by performance: on the Mac Tiptap opened long notes in half the time, and it's the only one of the two that runs on the iPhone. HQ's own page may talk to Swift, and vendor pages stay unscripted | [0021](decisions/0021-tiptap-for-notes-and-journal.md) |
+| **D25** | Legible and smooth glass (spike C3) | **Keep glass on the chrome and smoked cards on the content.** Secondary text on glass uses the on-fill shade. Surfaces cast no shadow: it barely showed, yet it nearly doubled the system's time to draw a scroll's slowest frames. `make contrast` and `make hitches` keep both measured | [0022](decisions/0022-legible-and-smooth-glass.md) |
 
 ---
 
