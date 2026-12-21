@@ -1,6 +1,6 @@
 # HQ: Product & Build Plan
 
-**v1.1 · approved 17 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here.
+**v1.2 · approved 17 Dec 2026, with voice added on 20 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
 
 This plan is built from 11 research reports, about 95,000 words with several hundred cited sources. The reports quote the owner's personal context, so they stay in the gitignored `private/research/` folder and aren't published ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)). Report names below (e.g. `tech-client.md`) refer to that folder. Where the reports disagreed, this plan settles it and says so.
 
@@ -197,6 +197,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 **Notes**
 - **MVP:**
   - A rich editor backed by Markdown: headings, lists, checklists, code, tables, images and slash commands.
+  - **Talk:** speak a note in. Your words appear as you speak, transcribed on the device (D23).
   - Folders and nested tags.
   - `[[links]]` to any HQ item, with backlinks, and a daily note.
   - Version history, Markdown export, and import from Apple Notes and Obsidian.
@@ -314,10 +315,16 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **Transparency:** "Why you're seeing this," and 10–20% of slots reserved for stories outside your bubble.
   - **Story cards:** a neutral headline, cited key points, "why it matters" and the source stack.
   - **A finite morning brief on the dashboard.**
+  - **A spoken brief** (D23):
+    - A natural voice reads the brief and names its sources.
+    - While you listen: more like this, less like this, and skip. Skipping with headphones counts too.
+    - It learns from what you read and hear: what you finish, skip, replay or open. Your own choices always outrank what it learns, and learned weights halve about every 30 days.
+    - A "What HQ has learned" page shows the whole taste profile. You can edit any of it or switch learning off.
+    - Apple's built-in voices first. A cloud voice (about $2–4 a month) is decided in Phase 5, after the owner hears both.
   - **Reading:** reader mode, save, and highlights → Notes.
   - **Assistant and spending:** assistant news tools and a spending cap.
   - **Export** to OPML and JSON.
-- **V2:** newsletters, a perspectives/Blindspot view, an audio briefing, story timelines, YouTube and podcasts, news before meetings, and an evening edition.
+- **V2:** newsletters, a perspectives/Blindspot view, story timelines, YouTube and podcasts, news before meetings, and an evening edition.
 - **Later:** interactive audio Q&A, local news, sports and stocks, and translation.
 
 ### 5.10 Workouts (gym and health)
@@ -373,7 +380,11 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **Daylio and Bearable:** Year in Pixels and correlations.
 - **MVP:**
   - **Capture anywhere,** with autosave and offline support.
-  - **A rich editor** with photos, audio (transcribed on the device), location and weather.
+  - **A rich editor** with photos, audio, location and weather.
+  - **Talk:** talk out loud to journal (D23).
+    - Your words appear as you speak, transcribed on the device.
+    - The on-device model can tidy them (paragraphs, punctuation, filler words), and shows the changes before anything is replaced.
+    - Keeping the recording is optional. A kept recording is encrypted with the entry.
   - **A 10-second check-in:** pleasantness × energy → a precise emotion word → context. It's mirrored to Apple Health's State of Mind, so Apple Watch mood logs flow in too.
   - **Templates:** morning and evening, an evening review fed by the planner's shutdown, a CBT thought record, a weekly reflection and free writing.
   - **Organization:** multiple journals, tags, people and places, search, a calendar view and On This Day.
@@ -474,7 +485,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - **Swift 6** language mode, set explicitly; Xcode's template defaults to 5.
 - **Code layout:**
   - **One local Swift package, `HQKit`.**
-    - Platform targets: Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor.
+    - Platform targets: Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor, Voice.
     - One target per feature module.
     - **Feature modules never import each other.** They talk through the module contract and the link graph.
   - **Thin app targets:** HQ, HQWidgets, HQShare, plus HQWatch later.
@@ -489,6 +500,9 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - Full-text search (FTS5), a content-addressed file store, and revision history for long text.
   - Schema rules: UUID keys, no UNIQUE constraints, additive migrations only, last-writer-wins per field.
 - **Rich text.** Short fields use the native editor. Notes and Journal use whichever wins a **bake-off** between native TextKit 2 and Tiptap in a web view (spike C2). Either way, content is stored as portable blocks plus plain text for search.
+- **Voice** (D23), one shared component:
+  - **Speech in:** Apple's on-device speech recognition (`SpeechAnalyzer`) for Talk in Notes, Journal and capture. It's unavailable on watchOS, so the Watch's voice notes are transcribed on the iPhone or Mac.
+  - **Speech out:** the News brief, read by Apple's built-in voices or an optional cloud voice.
 - **Email rendering:** a locked-down web view with scripts off, remote content blocked and sanitized HTML, shown on a "paper" card.
 - **ChatGPT and Claude tabs:** web views, each with its own persistent data store ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)).
 - **On-device AI:** Apple's Foundation Models framework.
@@ -566,7 +580,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 /                         public GitHub repo with no personal data (ADR 0001)
 ├── App/                  thin app targets: HQ, HQWidgets, HQShare, (HQWatch)
 ├── Packages/HQKit/       Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
-│                         Integrations, AI, WebEmbedding, Editor, Features/<Module>…,
+│                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract
 ├── web/                  only if the Tiptap editor wins the bake-off
@@ -713,7 +727,7 @@ Scope:
   - **Today dashboard v1:** the hero modes, core cards, edit mode and the on-device AI Brief.
   - Capture everywhere: the palette, hotkey, share sheet, widgets and App Intents.
   - Local alerts and Important v1.
-- **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), the ChatGPT and Claude tabs' final design (spike C1 built them plainly), the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
+- **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), Talk in both (D23), the ChatGPT and Claude tabs' final design (spike C1 built them plainly), the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
 
 Exit criteria:
 - You use HQ as your only task, planner and journal app for 2 weeks.
@@ -768,15 +782,15 @@ Exit criteria:
 - Test timing jitter is under 2 ms.
 - The resilience view goes live after 30 days of check-ins.
 
-**Phase 5: Booking & News** · *goal: people can book you; a 5-minute morning news brief*
+**Phase 5: Booking & News** · *goal: people can book you; a 5-minute morning news brief to read or hear*
 
 Scope:
 - Booking pages on your domain.
-- The news pipeline and morning brief.
+- The news pipeline and the morning brief, read or spoken, learning from your feedback (D23).
 
 Exit criteria:
 - A test booking lands on the right calendar with no conflicts.
-- The brief takes ≤ 5 minutes to read.
+- The brief takes ≤ 5 minutes to read or hear.
 - After 2 weeks you rate at least 70% of stories as useful.
 
 **Phase 6: Depth** · *goal: the V2 list*
@@ -785,7 +799,7 @@ Scope:
 - An Apple Watch app.
 - The insights engine.
 - The V2 features of every module.
-- Voice.
+- Voice conversations: the assistant's voice mode, a spoken evening review, and asking questions about the news brief.
 - The remote connector.
 - Extra modules in the order you rank them.
 
@@ -800,7 +814,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | ID | Question | Phase | Done when (fallback) |
 |---|---|---|---|
 | C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
-| C2 | Editor bake-off: native TextKit 2 vs Tiptap | 0 | Checklist passes, plus the owner's "feel" test (fallback: hybrid) |
+| C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
 | C5 | Is SQLiteData + CloudKit sync reliable across 3 devices, with personal content encrypted before sync (ADR 0013)? | 0 | No loss in conflict tests; search < 50 ms over 50k items; CloudKit holds only ciphertext and metadata |
@@ -899,7 +913,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 
 The owner accepted every recommendation on 17 Dec 2026 ("go with your recommendations"). Architectural decisions have ADRs in [`decisions/`](decisions/README.md). Owner-specific answers, such as which plans and account types they have, are recorded privately.
 
-D17 onward record what the spikes found, for the owner's review.
+D17 onward record what the spikes found, and later scope changes, for the owner's review.
 
 | # | Decision | Choice | Record |
 |---|---|---|---|
@@ -925,6 +939,7 @@ D17 onward record what the spikes found, for the owner's review.
 | **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether HQ was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
 | **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
 | **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that HQ never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
+| **D23** | Voice (20 Dec 2026) | **Talk in the first Notes and Journal release:** speech is transcribed on the device, and your words appear as you speak. **The first News release reads the brief aloud** and learns from your feedback, with a page that shows what it learned, where you can edit it | This plan ([§5.3](#53-tasks--notes), [§5.9](#59-news), [§5.12](#512-journal)) |
 
 ---
 
@@ -938,7 +953,7 @@ No answers needed now. I'll ask again at the start of each phase.
   - **Habits:** which should auto-complete (e.g., workout ≥ 30 min, sleep ≥ 7 h)?
   - **Interface:** which 2 iPhone tabs to pin; colored or monochrome sidebar icons; your preferred capture hotkey (do you use Raycast or Alfred?).
   - **Devices:** which iPhone and iPad models? On-device AI needs Apple Intelligence hardware.
-  - **Journal:** helplines country and a trusted person for the safety plan; AI tone (warm coach, neutral mirror or Socratic).
+  - **Journal:** helplines country and a trusted person for the safety plan; AI tone (warm coach, neutral mirror or Socratic); whether Talk keeps recordings by default.
 - **Phase 2:**
   - What may the assistant do without asking (e.g., log a habit)?
   - How do you sign in to ChatGPT and Claude today?
@@ -958,7 +973,7 @@ No answers needed now. I'll ask again at the start of each phase.
 - **Phase 5:**
   - **Booking:** who books you, which video tools you use, and whether work busy time should block personal slots.
   - **News interests:** your top interests, must-read sources and never-show topics.
-  - **News scope:** politics or a perspectives view, paid subscriptions (NYT, WSJ, FT), newsletters, and an audio brief.
+  - **News scope:** politics or a perspectives view, paid subscriptions (NYT, WSJ, FT), newsletters, and the brief's voice (Apple's built-in or a cloud voice).
 - **Phase 6:**
   - Rank the extra modules ([§6](#6-suggested-extra-modules)).
   - Which questions insights should answer (sleep → focus? training → mood?).

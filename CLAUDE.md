@@ -44,7 +44,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Outside services** (web searches, APIs, issue trackers) never get the owner's details.
 
 ## Status (update at every milestone)
-- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.1). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
+- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.2, with voice added 2026-12-20). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
 - **Done in Phase 0:**
   - the toolchain (XcodeGen, `make`, swift-format)
   - design system v1 and the Design Gallery
@@ -104,7 +104,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
-    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding` and `Editor`.
+    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding`, `Editor` and `Voice`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
     - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites HQ shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
     - **Portable targets** (today `Core`, `Sealing` and `EmbeddedSites`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. Linux's Foundation lacks some newer shortcuts, such as `URL.applicationSupportDirectory`, so portable code uses the `FileManager` forms. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
