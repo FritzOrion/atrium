@@ -66,7 +66,7 @@ struct Envelope: Equatable {
     private static let maximumTextLength =
         SealedFormat.version.utf8.count + 1 + 2 * KeyID.byteCount + 1 + 4 * ((maximumBoxLength + 2) / 3)
 
-    /// Whether `part` names some version of the format: `atrium` and a number without leading zeros.
+    /// Whether `part` names some version of the format: `hq` and a number without leading zeros.
     private static func isVersion(_ part: Substring) -> Bool {
         guard part.hasPrefix("hq") else { return false }
         let number = part.dropFirst(2).utf8

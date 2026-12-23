@@ -2,7 +2,6 @@ import DesignSystem
 import ModuleKit
 import SwiftUI
 
-/// Scene identifiers.
 public enum AtriumSceneID {
     public static let main = "main"
 }

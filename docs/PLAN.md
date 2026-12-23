@@ -444,7 +444,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 ```
 ┌──────────── Your devices ────────────┐   private iCloud   ┌──────────── Your iCloud ───────────┐
-│ Atrium for Mac · iPhone · iPad (SwiftUI)  │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
+│ Atrium: Mac · iPhone · iPad (SwiftUI) │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
 │ local SQLite = source of truth        │                    │ journal (encrypted before upload),  │
 │ on-device AI · widgets · App Intents  │                    │ workouts, brain, AI chats, settings │
 │ Apple Health (iPhone only)            │                    └─────────────────────────────────────┘
@@ -454,7 +454,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
         │                ┌──────────────┐
         │                │  Anthropic   │  (+ OpenAI if you use GPT in the assistant)
         ▼                └──────────────┘
-┌──────────── Atrium companion server (Fly.io · TypeScript) ─────────────┐
+┌──────────── Atrium companion server (Fly.io · TypeScript) ──────────┐
 │ token vault (Cloud KMS) · mail watchers · email triage · booking    │
 │ news pipeline · scheduler · push (APNs) · encrypted health relay    │
 │ (later) remote MCP connector                                        │
@@ -579,7 +579,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ```
 /                         public GitHub repo with no personal data (ADR 0001)
 ├── App/                  thin app targets: Atrium, AtriumWidgets, AtriumShare, (AtriumWatch)
-├── Packages/AtriumKit/       Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
+├── Packages/AtriumKit/   Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
 │                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract
@@ -976,7 +976,7 @@ No answers needed now. I'll ask again at the start of each phase.
   - **Training:** your goals, kg or lb, equipment, and whether you use RPE/RIR.
   - **Watch:** which model, and do you sleep with it?
   - **Brain training:** which outside program you use, and how often.
-  - **Measurement:** is about 3 minutes a day plus 12 a week acceptable? Do you want PAtrium-9/GAD-7?
+  - **Measurement:** is about 3 minutes a day plus 12 a week acceptable? Do you want PHQ-9/GAD-7?
 - **Phase 5:**
   - **Booking:** who books you, which video tools you use, and whether work busy time should block personal slots.
   - **News interests:** your top interests, must-read sources and never-show topics.

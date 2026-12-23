@@ -29,7 +29,6 @@ public struct SealedMirror: Sendable {
     /// The synced tables, each after the tables it refers to.
     public let tables: [SyncedTable]
 
-    /// - Parameter tables: The synced tables, each after the tables it refers to.
     public init(_ tables: [SyncedTable]) {
         self.tables = tables
     }

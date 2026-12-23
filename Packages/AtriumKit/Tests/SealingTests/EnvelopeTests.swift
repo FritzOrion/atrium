@@ -44,7 +44,7 @@ struct EnvelopeTests {
         "hq1.0123abcd.\(encodedBox.prefix(8))\n\(encodedBox.dropFirst(8))",
         "hq1.0123abcd.\(Data(repeating: 0xFF, count: 30).base64EncodedString().replacingOccurrences(of: "/", with: "_"))",
         " hq1.0123abcd.\(encodedBox)",
-        "Atrium1.0123abcd.\(encodedBox)",
+        "HQ1.0123abcd.\(encodedBox)",
         "hq01.0123abcd.\(encodedBox)",
         "hq.0123abcd.\(encodedBox)",
         // Base64 with stray bits after the last byte: other spellings of the same bytes.
