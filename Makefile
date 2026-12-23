@@ -117,8 +117,14 @@ signin-test-app: gen ## Build the Mac sign-in test app (spike C1) into ~/Applica
 	ditto build/SignInTest/Build/Products/Release/HQ.app "$(SIGNIN_TEST_APP)"
 	@echo "Built $(SIGNIN_TEST_APP)"
 
-lint: ## Check formatting with swift-format
+# The `.shadow` modifier gives every layer inside a view a shadow of its own (ADR 0022). A shape style's shadow,
+# `.fill(color.shadow(.drop(...)))`, falls from that one shape, so the check lets `.shadow(.` through.
+lint: ## Check formatting with swift-format, and that no view takes the .shadow modifier
 	xcrun swift-format lint --recursive --strict $(SWIFT_SOURCES)
+	@if grep -rn -E '\.shadow\(([^.]|$$)' $(SWIFT_SOURCES); then \
+		echo "No view takes the .shadow modifier (ADR 0022). It shadows each layer inside the view, the text too, and scrolling past those shadows made frames late. Give a shape's fill a drop shadow instead, as the primary button does." >&2; \
+		exit 1; \
+	fi
 
 format: ## Reformat the Swift code with swift-format
 	xcrun swift-format format --recursive --in-place $(SWIFT_SOURCES)

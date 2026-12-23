@@ -14,7 +14,9 @@
 //
 // Instruments records only the frames the screen shows. While HQ's window is covered, or the Mac is locked or
 // asleep, it records almost none of HQ's frames, and then it finds almost no hitches either. So the report
-// counts HQ's frames during the scrolls, and it exits with 1 when there are too few to trust.
+// counts HQ's frames during the scrolls, and it exits with 1 when there are too few to trust. The count can
+// also come in low while the screen got every frame: in some recordings Instruments left up to 3 in 10 of HQ's
+// frames out of its updates, yet the system drew a new frame on nearly every refresh.
 //
 // The tour's clock gets 120 frames a second at most: on a faster display, it asked for the display's rate and
 // HQ still sent a frame every 8.3 ms. That display shows some frames twice, and Instruments counts each as a
@@ -211,7 +213,7 @@ print(
     "Scrolling: \(String(format: "%.1f", scrollSeconds)) s in \(scrolls.count) \(scrolls.count == 1 ? "scroll" : "scrolls"),",
     "\(scrollHitches.count) hitches,",
     "\(ms(ratio)) ms of hitches a second (budget: under \(ms(budget))).",
-    "HQ sent \(Int(frameRate.rounded())) frames a second.")
+    "Instruments recorded \(Int(frameRate.rounded())) of HQ's frames a second.")
 
 if scrolls.isEmpty {
     fail("No scrolls in the trace, so the scrolling budget wasn't measured.")

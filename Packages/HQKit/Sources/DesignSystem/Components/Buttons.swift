@@ -22,6 +22,7 @@ private struct HQPrimaryButton: View {
     var body: some View {
         let fill = style.rgba.fill(accent)
         let glow = style.theme.elevation.accentGlow
+        let glowColor = fill.opacity(isEnabled ? glow.color.alpha : 0).color
         configuration.label
             .font(.hq(.body).weight(.semibold))
             .foregroundStyle(style.onFill(accent))
@@ -31,7 +32,9 @@ private struct HQPrimaryButton: View {
             .frame(minHeight: style.theme.metrics.primaryButtonHeight)
             .background {
                 Capsule()
-                    .fill(fill.color)
+                    // The glow falls from the fill alone. A `.shadow` on the whole button gave each of its layers,
+                    // the label included, a shadow of its own, and scrolling past them made frames late (ADR 0022).
+                    .fill(fill.color.shadow(.drop(color: glowColor, radius: glow.radius, y: glow.y)))
                     .overlay {
                         // A thin top highlight, like light catching the edge.
                         Capsule()
@@ -46,7 +49,6 @@ private struct HQPrimaryButton: View {
                         }
                     }
             }
-            .shadow(color: fill.opacity(isEnabled ? glow.color.alpha : 0).color, radius: glow.radius, y: glow.y)
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed && !style.accessibility.reduceMotion ? 0.97 : 1)
             .animation(style.animation(.micro), value: configuration.isPressed)

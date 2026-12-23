@@ -198,7 +198,7 @@ Spike C3 measured it ([ADR 0022](../decisions/0022-legible-and-smooth-glass.md))
 - **Card:** `surface.card` + hairline.
 - **Raised or dragged:** white 9% fill + `stroke.raised` + scale 1.02.
 - **Hero:** `surface.hero` + `stroke.raised`.
-- **Primary button:** a glow in its own fill color at 38% (radius 11, y 8), only while enabled. (SwiftUI's shadow radius is about half a CSS blur.)
+- **Primary button:** a glow in its own fill color at 38% (radius 11, y 8), only while enabled. (SwiftUI's shadow radius is about half a CSS blur.) The glow is a drop shadow of the capsule's fill alone. The `.shadow` modifier would give the label and every other layer inside the button a shadow too, and that made gallery scrolls late ([ADR 0022](../decisions/0022-legible-and-smooth-glass.md#follow-up-what-slowed-scrolling)).
 
 ## 9. Accessibility checklist (every theme, every screen)
 - [ ] **Accessibility settings:**

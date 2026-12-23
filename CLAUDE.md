@@ -65,7 +65,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. HQ never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
-  - spike C3, legible and smooth glass ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)): text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider. Cards no longer cast a shadow, which barely showed on the dark canvas but nearly doubled the system's time to draw a scroll's slowest frames on the Mac. Scrolling at 120 Hz is still over budget (Next). `make contrast` and `make hitches` measure both.
+  - spike C3, legible and smooth glass ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)): text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider. Cards no longer cast a shadow, which barely showed on the dark canvas but nearly doubled the system's time to draw a scroll's slowest frames on the Mac. A follow-up found what still made gallery scrolls late at 120 Hz: the primary button's `.shadow` gave each layer inside the button a shadow of its own. Its glow is now a shadow of its fill alone, and scrolling met the budget in 14 of 16 recordings. `make contrast` and `make hitches` measure both.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. Data-layer step 4, which needs the Apple Developer Program:
@@ -77,7 +77,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
      - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
      - C2's feel test on iPhone and iPad, once a test app can be installed there
      - C3's follow-ups:
-       - scrolling the Design Gallery at 120 Hz: 8.3–16.6 ms of hitches a second against a budget of 5, because the system and the GPU take twice as long over each of HQ's frames as over a plain list's
+       - hitches as a scroll starts, which put 2 of 16 gallery recordings just over budget: the system took 7.3–9.5 ms to draw a scroll's first frames, in the old code too
        - opening ⌘K and changing the time of day, which still hitch on the Mac, where HQ's own work takes 7–9 ms a frame
        - hitches on iPhone and iPad, which need a device, so the Apple Developer Program
      - spikes C9 and C10
@@ -214,6 +214,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Liquid Glass on chrome only:** the sidebar, toolbars, tab bar, ⌘K palette and inspector.
 - **Content surfaces are "smoked" cards:** a white 6–9% fill and a hairline stroke, over a dark MeshGradient canvas (`canvas.base #07080C`) whose palette follows time of day.
   - No surface casts a shadow. On the dark canvas a shadow barely shows, yet it nearly doubled the system's time to draw a scroll's slowest frames ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)).
+  - No view takes the `.shadow` modifier, which gives each layer inside the view a shadow of its own, the text too. The gallery's 16 primary buttons had 48 such shadows, and they made its scrolls late. A glow is a shadow of one shape's fill, as the primary button's is: `.fill(color.shadow(.drop(...)))`. `make lint` refuses `.shadow(` but allows `.shadow(.`.
 - **Use semantic tokens from `DesignSystem`, never literals.** The `DesignSystem` target is the source of truth; [`docs/design/tokens.md`](docs/design/tokens.md) explains the values.
   - Spacing and sizes come from `theme.spacing` and `theme.metrics`. A size only one view needs gets a named constant.
   - Accent text on anything brighter than a card (a tint, a control, the hero) uses `accentOnTint`. Secondary text on a fill or on glass uses `secondaryOnFill`, because glass brightens whatever is under it ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)).
@@ -320,6 +321,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Release builds compile both Mac architectures unless `ONLY_ACTIVE_ARCH=YES`, which `make hitches` passes.
   - Instruments records only the frames the screen shows. While HQ's window is covered, or the Mac is locked or asleep, it records almost none of HQ's frames and finds no hitches. That spoiled 10 of 21 recordings in one day. So `make hitches` won't start on a locked Mac, the tour logs when its window is hidden, and the report refuses a recording with too few of HQ's frames.
   - The tour's frame clock asks for the display's full rate but gets 120 frames a second at most. A faster display then shows some frames twice, and Instruments counts each as a hitch. So the tour moves its window to a display of 120 Hz or less, if there is one, and the report won't judge the budget on a faster one.
+  - Compare builds within one session, alternating their recordings. The same build's GPU time varied by about 1.2 ms a frame between sessions, enough to move the old code's gallery scroll from 8.3–16.6 ms of hitches a second to 0–2.8.
+  - Instruments sometimes leaves up to 3 in 10 of HQ's frames out of its updates table, while the system still draws a new frame on nearly every refresh. Count the system's renders on HQ's display before believing HQ skipped frames.
 - **Formatting:** `make lint` must pass. `.swift-format` doesn't indent `#if` blocks.
   - It mangles an `#if` inside a modifier chain, so platform-specific modifiers go in a small `ViewModifier`.
   - Its `NeverForceUnwrap` rule skips only files that `import Testing`, so test support files import it too.
@@ -343,7 +346,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make contrast` | Lists the words in `make shots`' images that measure under 4.5:1, read from the pixels. WCAG exempts some of them, such as disabled buttons, so read the list. |
 | `make hitches` | Builds a Release copy for this Mac and records HQ's smoothness tour with Instruments, which takes about a minute with HQ's window in front. It reports the hitches in each step, and fails when scrolling goes over 5 ms of hitches a second. `ARGS="..."` passes launch arguments. |
 | `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "HQ Sign-in Test", into `~/Applications`. Its sign-ins live apart from HQ's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
-| `make lint` / `make format` | Checks or applies swift-format. |
+| `make lint` / `make format` | Checks or applies swift-format. `make lint` also refuses the `.shadow` modifier ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)). |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |
 
 Planned: `release`. **When a command starts working, add it here with a one-line description.**

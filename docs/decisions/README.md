@@ -53,4 +53,4 @@ What becomes easier or harder, what we must now do, and what would make us revis
 | [0019](0019-google-rules-for-ai-tools.md) | Google's rules for AI tools (spike B2, on paper) | Accepted (go; the live check is in Phase 3) |
 | [0020](0020-chatgpt-and-claude-tabs.md) | ChatGPT and Claude tabs (spike C1) | Accepted (built; the 30-day sign-in test starts when the owner signs in) |
 | [0021](0021-tiptap-for-notes-and-journal.md) | Tiptap for notes and the journal (spike C2) | Accepted (the feel test on iPhone and iPad waits for a test app there) |
-| [0022](0022-legible-and-smooth-glass.md) | Legible and smooth glass (spike C3) | Accepted (scrolling the Design Gallery at 120 Hz is still over budget, a follow-up) |
+| [0022](0022-legible-and-smooth-glass.md) | Legible and smooth glass (spike C3) | Accepted (scrolling fixed in a follow-up) |
