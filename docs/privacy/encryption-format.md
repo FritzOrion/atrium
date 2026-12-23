@@ -1,11 +1,11 @@
-# HQ's encryption format
+# Atrium's encryption format
 
-How HQ seals each synced value on the device before it goes to iCloud ([ADR 0017](../decisions/0017-encrypting-synced-data.md)), and how the recovery code locks a copy of its keys ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
+How Atrium seals each synced value on the device before it goes to iCloud ([ADR 0017](../decisions/0017-encrypting-synced-data.md)), and how the recovery code locks a copy of its keys ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
 
-The format is public on purpose. Its security rests on the key alone, so anyone with the key and this page could read their data without HQ.
+The format is public on purpose. Its security rests on the key alone, so anyone with the key and this page could read their data without Atrium.
 
 - **Versions:** `hq1` for sealed values, and `hqr1` for the locked copy of the keys
-- **Code:** `Packages/HQKit/Sources/Sealing`
+- **Code:** `Packages/AtriumKit/Sources/Sealing`
 - **Checked by:** `SealingTests`, against the [test vectors](#test-vectors). An independent implementation written from this page produced them: [`scripts/sealing-reference.py`](../../scripts/sealing-reference.py), in Python with pyca/cryptography.
 - **Frozen:** data in iCloud and codes on paper depend on this page. A change needs a new version, such as `hq2`.
 
@@ -69,7 +69,7 @@ hq1.<key ID>.<base64 of the nonce, the ciphertext and the tag>
 - A reader accepts only the exact text a writer makes. Another spelling of the same bytes is rejected.
 
 ## Opening a value
-1. **Read the text.** If its first part names another version, such as `hq2`, a newer HQ sealed it.
+1. **Read the text.** If its first part names another version, such as `hq2`, a newer Atrium sealed it.
 2. **Find the key.** If no key on the device has the value's key ID, the value waits until the key arrives.
 3. **Open the box** with the field's additional data.
    - If more than one key has that ID, try each. It happens only by chance, about once in 4 billion pairs of keys.
@@ -77,16 +77,16 @@ hq1.<key ID>.<base64 of the nonce, the ciphertext and the tag>
 4. **Read the plaintext.**
 
 ## The recovery code
-The recovery code unlocks a copy of the content keys that HQ keeps in iCloud. A device that can't get the keys from iCloud Keychain gets them back with it.
+The recovery code unlocks a copy of the content keys that Atrium keeps in iCloud. A device that can't get the keys from iCloud Keychain gets them back with it.
 
 - **The characters** are the 32 of Crockford's Base32: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. Each stands for its position, 0 to 31. There's no I, L, O or U, so nothing looks like 1 or 0.
 - **A code** is 28 characters:
   - The first 26 are random. Each is drawn uniformly from the 32 with the system's secure random generator, so a code holds 130 random bits.
   - The last 2 are check characters.
-- **HQ writes it** in 7 groups of 4, joined by hyphens, such as `0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX`.
+- **Atrium writes it** in 7 groups of 4, joined by hyphens, such as `0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX`.
 
 ### Check characters
-They catch a mistyped code before HQ tries it.
+They catch a mistyped code before Atrium tries it.
 - **The arithmetic** is in GF(32), the field of polynomials over GF(2) modulo x⁵ + x² + 1 (`0x25`):
   - Adding is XOR.
   - α is the polynomial x, the value 2. It generates every nonzero value.
@@ -113,7 +113,7 @@ They catch a mistyped code before HQ tries it.
 - **No slow password hash is needed.** The code is random, so slowing down each guess would add nothing.
 
 ## The locked copy of the keys
-HQ keeps one locked copy of the content keys in iCloud, as this text:
+Atrium keeps one locked copy of the content keys in iCloud, as this text:
 
 ```
 hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
@@ -135,16 +135,16 @@ hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
 - **Visible:** metadata ([ADR 0017, "What Apple can still see"](../decisions/0017-encrypting-synced-data.md#what-apple-can-still-see)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
 - **Not prevented:**
   - Someone who can write to the owner's iCloud database could put back an older value of the same field, which still opens. They can't make new values or move values between fields.
-  - They could also delete or replace the locked copy, so the owner's code no longer opens it. They still can't read the keys, and HQ shows it when the owner next checks the code.
+  - They could also delete or replace the locked copy, so the owner's code no longer opens it. They still can't read the keys, and Atrium shows it when the owner next checks the code.
   - Whoever has a recovery code and a saved copy of what it locked can read the keys inside. A new code doesn't change the keys, so it doesn't undo that. Only a new content key would ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
-- **Nonces:** random 12-byte nonces stay safe for about 4 billion (2³²) values per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), section 8.3). HQ seals a value each time a field is saved, so it would need over 100,000 saves a day for a century to get there. A new key starts the count again.
+- **Nonces:** random 12-byte nonces stay safe for about 4 billion (2³²) values per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), section 8.3). Atrium seals a value each time a field is saved, so it would need over 100,000 saves a day for a century to get there. A new key starts the count again.
 
 ## Test vectors
 They use:
 - **Content key:** the 32 bytes `00 01 02 … 1f`, whose key ID is `9170e41f`
 - **Nonce:** the 12 bytes `a0 a1 a2 … ab`
 
-The vectors reuse one nonce only so they can be repeated. HQ never reuses a nonce.
+The vectors reuse one nonce only so they can be repeated. Atrium never reuses a nonce.
 
 ### Sealed values
 For table `sealedNotes`, column `title` and row `6f9619ff-8b86-d011-b42d-00c04fc964ff`:

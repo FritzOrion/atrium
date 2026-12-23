@@ -1,4 +1,4 @@
-# HQ
+# Atrium
 
 A personal command center for Mac, iPhone and iPad. It brings these into one dark "glass & depth" app, with a **Today** dashboard as home:
 - AI chats
@@ -13,10 +13,12 @@ A personal command center for Mac, iPhone and iPad. It brings these into one dar
 - workouts
 - brain training
 
-HQ is built for a single owner. It isn't an App Store product.
+Atrium is built for a single owner. It isn't an App Store product.
 
 ## Status
-The plan was approved in December 2026, and Phase 0 (Foundations) is next. There's no app code yet.
+The plan was approved in December 2026, and Phase 0 (Foundations) is in progress. So far there's the app shell, the design system, the encrypted database layer, and an Assistant that shows ChatGPT and Claude in tabs. Most modules are still placeholders.
+
+The app was called HQ until [ADR 0023](docs/decisions/0023-rename-to-atrium.md), so older commits and decision records use that name.
 
 ## Read next
 | Doc | What |

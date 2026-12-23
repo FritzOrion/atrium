@@ -94,7 +94,7 @@ expect_block() {
 # --- Staged files --------------------------------------------------------------------------------
 
 new_repo
-stage README.md "Plain words about HQ."
+stage README.md "Plain words about Atrium."
 expect_pass "a clean file" --staged
 
 new_repo
@@ -160,7 +160,7 @@ forbidden=(
   private/plan.md .env .env.local config/.env Keys/AuthKey.p8 cert.p12 server.pem tls.key
   App.mobileprovision credentials.json google-credentials-prod.json client_secret_42.apps.json
   .claude/settings.local.json
-  Config/Private.xcconfig Dev.local.xcconfig id_ed25519 login.keychain-db .netrc data/hq.sqlite hq.db-wal
+  Config/Private.xcconfig Dev.local.xcconfig id_ed25519 login.keychain-db .netrc data/atrium.sqlite atrium.db-wal
 )
 for path in "${forbidden[@]}"; do
   new_repo
@@ -190,7 +190,7 @@ expect_block "a personal git name" "use the GitHub login" --staged
 
 new_repo
 git -C "$repo" config user.name "zedhollow42"
-stage README.md "Clone it from github.com/ZedHollow42/hq."
+stage README.md "Clone it from github.com/ZedHollow42/atrium."
 expect_block "the git login in a file" "or the git login" --staged
 
 new_repo
@@ -213,9 +213,9 @@ expect_block "a denylist with no terms" "denylist.txt is missing or empty" --sta
 new_repo
 rm "$repo/private/denylist.txt"
 stage a.md "x"
-export HQ_PRIVACY_ALLOW_NO_DENYLIST=1
+export ATRIUM_PRIVACY_ALLOW_NO_DENYLIST=1
 expect_pass "no denylist, explicitly allowed" --staged
-unset HQ_PRIVACY_ALLOW_NO_DENYLIST
+unset ATRIUM_PRIVACY_ALLOW_NO_DENYLIST
 
 # --- Commit messages -----------------------------------------------------------------------------
 
@@ -233,7 +233,7 @@ expect_pass "the co-author trailer" --message "$work/message"
 
 new_repo
 git -C "$repo" config user.name "zedhollow42"
-printf "Merge branch 'main' of github.com/zedhollow42/hq\n" >"$work/message"
+printf "Merge branch 'main' of github.com/zedhollow42/atrium\n" >"$work/message"
 expect_block "the git login in a message" "or the git login" --message "$work/message"
 
 # --- Pushes --------------------------------------------------------------------------------------

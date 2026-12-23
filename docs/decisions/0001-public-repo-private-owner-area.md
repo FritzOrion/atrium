@@ -1,6 +1,6 @@
 # 0001: Public repository, with personal data kept in a private folder
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0023](0023-rename-to-atrium.md): the public app name is Atrium.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 

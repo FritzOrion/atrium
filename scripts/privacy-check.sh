@@ -10,7 +10,7 @@
 #   - terms listed in private/denylist.txt (gitignored; one per line; any case), in file contents,
 #     file names, commit messages, git names and pushed branch names
 #   - the git name, which is the owner's GitHub login: commits carry it, but nothing else names it
-#   - private keys and the token formats of the services HQ uses (and a few common others)
+#   - private keys and the token formats of the services Atrium uses (and a few common others)
 #   - email addresses, except GitHub no-reply, example.com/.org/.net and noreply@anthropic.com
 #   - absolute home-directory paths such as /Users/<name>
 #   - files under private/, .env files, keys, keychains, credentials, local databases,
@@ -18,7 +18,7 @@
 #   - author or committer emails that aren't GitHub no-reply addresses
 #
 # Without a denylist (a fresh clone, a cloud session) it fails, since it can't check personal terms.
-# Restore private/denylist.txt, or set HQ_PRIVACY_ALLOW_NO_DENYLIST=1 where it can't exist.
+# Restore private/denylist.txt, or set ATRIUM_PRIVACY_ALLOW_NO_DENYLIST=1 where it can't exist.
 #
 # It can't read images: review screenshots and snapshot images yourself.
 # Never bypass it with --no-verify. Fix a false positive here, in a reviewed commit, with a test in
@@ -78,10 +78,10 @@ else
   : >"$denylist"
 fi
 if [[ ! -s "$denylist" ]]; then
-  if [[ "${HQ_PRIVACY_ALLOW_NO_DENYLIST:-}" == 1 ]]; then
+  if [[ "${ATRIUM_PRIVACY_ALLOW_NO_DENYLIST:-}" == 1 ]]; then
     printf 'privacy-check: warning: private/denylist.txt is missing or empty, so personal terms are not checked\n' >&2
   else
-    fail "private/denylist.txt is missing or empty, so personal terms can't be checked. Restore it, or set HQ_PRIVACY_ALLOW_NO_DENYLIST=1 where it can't exist (see CLAUDE.md)."
+    fail "private/denylist.txt is missing or empty, so personal terms can't be checked. Restore it, or set ATRIUM_PRIVACY_ALLOW_NO_DENYLIST=1 where it can't exist (see CLAUDE.md)."
   fi
 fi
 

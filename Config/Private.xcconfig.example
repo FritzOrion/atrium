@@ -1,13 +1,13 @@
 // Copy to Config/Private.xcconfig (gitignored) and fill in. Never commit the copy.
 
 // The name on the Home Screen and in the menu bar, and the name used in greetings.
-// HQ_APP_DISPLAY_NAME = My HQ
-// HQ_OWNER_DISPLAY_NAME = Alex
+// ATRIUM_APP_DISPLAY_NAME = My Atrium
+// ATRIUM_OWNER_DISPLAY_NAME = Alex
 
 // A reverse-DNS prefix you control, for the bundle identifier.
-// HQ_BUNDLE_ID_PREFIX = com.example
+// ATRIUM_BUNDLE_ID_PREFIX = com.example
 
 // After joining the Apple Developer Program:
-// HQ_CODE_SIGN_STYLE = Automatic
-// HQ_CODE_SIGN_IDENTITY = Apple Development
-// HQ_DEVELOPMENT_TEAM = ABCDE12345
+// ATRIUM_CODE_SIGN_STYLE = Automatic
+// ATRIUM_CODE_SIGN_IDENTITY = Apple Development
+// ATRIUM_DEVELOPMENT_TEAM = ABCDE12345

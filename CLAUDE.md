@@ -1,9 +1,9 @@
-# CLAUDE.md: HQ
+# CLAUDE.md: Atrium
 
 Living guide for Claude (and any agent) working in this repo. **Keep it current.** See [Maintaining this file](#maintaining-this-file).
 
 ## What this is
-HQ is a personal, single-user command center for **Mac, iPhone and iPad** (Apple Watch later). It brings these into one sleek dark "glass & depth" app:
+Atrium is a personal, single-user command center for **Mac, iPhone and iPad** (Apple Watch later). It brings these into one sleek dark "glass & depth" app:
 - AI chats
 - journal
 - tasks & notes
@@ -33,52 +33,53 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - health, fitness, mood or brain-training data
   - device details
   - absolute paths containing a username
-- **The public app name is "HQ".** The owner's personal display name will come from gitignored config.
+- **The public app name is "Atrium"** ([ADR 0023](docs/decisions/0023-rename-to-atrium.md)). It was "HQ", which ADRs 0001 to 0022 still use. The owner's devices show the same name. Their first name, for greetings, comes from gitignored config.
 - **Fixtures, screenshots and snapshot images use made-up data only.** The check can't read images, so review them before committing.
 - **Hooks:**
   - Run `make bootstrap` once per clone.
   - The pre-commit, commit-msg and pre-push hooks run `scripts/privacy-check.sh`. It also checks file names and pushed branch names, and keeps the git login out of everything but commit authorship.
-  - It fails without `private/denylist.txt`. Only where that file can't exist (a cloud session) set `HQ_PRIVACY_ALLOW_NO_DENYLIST=1`, knowing personal terms then go unchecked.
+  - It fails without `private/denylist.txt`. Only where that file can't exist (a cloud session) set `ATRIUM_PRIVACY_ALLOW_NO_DENYLIST=1`, knowing personal terms then go unchecked.
   - **Never use `--no-verify`.** Fix a false positive in the script, in a reviewed commit, with a case in `scripts/test-privacy-check.sh` (`make test-scripts`).
 - **Commit identity:** the repo's local git config uses the owner's GitHub login and GitHub no-reply email. Don't change it.
 - **Outside services** (web searches, APIs, issue trackers) never get the owner's details.
 
 ## Status (update at every milestone)
-- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.2, with voice added 2026-12-20). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
+- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.3, with voice added 2026-12-20 and the name Atrium on 2026-12-22). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
 - **Done in Phase 0:**
   - the toolchain (XcodeGen, `make`, swift-format)
   - design system v1 and the Design Gallery
-  - the app shell: sidebar, iPhone tabs, ⌘K, `hq://` links, menu bar, and Settings with Privacy & data
+  - the app shell: sidebar, iPhone tabs, ⌘K, `atrium://` links, menu bar, and Settings with Privacy & data
   - the Today dashboard, with placeholder cards
   - spike C7, the module contract ([ADR 0015](docs/decisions/0015-module-contract.md)), with per-window navigation
   - spike C6, the change-to-screenshot loop: `make shot` ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md))
   - the test lanes: Mac, Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)), snapshots and the privacy check's own tests (`make check`)
   - spike C5 on a mock CloudKit: the encryption design for synced data ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md), approved)
-  - data layer, step 1: the sealed-value format (`Sealing`, [spec](docs/privacy/encryption-format.md)) and HQ's database with its sealing SQL functions (`Persistence`)
+  - data layer, step 1: the sealed-value format (`Sealing`, [spec](docs/privacy/encryption-format.md)) and Atrium's database with its sealing SQL functions (`Persistence`)
   - data layer, step 2: the sealed mirror (`SealedMirror`). Each synced table's triggers are generated from its description, which is checked against the schema at launch. Rows that can't be opened wait in a local list, and a pass opens them, parents first.
   - data layer, step 3 ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)):
     - keys in iCloud Keychain (`KeyManager`, `KeychainKeyStore`)
     - the recovery code and the locked copy of the keys (`hqr1`)
     - the setup, waiting and recovery screens, Today's notices, and Settings › Encryption (`Encryption`)
     - opening waiting rows in batches, off the main thread, when keys arrive
-    - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-HQEncryption` shows every screen.
-  - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to HQ from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
-  - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. HQ never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
+    - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-AtriumEncryption` shows every screen.
+  - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
+  - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
   - spike C3, legible and smooth glass ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)): text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider. Cards no longer cast a shadow, which barely showed on the dark canvas but nearly doubled the system's time to draw a scroll's slowest frames on the Mac. A follow-up found what still made gallery scrolls late at 120 Hz: the primary button's `.shadow` gave each layer inside the button a shadow of its own. Its glow is now a shadow of its fill alone, and scrolling met the budget in 14 of 16 recordings. `make contrast` and `make hitches` measure both.
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. Data-layer step 4, which needs the Apple Developer Program:
+  2. **Compare the options for storing synced data,** before anything else depends on iCloud. The owner asked for this on 2026-12-22. ADR 0003 stands until a new ADR replaces it.
+  3. Data-layer step 4, if iCloud stays, which needs the Apple Developer Program:
      - CloudKit sync, the first synced table, and the `keyBackup` row, so the recovery code works on another device
      - waiting rows also open after each sync batch
-     - a device detects whether HQ was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
-  3. The rest of Phase 0:
+     - a device detects whether Atrium was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
+  4. The rest of Phase 0:
      - C5 on three real devices, which also needs the Apple Developer Program
      - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
      - C2's feel test on iPhone and iPad, once a test app can be installed there
      - C3's follow-ups:
        - hitches as a scroll starts, which put 2 of 16 gallery recordings just over budget: the system took 7.3–9.5 ms to draw a scroll's first frames, in the old code too
-       - opening ⌘K and changing the time of day, which still hitch on the Mac, where HQ's own work takes 7–9 ms a frame
+       - opening ⌘K and changing the time of day, which still hitch on the Mac, where Atrium's own work takes 7–9 ms a frame
        - hitches on iPhone and iPad, which need a device, so the Apple Developer Program
      - spikes C9 and C10
 
@@ -103,40 +104,40 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `docs/PLAN.md` | The plan: modules, architecture, roadmap, costs, risks, decisions |
 | `docs/decisions/` | ADRs, one per accepted decision (template in its README) |
 | `docs/design/` | The approved mockup (`dashboard-mockup.html`) and `tokens.md` (design tokens and theming rules) |
-| `docs/privacy/data-map.md` | Every place HQ's data can go: who can read it, how long it's kept, and the owner's controls |
-| `docs/privacy/encryption-format.md` | HQ's sealed-value format (`hq1`): keys, padding, encryption and test vectors |
+| `docs/privacy/data-map.md` | Every place Atrium's data can go: who can read it, how long it's kept, and the owner's controls |
+| `docs/privacy/encryption-format.md` | Atrium's sealed-value format (`hq1`): keys, padding, encryption and test vectors |
 | `private/` | Owner context, research and samples. Local only (see above). |
 
 ## Architecture (accepted; see ADRs 0002–0006)
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
-    - One local SwiftPM package, `Packages/HQKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding`, `Editor` and `Voice`.
+    - One local SwiftPM package, `Packages/AtriumKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding`, `Editor` and `Voice`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens HQ's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites HQ shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, and holds the recovery code's format. `Persistence` opens Atrium's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites Atrium shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
     - **Portable targets** (today `Core`, `Sealing` and `EmbeddedSites`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. Linux's Foundation lacks some newer shortcuts, such as `URL.applicationSupportDirectory`, so portable code uses the `FileManager` forms. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
-    - Thin app targets: HQ, HQWidgets, HQShare (HQWatch later).
+    - Thin app targets: Atrium, AtriumWidgets, AtriumShare (AtriumWatch later).
   - **Module contract:**
-    - Each feature implements `HQModule`, which covers the descriptor, root view, URL routes (`hq://<module>/<route>`), dashboard tiles, search provider, palette commands, AI tools, notification sources, settings pane, namespaced migrations and synced tables.
+    - Each feature implements `AtriumModule`, which covers the descriptor, root view, URL routes (`atrium://<module>/<route>`), dashboard tiles, search provider, palette commands, AI tools, notification sources, settings pane, namespaced migrations and synced tables.
     - **Feature modules never import each other.** They communicate only through ModuleKit and the link graph.
   - **State:** `@Observable @MainActor` models plus pointfreeco/swift-dependencies. Not TCA.
     - `AppModel` holds what every window shares: the modules, the owner's details and the clock.
     - Each window has its own `WindowModel`: its selection, iPhone tabs, ⌘K and route requests.
-  - **Route requests:** a link or command reaches its module as a `RouteRequest` with an origin. Only `.inApp` is the owner's own request. `.external` (an `hq://` link from outside) and `.launchArgument` are untrusted, so an action they ask for needs the owner's confirmation (rule 5).
+  - **Route requests:** a link or command reaches its module as a `RouteRequest` with an origin. Only `.inApp` is the owner's own request. `.external` (an `atrium://` link from outside) and `.launchArgument` are untrusted, so an action they ask for needs the owner's confirmation (rule 5).
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0003](docs/decisions/0003-hybrid-sync.md)):
   - **Personal data** lives in Point-Free **SQLiteData**: GRDB, synced to the CloudKit **private** DB via `CKSyncEngine`.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
-    - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `hq_seal`, `hq_open` and `hq_opens`, which `HQDatabase` adds to every connection.
-    - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `HQDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
+    - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `atrium_seal`, `atrium_open` and `atrium_opens`, which `AtriumDatabase` adds to every connection.
+    - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `AtriumDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
     - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:batchSize:)` opens what it can, parents first, in batches that are each a write of their own.
     - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
     - **Keys** ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)): `KeyManager`, an actor, reads them from a `KeyStore` (`KeychainKeyStore` in the app, `InMemoryKeyStore` in tests and demos) and gives them to `SealingKeys`. The oldest key seals; the others only open.
       - When keys arrive, it opens the waiting rows in the background.
       - It makes the first key, and locks a copy of every key with the recovery code into the one-row `keyBackup` table.
       - It never deletes a key.
-    - **The database file** is `HQDatabase.defaultURL()`: `Application Support/HQ/HQ.sqlite`. Its folder, `DeviceFolder.url()`, is excluded from device backups on iPhone and iPad, so plaintext never reaches iCloud Backup. Other files that must stay on the device go there too, such as the Assistant's sign-in record.
+    - **The database file** is `AtriumDatabase.defaultURL()`: `Application Support/Atrium/Atrium.sqlite`. Its folder, `DeviceFolder.url()`, is excluded from device backups on iPhone and iPad, so plaintext never reaches iCloud Backup. Other files that must stay on the device go there too, such as the Assistant's sign-in record.
   - **Search:** FTS5. A content-addressed blob store lives in the App Group container.
   - **Revisions:** an append-only `revisions` table for long text.
 - **Server** (in `server/`, built in Phase 3; [ADR 0004](docs/decisions/0004-companion-server.md)):
@@ -175,19 +176,19 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
    - User-entered keys go in the Keychain.
    - Server secrets live in the platform secret store.
    - Refresh tokens never leave the server vault.
-8. **Everything is exportable.** Disconnecting an account revokes its tokens and deletes everything HQ holds from it, on the server and on every device. Items the owner made from it, such as tasks, are listed so the owner can keep or delete them ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)).
+8. **Everything is exportable.** Disconnecting an account revokes its tokens and deletes everything Atrium holds from it, on the server and on every device. Items the owner made from it, such as tasks, are listed so the owner can keep or delete them ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)).
 9. **The owner's details stay private.** Keep them out of every public file and every request to an outside service (see "This repo is public").
 10. **The owner owns and controls all of their data** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
     - Every service runs in an account the owner owns. Never set anything up in another account.
     - AI runs only under no-training terms. Personal data never goes to provider features that store content (files, batches, managed agents, playgrounds). OpenAI calls send `store: false`.
     - **A change that adds an integration, or a new place data can go, updates [`docs/privacy/data-map.md`](docs/privacy/data-map.md) and the in-app Privacy & data list in the same commit.**
-11. **Google's rules for AI tools** ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)). These bind HQ once it calls Google's APIs, in Phase 3, and cover Gmail, Google Calendar and any later Google service.
+11. **Google's rules for AI tools** ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md)). These bind Atrium once it calls Google's APIs, in Phase 3, and cover Gmail, Google Calendar and any later Google service.
     - **Two OAuth clients:**
       - Ordinary features use the sync client and Google's REST APIs.
       - Anything an AI reads or does in Google goes through Google's MCP servers. It uses the agent client, which is marked "Use this client for an AI-powered agent", and only the server calls them.
     - **What never reaches AI:**
-      - HQ's synced copies of Google mail and events never reach a model, cloud or on-device.
-      - They never reach HQ's own MCP extension or connector either.
+      - Atrium's synced copies of Google mail and events never reach a model, cloud or on-device.
+      - They never reach Atrium's own MCP extension or connector either.
       - From Phase 3, Google calendars that Apple's calendar store syncs count as Google data. Until then AI may read them, as the owner chose. The AI's calendar input sits behind one adapter, so Phase 3 can switch its source.
     - **Owner control:**
       - Each AI feature that uses Google data starts off. Turning it on shows what it reads, which AI provider gets it and why, immediately before an explicit "Turn on". The API terms require that opt-in.
@@ -196,8 +197,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
       - Mail and events are kept only while connected and only as features need, encrypted at rest.
       - Anything derived from them is deleted within 30 days, whether AI or ordinary code made it: triage labels, summaries, sender statistics, search indexes, and chat turns that used them.
       - Triage feedback becomes rules the owner confirms, never training.
-      - HQ's copies of Google mail and events stay out of iCloud.
-    - **Cost:** HQ stays on Google's free Standard tier.
+      - Atrium's copies of Google mail and events stay out of iCloud.
+    - **Cost:** Atrium stays on Google's free Standard tier.
     - **The ADR's "Readings" section** lists the judgment calls behind these rules. Check it before relaxing any of them.
 
 ### Claude API
@@ -237,27 +238,27 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - SQLite compiles every trigger into each statement it prepares, so bulk writes go through SQLiteData's query builder or one reused statement. Raw SQL prepared per row is about 14 times slower.
   - SQLiteData's own tables (`sqlitedata_icloud_*`) are attached to the writer connection only, so read them there.
   - Never set `eraseDatabaseOnSchemaChange`, even in debug builds: the owner's real data may be in them. Never log SQL with its values (`expandedDescription`).
-  - `HQDatabase.open(at:)` gives tests and previews a temporary database, as SQLiteData does. To test the real file, wrap it in `withDependencies { $0.context = .live }`.
+  - `AtriumDatabase.open(at:)` gives tests and previews a temporary database, as SQLiteData does. To test the real file, wrap it in `withDependencies { $0.context = .live }`.
   - **Synced tables** follow the rules that `SealedMirror` checks at launch (`SyncSchemaError` lists them):
     - Both copies are `STRICT`.
     - Neither copy has a `CHECK`.
     - Each `NOT NULL` plaintext column has a default of its own type.
     - Each reference has `ON DELETE CASCADE`.
     - To add a synced table, a migration creates both `x` and `sealedX`, and a `SyncedTable` joins the mirror's list after its parents.
-  - **Only `HQDatabase.open` may open HQ's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync.
+  - **Only `AtriumDatabase.open` may open Atrium's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync.
   - **Nothing that runs while SQLiteData saves a change from iCloud may fail,** or SQLiteData drops that change on this device.
     - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and SQLiteData's upserts make that `ABORT`.
     - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
   - **Never `INSERT OR REPLACE` into a synced table.** Replacing a row deletes its children through `ON DELETE CASCADE`, and those deletes sync. Use an upsert.
-- **The `hq1` format, the recovery code and the `hqr1` locked copy are frozen.** Data in iCloud and codes on paper depend on them, so a change needs a new version (`hq2`, `hqr2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Their known-answer tests come from an independent implementation (`scripts/sealing-reference.py`); don't regenerate them from HQ's own code.
+- **The `hq1` format, the recovery code and the `hqr1` locked copy are frozen.** Data in iCloud and codes on paper depend on them, so a change needs a new version (`hq2`, `hqr2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Their known-answer tests come from an independent implementation (`scripts/sealing-reference.py`); don't regenerate them from Atrium's own code. Its labels still say `HQ` and `hq` on purpose, because they're inputs to the encryption, so never rename them ([ADR 0023](docs/decisions/0023-rename-to-atrium.md)).
 - **Macros:** SQLiteData's dependencies (swift-structured-queries, swift-perception) use Swift macros.
   - Opening the project in Xcode asks to "Trust & Enable" them once.
   - `make` passes `-skipMacroValidation` to `xcodebuild`, which otherwise stops at that prompt.
   - Xcode Cloud will need `defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES` in `ci_scripts/ci_post_clone.sh`.
 - **Web views (`WKWebView`):**
-  - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in. HQ explains the refusal and never changes its user agent to get past it.
+  - Google sign-in is blocked inside them, so ChatGPT and Claude tabs need email or Apple sign-in. Atrium explains the refusal and never changes its user agent to get past it.
   - Never script vendor pages: no user scripts, `evaluateJavaScript` or message handlers ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)).
-  - HQ's own editor page is the one page Swift may script ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)). It ships in the app and loads only through its own URL schemes. Its content security policy allows nothing else, HQ refuses every navigation, and it talks to Swift through one message handler.
+  - Atrium's own editor page is the one page Swift may script ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)). It ships in the app and loads only through its own URL schemes. Its content security policy allows nothing else, Atrium refuses every navigation, and it talks to Swift through one message handler.
   - Never log or store a tab's address: chat addresses hold conversation IDs. `Log.web` logs error domains and codes only.
   - An embedded site's `dataStoreID` never changes, or its tab starts signed out. A new site gets a new random one.
   - `webView.url` shows the provisional address while a page loads. Read it only when `isLoading` is false, or in `didCommit` and `didFinish`.
@@ -265,7 +266,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - WebKit drops a `mailto:` navigation that a script starts (a click, `location` or `window.open`) before asking the delegate, so tests can't exercise one. The navigation rules' unit tests cover mail links.
   - WebKit works in `swift test` and on the iOS simulator. Tests load pages with `loadHTMLString(_:baseURL:)`, with no network, into `.nonPersistent()` stores, so they leave nothing on disk.
   - WebKit runs a page's frames (`requestAnimationFrame`) close to 60 times a second, even on a faster display, and not at all while the window is off screen. `performance.now()` counts whole milliseconds, so time a page's work from Swift, or average many samples.
-  - A page that HQ ships needs a `viewport` tag (`width=device-width, initial-scale=1`). Without one, iOS lays the page out 980 pixels wide and shrinks it to fit.
+  - A page that Atrium ships needs a `viewport` tag (`width=device-width, initial-scale=1`). Without one, iOS lays the page out 980 pixels wide and shrinks it to fit.
   - On iPhone and iPad, `Library/WebKit` (where the tabs' sign-ins live) is excluded from device backups before a tab loads.
   - The Mac sandbox needs `network.client` for web views, `device.audio-input` for the microphone, and `files.user-selected.read-only` for uploads.
   - Switching modules on the Mac and iPad rebuilds a module's view, so the Assistant's tabs reload. Keeping them alive is a Phase 1B item.
@@ -273,19 +274,19 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **120 Hz on iPhone:** `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`. Without it, iPhone runs an app's own animations at 60 Hz at most ([Apple's ProMotion guide](https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays)). iPad and the Mac ignore it.
 - **Usage descriptions** in `project.yml` (camera, microphone, Face ID) are unconditional. One limited to `[sdk=iphone*]` leaves the Mac's value empty, which the Mac build warns about.
 - **On-device model limits:** about a 4K-token context. Keep its prompts small.
-- **Signing and names:** `Config/HQ.xcconfig` holds generic defaults (ad-hoc signing, the name "HQ"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
+- **Signing and names:** `Config/Atrium.xcconfig` holds generic defaults (ad-hoc signing, the name "Atrium"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
 - **Launch arguments** (for screenshots and design review; they never touch data):
-  - `-HQDayPhase morning|day|evening|night` pins the clock's time of day. It isn't a preview, so the hero shows no "Back to now".
-  - `-HQGenericOwner YES` uses made-up owner details. `make shots` always passes it.
-  - `-HQReduceTransparency YES`, `-HQIncreaseContrast YES`, `-HQReduceMotion YES`
-  - `-HQModule <id>`, `-HQLink hq://<module>/<path>` (for example `hq://gallery/controls`), `-HQOpenPalette YES`
-  - `-HQEncryption <state>` (`ready`, `setup`, `code`, `check`, `waiting`, `recover`, `banner`, `finish` or `unavailable`) uses a made-up key in memory and a throwaway database, never the keychain or the owner's data. An unknown value shows `ready`. `make shot` and `make shots` pass `ready` unless told otherwise.
-  - `-HQTour YES` runs the smoothness tour (`SmoothnessTour`) in the first window. It waits up to 20 seconds for Instruments, and 5 more because signposts switch on before Instruments records them. Then it scrolls, opens ⌘K, previews each time of day and switches modules, and quits HQ on the Mac. On a display faster than 120 Hz, it first moves its window to a slower display, and moves it back before it quits. `make hitches` passes it.
-  - Opening an `hq://` link with `simctl openurl` shows an "Open in HQ?" prompt that can't be tapped from a script, so use `-HQLink`.
+  - `-AtriumDayPhase morning|day|evening|night` pins the clock's time of day. It isn't a preview, so the hero shows no "Back to now".
+  - `-AtriumGenericOwner YES` uses made-up owner details. `make shots` always passes it.
+  - `-AtriumReduceTransparency YES`, `-AtriumIncreaseContrast YES`, `-AtriumReduceMotion YES`
+  - `-AtriumModule <id>`, `-AtriumLink atrium://<module>/<path>` (for example `atrium://gallery/controls`), `-AtriumOpenPalette YES`
+  - `-AtriumEncryption <state>` (`ready`, `setup`, `code`, `check`, `waiting`, `recover`, `banner`, `finish` or `unavailable`) uses a made-up key in memory and a throwaway database, never the keychain or the owner's data. An unknown value shows `ready`. `make shot` and `make shots` pass `ready` unless told otherwise.
+  - `-AtriumTour YES` runs the smoothness tour (`SmoothnessTour`) in the first window. It waits up to 20 seconds for Instruments, and 5 more because signposts switch on before Instruments records them. Then it scrolls, opens ⌘K, previews each time of day and switches modules, and quits Atrium on the Mac. On a display faster than 120 Hz, it first moves its window to a slower display, and moves it back before it quits. `make hitches` passes it.
+  - Opening an `atrium://` link with `simctl openurl` shows an "Open in Atrium?" prompt that can't be tapped from a script, so use `-AtriumLink`.
   - simctl has no command for Reduce Transparency or the Liquid Glass slider, but a simulator's defaults do, and apps read them when they launch. `make shots` sets them with `simctl spawn <udid> defaults write`, then puts them back.
     - Reduce Transparency is `com.apple.Accessibility EnhancedBackgroundContrastEnabled`. `ReduceTransparencyEnabled` does nothing.
     - The slider is `com.apple.UIKit UIViewGlassTintAmount`: 0 is Clear, 0.5 the default and 1 Tinted.
-- **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it, so a stack's root view applies `hqNavigationCanvas()`, which draws the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS. A sheet is a window of its own, so a sheet's stack passes `inSheet: true`, which draws the canvas on the Mac too.
+- **The canvas on iOS:** a `NavigationStack` paints an opaque background over anything behind it, so a stack's root view applies `atriumNavigationCanvas()`, which draws the canvas with `containerBackground(for: .navigation)`. That placement doesn't exist on macOS. A sheet is a window of its own, so a sheet's stack passes `inSheet: true`, which draws the canvas on the Mac too.
 - **Sidebar selection:** iPadOS fills the selected row with the tint, which is a bright blue that white text can't meet 4.5:1 on. The sidebar sets `.tint(style.selection)`.
 - **Text:** `Text + Text` is deprecated in SDK 26+. Use interpolation.
 - **`onAppear` order:** a view drawn before a state change can run its `onAppear` after the change. Don't infer state from it. (A detail pane's late `onAppear` once undid the iPad's launch module.) Only modules pushed onto an iPhone stack report themselves visible.
@@ -296,9 +297,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **A test stand-in that waits for the test** (as `StubOwnerCheck` does while it holds) gives up after ten seconds and records an issue, so a bug fails the tests instead of hanging them.
 - **Typed throws in closures:** inside a closure, a `catch` sees `any Error` even when the `do` calls only functions with typed throws. Write `do throws(KeyManagerError) { … }` to keep the type.
 - **The keychain without entitlements** doesn't fail a read: it finds nothing, as if there were no key. Only writes fail (`errSecMissingEntitlement`). `KeychainKeyStore` checks whether it could write before it reports "no key", so the app never offers setup when it couldn't keep the key. Xcode gives simulator builds a stand-in `application-identifier` entitlement, so the simulator's keychain works while the Mac build's doesn't.
-- **Presented sheets and covers** don't reliably inherit HQ's design environment, so they apply `hqDesignRoot` again (as `encryptionScreens(_:in:)` does).
+- **Presented sheets and covers** don't reliably inherit Atrium's design environment, so they apply `atriumDesignRoot` again (as `encryptionScreens(_:in:)` does).
 - **`isSceneCaptured`** (screen recording or sharing) exists only on iOS. A view that hides a secret also hides it when `scenePhase` isn't `.active`, so the app switcher's picture never holds it.
-- **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `HQStatusLabel` does.
+- **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `AtriumStatusLabel` does.
 - **A text field on glass sets its prompt's color** (`TextField(_:text:prompt:)` with a styled `Text`). The system's placeholder gray measured 2.4:1 on the ⌘K palette.
 - **`NSApp` is nil in `swift test`,** so Mac code that tests reach writes `NSApp?`.
 - **Tests of synced tables** use `MirrorFixture`.
@@ -306,23 +307,25 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - `MirrorSyncEngineTests` uses the real sync engine, on SQLiteData's mock CloudKit.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
-  - `assertHQSnapshot` (`SnapshotSupport.swift`) pins dark mode, English, UTC and the accessibility settings. `.phone` shows a whole iPhone screen, and `.tallPhone` all of a screen that scrolls.
-  - Outside a scene, `scenePhase` is `.background`, so a view that hides while HQ isn't in front needs `.environment(\.scenePhase, .active)`.
+  - `assertAtriumSnapshot` (`SnapshotSupport.swift`) pins dark mode, English, UTC and the accessibility settings. `.phone` shows a whole iPhone screen, and `.tallPhone` all of a screen that scrolls.
+  - Outside a scene, `scenePhase` is `.background`, so a view that hides while Atrium isn't in front needs `.environment(\.scenePhase, .active)`.
   - The simulator can't load a test bundle from inside `~/Documents` ("Failed to create a bundle instance"), so `make snapshots` uses Xcode's default DerivedData, not `build/`.
+  - If every snapshot fails with "you don't have permission", macOS is refusing the simulator access to `~/Documents`. It started after the rename to Atrium gave the package a new folder. The owner can allow it in System Settings › Privacy & Security › Files & Folders. Until then, run `make snapshots` in a clone outside `~/Documents`, and copy the images back.
   - Don't put a `.snapshots(record:)` trait on a suite: it overrides `RECORD`.
+  - They allow 0.5% of an image to differ, so a changed word can still pass. After changing text that many screens share, run `make snapshots RECORD=all`, read the images, and keep only the ones that changed.
   - Give each view a fixed date, calendar and time zone (UTC), so images don't depend on the machine.
   - Liquid Glass doesn't render in them. `make shots` covers the chrome.
   - Capsule outlines show faint slivers at their ends in the images. The app draws them cleanly, so ignore them.
 - **Screenshots cover the iPhone and iPad simulators only** ([ADR 0016](docs/decisions/0016-change-to-screenshot-loop.md)). Capturing a Mac window needs Screen Recording, and Mac UI tests need Automation Mode. Neither is on, so the owner checks the Mac app by hand.
 - **Instruments** ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)):
-  - `make hitches` records with only the Hitches and Points of Interest instruments, attached to HQ. The Animation Hitches template wrote 84 GB in 90 seconds, and recording every process made a trace take over 10 minutes to save.
-  - HQ launched by `xctrace record --launch` didn't run its tour, so the script starts HQ itself.
+  - `make hitches` records with only the Hitches and Points of Interest instruments, attached to Atrium. The Animation Hitches template wrote 84 GB in 90 seconds, and recording every process made a trace take over 10 minutes to save.
+  - Atrium launched by `xctrace record --launch` didn't run its tour, so the script starts Atrium itself.
   - A trace names the Mac and its model. Keep traces in `build/`.
   - Release builds compile both Mac architectures unless `ONLY_ACTIVE_ARCH=YES`, which `make hitches` passes.
-  - Instruments records only the frames the screen shows. While HQ's window is covered, or the Mac is locked or asleep, it records almost none of HQ's frames and finds no hitches. That spoiled 10 of 21 recordings in one day. So `make hitches` won't start on a locked Mac, the tour logs when its window is hidden, and the report refuses a recording with too few of HQ's frames.
+  - Instruments records only the frames the screen shows. While Atrium's window is covered, or the Mac is locked or asleep, it records almost none of Atrium's frames and finds no hitches. That spoiled 10 of 21 recordings in one day. So `make hitches` won't start on a locked Mac, the tour logs when its window is hidden, and the report refuses a recording with too few of Atrium's frames.
   - The tour's frame clock asks for the display's full rate but gets 120 frames a second at most. A faster display then shows some frames twice, and Instruments counts each as a hitch. So the tour moves its window to a display of 120 Hz or less, if there is one, and the report won't judge the budget on a faster one.
   - Compare builds within one session, alternating their recordings. The same build's GPU time varied by about 1.2 ms a frame between sessions, enough to move the old code's gallery scroll from 8.3–16.6 ms of hitches a second to 0–2.8.
-  - Instruments sometimes leaves up to 3 in 10 of HQ's frames out of its updates table, while the system still draws a new frame on nearly every refresh. Count the system's renders on HQ's display before believing HQ skipped frames.
+  - Instruments sometimes leaves up to 3 in 10 of Atrium's frames out of its updates table, while the system still draws a new frame on nearly every refresh. Count the system's renders on Atrium's display before believing Atrium skipped frames.
 - **Formatting:** `make lint` must pass. `.swift-format` doesn't indent `#if` blocks.
   - It mangles an `#if` inside a modifier chain, so platform-specific modifiers go in a small `ViewModifier`.
   - Its `NeverForceUnwrap` rule skips only files that `import Testing`, so test support files import it too.
@@ -334,18 +337,18 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make help` | Lists the commands. |
 | `make bootstrap` | Turns on the privacy git hooks. Run once per clone. |
 | `make privacy-check` | Checks staged files and the git identity for personal data and secrets (the pre-commit hook runs this too). |
-| `make gen` | Generates `HQ.xcodeproj` from `project.yml` (XcodeGen). The build targets run it first. |
+| `make gen` | Generates `Atrium.xcodeproj` from `project.yml` (XcodeGen). The build targets run it first. |
 | `make build` | Builds for Mac, iPhone and iPad (also `build-mac`, `build-ios`, `build-ipad`). |
-| `make test` | Runs the unit tests on the Mac (`swift test` in `Packages/HQKit`, with the import check). |
+| `make test` | Runs the unit tests on the Mac (`swift test` in `Packages/AtriumKit`, with the import check). |
 | `make test-ios` | Runs the tests that need iOS (Core's and WebEmbedding's, such as keeping folders out of device backups) on the iPhone simulator. |
 | `make test-scripts` | Tests the privacy check against throwaway repos, with macOS's bash 3.2. |
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
-| `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-HQLink hq://gallery/controls"`. `HQ_SHOT_DEVICE` and `HQ_SHOT_PHASE` pick another simulator or time of day. |
+| `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-AtriumLink atrium://gallery/controls"`. `ATRIUM_SHOT_DEVICE` and `ATRIUM_SHOT_PHASE` pick another simulator or time of day. |
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast, a large text size and both ends of the Liquid Glass slider on iPhone and iPad, into `build/shots/`. |
 | `make contrast` | Lists the words in `make shots`' images that measure under 4.5:1, read from the pixels. WCAG exempts some of them, such as disabled buttons, so read the list. |
-| `make hitches` | Builds a Release copy for this Mac and records HQ's smoothness tour with Instruments, which takes about a minute with HQ's window in front. It reports the hitches in each step, and fails when scrolling goes over 5 ms of hitches a second. `ARGS="..."` passes launch arguments. |
-| `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "HQ Sign-in Test", into `~/Applications`. Its sign-ins live apart from HQ's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
+| `make hitches` | Builds a Release copy for this Mac and records Atrium's smoothness tour with Instruments, which takes about a minute with Atrium's window in front. It reports the hitches in each step, and fails when scrolling goes over 5 ms of hitches a second. `ARGS="..."` passes launch arguments. |
+| `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "Atrium Sign-in Test", into `~/Applications`. Its sign-ins live apart from Atrium's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. `make lint` also refuses the `.shadow` modifier ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)). |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |
 

@@ -1,6 +1,6 @@
 # Design tokens: "Glass & depth" (the default theme)
 
-The `DesignSystem` target in `Packages/HQKit` is now the source of truth for HQ's look (`GlassAndDepthTheme.swift`), and this file documents it. Change both together. The approved mockup ([`dashboard-mockup.html`](dashboard-mockup.html)) shows these tokens in use, and the in-app Design Gallery shows the real components with live contrast ratios.
+The `DesignSystem` target in `Packages/AtriumKit` is now the source of truth for Atrium's look (`GlassAndDepthTheme.swift`), and this file documents it. Change both together. The approved mockup ([`dashboard-mockup.html`](dashboard-mockup.html)) shows these tokens in use, and the in-app Design Gallery shows the real components with live contrast ratios.
 
 ## How theming works
 See [ADR 0012](../decisions/0012-themeable-design-system.md).
@@ -146,7 +146,7 @@ Between bezeled controls leave about 12 pt (`medium`), and around unbezeled cont
 | `heroSideColumnWidth` / `heroSideBySideMinWidth` | 300 / 680 pt | 300 / 680 pt | The hero's side column, and the width it needs beside it |
 
 ## 5. Typography
-Use system text styles. iOS respects Dynamic Type. macOS has no Dynamic Type, so HQ offers an in-app content scale from 90% to 130%.
+Use system text styles. iOS respects Dynamic Type. macOS has no Dynamic Type, so Atrium offers an in-app content scale from 90% to 130%.
 
 | Token | Mac (size/leading) | iOS (default) | Use |
 |---|---|---|---|
@@ -162,7 +162,7 @@ Use system text styles. iOS respects Dynamic Type. macOS has no Dynamic Type, so
 | `code` | SF Mono 12 | SF Mono 15/20 (Subheadline) | Code, IDs |
 | `codeDisplay` | SF Mono 20 Semibold | SF Mono 22/28 Semibold (Title 2) | Codes the owner copies by hand, such as the recovery code |
 
-Nothing is smaller than 11 pt. Big numbers aren't a text role: `HQMetric` draws them in SF Pro Rounded Semibold with monospaced digits, 44 pt on iOS (it grows with Dynamic Type) and 40 pt on the Mac.
+Nothing is smaller than 11 pt. Big numbers aren't a text role: `AtriumMetric` draws them in SF Pro Rounded Semibold with monospaced digits, 44 pt on iOS (it grows with Dynamic Type) and 40 pt on the Mac.
 
 Families: SF Pro for the interface, SF Pro Rounded for numbers, New York for the journal and reflection prompts, and SF Mono for code. Weights stay between Regular and Bold.
 

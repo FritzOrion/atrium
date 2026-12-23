@@ -1,5 +1,5 @@
-# XcodeGen spec. Run `make gen` to create HQ.xcodeproj (gitignored).
-name: HQ
+# XcodeGen spec. Run `make gen` to create Atrium.xcodeproj (gitignored).
+name: Atrium
 options:
   deploymentTarget:
     iOS: "27.0"
@@ -8,44 +8,44 @@ options:
   createIntermediateGroups: true
   xcodeVersion: "27.3"
 configFiles:
-  Debug: Config/HQ.xcconfig
-  Release: Config/HQ.xcconfig
+  Debug: Config/Atrium.xcconfig
+  Release: Config/Atrium.xcconfig
 packages:
-  HQKit:
-    path: Packages/HQKit
+  AtriumKit:
+    path: Packages/AtriumKit
 targets:
-  HQ:
+  Atrium:
     type: application
     platform: auto
     supportedDestinations: [iOS, macOS]
     sources:
-      - path: App/HQ
+      - path: App/Atrium
         excludes:
           - "Support/**"
-      - path: App/HQ/Support
+      - path: App/Atrium/Support
         buildPhase: none
     settings:
       base:
-        PRODUCT_NAME: HQ
-        # The sign-in test copy adds a suffix (`make signin-test-app`), so it keeps its data apart from HQ's.
-        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_BUNDLE_ID_PREFIX).hq$(HQ_BUNDLE_ID_SUFFIX)
+        PRODUCT_NAME: Atrium
+        # The sign-in test copy adds a suffix (`make signin-test-app`), so it keeps its data apart from Atrium's.
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATRIUM_BUNDLE_ID_PREFIX).atrium$(ATRIUM_BUNDLE_ID_SUFFIX)
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
-        CODE_SIGN_STYLE: $(HQ_CODE_SIGN_STYLE)
-        CODE_SIGN_IDENTITY: $(HQ_CODE_SIGN_IDENTITY)
-        DEVELOPMENT_TEAM: $(HQ_DEVELOPMENT_TEAM)
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/HQ/Support/HQ-macOS.entitlements
+        CODE_SIGN_STYLE: $(ATRIUM_CODE_SIGN_STYLE)
+        CODE_SIGN_IDENTITY: $(ATRIUM_CODE_SIGN_IDENTITY)
+        DEVELOPMENT_TEAM: $(ATRIUM_DEVELOPMENT_TEAM)
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Atrium/Support/Atrium-macOS.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: App/HQ/Support/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: $(HQ_APP_DISPLAY_NAME)
+        INFOPLIST_FILE: App/Atrium/Support/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: $(ATRIUM_APP_DISPLAY_NAME)
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_NSFaceIDUsageDescription: HQ asks for Face ID before it shows a new recovery code.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: HQ uses the microphone when you talk to ChatGPT or Claude in the Assistant.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Atrium asks for Face ID before it shows a new recovery code.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Atrium uses the microphone when you talk to ChatGPT or Claude in the Assistant.
         # iPhone and iPad's picker for attaching a file offers to take a photo. The Mac app never asks.
-        INFOPLIST_KEY_NSCameraUsageDescription: HQ uses the camera when you take a photo to attach in the Assistant.
+        INFOPLIST_KEY_NSCameraUsageDescription: Atrium uses the camera when you take a photo to attach in the Assistant.
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]": YES
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]": YES
@@ -57,13 +57,13 @@ targets:
         DEAD_CODE_STRIPPING: YES
         ENABLE_USER_SCRIPT_SANDBOXING: YES
     dependencies:
-      - package: HQKit
-        product: HQKit
+      - package: AtriumKit
+        product: AtriumKit
 schemes:
-  HQ:
+  Atrium:
     build:
       targets:
-        HQ: all
+        Atrium: all
     run:
       config: Debug
     archive:

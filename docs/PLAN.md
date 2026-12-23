@@ -1,6 +1,6 @@
-# HQ: Product & Build Plan
+# Atrium: Product & Build Plan
 
-**v1.2 · approved 17 Dec 2026, with voice added on 20 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
+**v1.3 · approved 17 Dec 2026, with voice added on 20 Dec 2026 and the name Atrium on 22 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
 
 This plan is built from 11 research reports, about 95,000 words with several hundred cited sources. The reports quote the owner's personal context, so they stay in the gitignored `private/research/` folder and aren't published ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)). Report names below (e.g. `tech-client.md`) refer to that folder. Where the reports disagreed, this plan settles it and says so.
 
@@ -32,15 +32,15 @@ This plan is built from 11 research reports, about 95,000 words with several hun
 
 ## 1. Summary
 
-**What HQ is.** One native app for your Mac, iPhone and iPad that brings together your AI chats, journal, tasks and notes, planner and habits, calendar, booking links, email, news, important alerts, workouts and brain training. It has a dark "glass & depth" interface. Each area is a tab in the left sidebar, and a **Today** dashboard is home.
+**What Atrium is.** One native app for your Mac, iPhone and iPad that brings together your AI chats, journal, tasks and notes, planner and habits, calendar, booking links, email, news, important alerts, workouts and brain training. It has a dark "glass & depth" interface. Each area is a tab in the left sidebar, and a **Today** dashboard is home.
 
 **My key recommendations**
 1. **Build a native SwiftUI app** for Mac, iPhone and iPad, with Apple Watch later. Only a native app gets real Liquid Glass, widgets, Siri and Shortcuts, Apple Health and Apple's free on-device AI.
 2. **Keep your personal data on your devices and in your own iCloud.** Tasks, notes, habits, journal, workouts and AI chats sync through iCloud. Journal entries are encrypted on the device before they leave it. Health readings never go to iCloud.
 3. **Add a small companion server (≈ $3–8/month) for what devices can't do.** It watches your mailboxes around the clock, hosts your booking page, builds the news brief and sends push alerts. It never stores your journal, tasks, notes or health data.
-4. **AI proposes, you decide.** The HQ Assistant can read your HQ data and act on it, but every change appears as a card you approve, with undo. Dashboard numbers are always computed by code; the AI only writes the sentences around them.
-5. **Show ChatGPT and Claude as logged-in tabs, and run HQ's own assistant on pay-as-you-go API access.** Anthropic doesn't let third-party apps use a Claude subscription login. But **Claude Max includes $100 and Ultra $200 a month of API credits**, which can pay for HQ's assistant. On those plans, top-quality AI costs nothing extra.
-6. **Build our own booking pages.** It's the only option that checks all your calendars and matches HQ's look. The ready-made tools each fall short ([§5.6](#56-booking)).
+4. **AI proposes, you decide.** The Atrium Assistant can read your Atrium data and act on it, but every change appears as a card you approve, with undo. Dashboard numbers are always computed by code; the AI only writes the sentences around them.
+5. **Show ChatGPT and Claude as logged-in tabs, and run Atrium's own assistant on pay-as-you-go API access.** Anthropic doesn't let third-party apps use a Claude subscription login. But **Claude Max includes $100 and Ultra $200 a month of API credits**, which can pay for Atrium's assistant. On those plans, top-quality AI costs nothing extra.
+6. **Build our own booking pages.** It's the only option that checks all your calendars and matches Atrium's look. The ready-made tools each fall short ([§5.6](#56-booking)).
 7. **Ship in phases.** Each phase ends with a TestFlight build you use every day. Phase 1 is built around the Today dashboard.
 
 **Cost.** Infrastructure is about $3–8 a month. AI runs from about $2 a month (the cheapest models) to about $60 (Opus 5.5 everywhere, the chosen preset), and a monthly hard cap bounds it ([§9](#9-ai-models-and-monthly-cost)). The Apple Developer Program ($99 a year) is separate.
@@ -62,7 +62,7 @@ The owner's own answers, accounts and plans are recorded privately in `private/O
 | AI | Subscriptions as tabs plus a built-in assistant | A two-layer AI hub ([§5.2](#52-assistant-ai-hub)) |
 | AI services | ChatGPT and Claude | Both appear as tabs. The assistant supports Claude, OpenAI and Apple's on-device model. |
 | Accounts | Google (Gmail and Calendar), Microsoft 365 (personal or work/school), iCloud Mail and Calendar | Three adapters. Work or school Microsoft accounts often need IT approval ([§15](#15-risks), [ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
-| Booking | Other people book time with the owner | Calendly-style pages hosted by HQ ([ADR 0010](decisions/0010-in-house-booking.md)) |
+| Booking | Other people book time with the owner | Calendly-style pages hosted by Atrium ([ADR 0010](decisions/0010-in-house-booking.md)) |
 | Alerts | Important emails, plus calendar, tasks and bookings | No news alerts and no mirroring of other apps' notifications |
 | Running cost | Low and predictable, with a hard monthly cap | Server ≈ $3–8. The AI preset and cap are in [§9](#9-ai-models-and-monthly-cost). The $99/yr Apple fee is separate. |
 | Fitness | Apple Watch and Apple Health; existing workout history lives in spreadsheets | Apple Health integration, plus a spreadsheet importer built first |
@@ -140,7 +140,7 @@ The owner's own answers, accounts and plans are recorded privately in `private/O
 Each module lists the apps it borrows from and what ships in its **MVP** (first usable version), **V2** and **Later**. The details, evidence and sources are in each research report.
 
 ### 5.1 Today (dashboard)
-*Research: `hq-ux-design.md` §3* · **Borrows from:** Apple's Smart Stack (one adaptive slot), ChatGPT Pulse ("That's all for today"), Sunsama (morning and shutdown rituals).
+*Research: `atrium-ux-design.md` §3* · **Borrows from:** Apple's Smart Stack (one adaptive slot), ChatGPT Pulse ("That's all for today"), Sunsama (morning and shutdown rituals).
 - **MVP (Phase 1):**
   - The adaptive hero and the stable grid.
   - Cards: Now/Next, Agenda, Top 3, Tasks due, Habits, Mood check-in, Journal prompt, Weather, Quick capture, Important, and the on-device AI Brief.
@@ -156,22 +156,22 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **ChatGPT and Claude as tabs**, each with its own saved login.
     - Google sign-in doesn't work inside apps, so use email or Apple sign-in, or "Open in app."
     - We never script these pages; that would break both vendors' terms.
-  - **"Send to ChatGPT/Claude"** from any HQ item.
-  - **A Claude Desktop extension** that lets your Claude subscription read HQ and draft changes. Drafts appear in HQ as proposals.
+  - **"Send to ChatGPT/Claude"** from any Atrium item.
+  - **A Claude Desktop extension** that lets your Claude subscription read Atrium and draft changes. Drafts appear in Atrium as proposals.
   - **One searchable archive** built from your ChatGPT and Claude history exports.
 - **V2:**
-  - A remote connector, so Claude on the web and phone can see HQ.
-  - "Sign in with ChatGPT" plan usage inside HQ, if OpenAI accepts a private app (unverified).
+  - A remote connector, so Claude on the web and phone can see Atrium.
+  - "Sign in with ChatGPT" plan usage inside Atrium, if OpenAI accepts a private app (unverified).
   - Linking API credits to the cost meter.
 
-**Layer B: the HQ Assistant**
+**Layer B: the Atrium Assistant**
 - **MVP:**
   - **One chat across three providers:** Claude (Opus, Sonnet or Haiku 5.5), OpenAI and Apple's free on-device model. Streaming, images, edit and regenerate.
-  - **About 20 HQ tools** with risk levels. **Changes arrive as proposal cards**, with an audit log and undo.
+  - **About 20 Atrium tools** with risk levels. **Changes arrive as proposal cards**, with an audit log and undo.
   - **Memory:** explicit and editable, plus a "today" context block.
   - **Proactive loop:** a morning briefing and an evening review prompt.
   - **Quick-ask:** a hotkey panel on the Mac; an App Intent and the share sheet on iOS.
-  - **Search** across HQ and the imported chats.
+  - **Search** across Atrium and the imported chats.
   - **Cost control:** cost per message, a monthly meter and a **hard spending cap**.
   - **Free dictation** on the device.
 - **V2:** branching and compare-two-models, projects and a prompt library, a guided weekly review, web search with citations, voice mode, and long-thread compaction.
@@ -191,7 +191,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **Quick capture** that understands plain English, using a rules parser plus the free on-device model for "brain dumps."
   - Planned and deadline dates, and recurrence you can trust ("after completion", "this one or all").
   - Checklists, one level of subtasks, tags, actionable notifications, Spotlight, and an importer for your current app.
-- **V2:** saved views described in plain English, board and week views, weekly review, templates, email → task, AI task breakdown, and a bridge so Siri and Apple Reminders capture into HQ.
+- **V2:** saved views described in plain English, board and week views, weekly review, templates, email → task, AI task breakdown, and a bridge so Siri and Apple Reminders capture into Atrium.
 - **Later:** AI auto-scheduling suggestions and dependencies.
 
 **Notes**
@@ -199,7 +199,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - A rich editor backed by Markdown: headings, lists, checklists, code, tables, images and slash commands.
   - **Talk:** speak a note in. Your words appear as you speak, transcribed on the device (D23).
   - Folders and nested tags.
-  - `[[links]]` to any HQ item, with backlinks, and a daily note.
+  - `[[links]]` to any Atrium item, with backlinks, and a daily note.
   - Version history, Markdown export, and import from Apple Notes and Obsidian.
 - **V2:** OCR search inside images and PDFs, Apple Pencil, document scanning, a web clipper, and voice memo → summary → tasks.
 - **Later:** database views, and a graph or canvas view.
@@ -249,8 +249,8 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - Calendly Free and Google's appointment schedules each check only one calendar.
   - Removing branding or using your own domain costs $10–20+ a month.
   - Cal.com went closed-source in April 2026.
-  - Building our own also makes bookings first-class HQ data the assistant can use.
-  - **Settled:** booking runs on the HQ server, not on Cloudflare Workers as one report suggested, because the server already holds the calendar connections.
+  - Building our own also makes bookings first-class Atrium data the assistant can use.
+  - **Settled:** booking runs on the Atrium server, not on Cloudflare Workers as one report suggested, because the server already holds the calendar connections.
 - **MVP:**
   - **Event types:** 1–3 of them, with weekly hours and overrides, buffers, minimum notice, a booking window and a daily cap.
   - **Conflict checks across all three calendars.**
@@ -259,7 +259,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
   - **Access control:** approval mode and single-use links.
   - **Protection:** bot checks (Turnstile) and rate limits.
   - **Your alert:** a push notification for each new booking.
-  - **Look:** pages styled like HQ, on your own domain.
+  - **Look:** pages styled like Atrium, on your own domain.
 - **V2:** reminder emails, Zoom and Teams, and polls.
 - **Later:** ranked slots and a guest-calendar overlay (SavvyCal-style).
 
@@ -287,7 +287,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 - **MVP:**
   - **Accounts:**
     - Gmail, Outlook.com and iCloud, synced by the server.
-    - A Microsoft **work or school** account is attempted. If IT blocks it, HQ shows a clear "blocked by your organization" state and a way to request admin approval.
+    - A Microsoft **work or school** account is attempted. If IT blocks it, Atrium shows a clear "blocked by your organization" state and a way to request admin approval.
   - **Reading:** a unified inbox and one per account, threads, labels and folders, and search.
   - **Safe rendering:** scripts off and remote images blocked, so there are no tracking pixels.
   - **Actions:** archive, snooze, reply and undo, with swipes and shortcuts. Send later, undo send and "remind me if no reply" are run by the server.
@@ -319,7 +319,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
     - A natural voice reads the brief and names its sources.
     - While you listen: more like this, less like this, and skip. Skipping with headphones counts too.
     - It learns from what you read and hear: what you finish, skip, replay or open. Your own choices always outrank what it learns, and learned weights halve about every 30 days.
-    - A "What HQ has learned" page shows the whole taste profile. You can edit any of it or switch learning off.
+    - A "What Atrium has learned" page shows the whole taste profile. You can edit any of it or switch learning off.
     - Apple's built-in voices first. A cloud voice (about $2–4 a month) is decided in Phase 5, after the owner hears both.
   - **Reading:** reader mode, save, and highlights → Notes.
   - **Assistant and spending:** assistant news tools and a spending cap.
@@ -353,7 +353,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 ### 5.11 Brain Training
 *Research: `brain-mind.md`*
 - **Outside programs.** The MVP logs sessions from *any* brain-training program. A dedicated importer comes only if a program offers an export.
-- **Honest framing.** Games reliably improve the games themselves. Transfer to everyday attention and memory is small. Sleep, exercise and mindfulness move those more. HQ shows those factors next to your scores.
+- **Honest framing.** Games reliably improve the games themselves. Transfer to everyday attention and memory is small. Sleep, exercise and mindfulness move those more. Atrium shows those factors next to your scores.
 - **MVP:**
   - **External training log.** For any program: manual entry, a screenshot → numbers via on-device text recognition, Shortcuts, and a widget.
   - **A short measurement battery you never train on:**
@@ -403,7 +403,7 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 - **Later:** a printed book, self-experiments, and emotion-vocabulary training.
 
 ### 5.13 Insights & Reviews
-*Research: `hq-ux-design.md` §5, §7, `brain-mind.md`*
+*Research: `atrium-ux-design.md` §5, §7, `brain-mind.md`*
 - **Phase 1:** the Sunday weekly review ritual (Clear → Current → Creative), plus a reviews archive.
 - **Phase 6:** the insights engine, once 3–4 weeks of data exist. It follows strict rules so it doesn't produce false alarms:
   - hypotheses declared in advance
@@ -444,7 +444,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 ```
 ┌──────────── Your devices ────────────┐   private iCloud   ┌──────────── Your iCloud ───────────┐
-│ HQ for Mac · iPhone · iPad (SwiftUI)  │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
+│ Atrium for Mac · iPhone · iPad (SwiftUI)  │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
 │ local SQLite = source of truth        │                    │ journal (encrypted before upload),  │
 │ on-device AI · widgets · App Intents  │                    │ workouts, brain, AI chats, settings │
 │ Apple Health (iPhone only)            │                    └─────────────────────────────────────┘
@@ -454,7 +454,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
         │                ┌──────────────┐
         │                │  Anthropic   │  (+ OpenAI if you use GPT in the assistant)
         ▼                └──────────────┘
-┌──────────── HQ companion server (Fly.io · TypeScript) ─────────────┐
+┌──────────── Atrium companion server (Fly.io · TypeScript) ─────────────┐
 │ token vault (Cloud KMS) · mail watchers · email triage · booking    │
 │ news pipeline · scheduler · push (APNs) · encrypted health relay    │
 │ (later) remote MCP connector                                        │
@@ -484,13 +484,13 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - **SwiftUI multiplatform** targeting iOS/iPadOS/macOS 27, with watchOS 27 later.
   - **Swift 6** language mode, set explicitly; Xcode's template defaults to 5.
 - **Code layout:**
-  - **One local Swift package, `HQKit`.**
+  - **One local Swift package, `AtriumKit`.**
     - Platform targets: Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor, Voice.
     - One target per feature module.
     - **Feature modules never import each other.** They talk through the module contract and the link graph.
-  - **Thin app targets:** HQ, HQWidgets, HQShare, plus HQWatch later.
-- **The module contract (`HQModule`).** Each module provides:
-  - its sidebar entry and color, its root view and deep links (`hq://module/route`)
+  - **Thin app targets:** Atrium, AtriumWidgets, AtriumShare, plus AtriumWatch later.
+- **The module contract (`AtriumModule`).** Each module provides:
+  - its sidebar entry and color, its root view and deep links (`atrium://module/route`)
   - dashboard cards, a search provider, ⌘K commands and AI tools
   - alert sources, a settings pane, and its database tables and migrations
   - A new module plugs in without touching the shell.
@@ -560,9 +560,9 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 | Job | Runs where | Model (default; you choose per job, [§9](#9-ai-models-and-monthly-cost)) |
 |---|---|---|
 | Titles, tags, quick-capture parsing, AI Brief wording, journal suggestions | On the device | Apple on-device model (free, private) |
-| HQ Assistant chat with tools | Device → Claude or OpenAI | Claude Opus 5.5 unless you pick otherwise |
+| Atrium Assistant chat with tools | Device → Claude or OpenAI | Claude Opus 5.5 unless you pick otherwise |
 | Email triage, news ranking and summaries, morning briefing | Server → Claude API (official TypeScript SDK) | Opus 5.5 (the Max preset, [ADR 0005](decisions/0005-ai-models-and-spending.md)) |
-| Your Claude subscription working on HQ data | Claude Desktop → local HQ extension | Your plan (no API cost) |
+| Your Claude subscription working on Atrium data | Claude Desktop → local Atrium extension | Your plan (no API cost) |
 
 - **Prompt-injection safety (the "lethal trifecta" rule).**
   - Untrusted text (email, booking notes, web pages) is read only by a quarantined reader with no tools.
@@ -572,14 +572,14 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 - **Spending.**
   - Every call's token usage is logged and priced.
   - Alerts at 50%, 80% and 100% of your cap.
-  - At the cap, HQ falls back to rules and on-device AI. It never silently overspends.
+  - At the cap, Atrium falls back to rules and on-device AI. It never silently overspends.
 
 ### 7.7 Repository layout (planned)
 
 ```
 /                         public GitHub repo with no personal data (ADR 0001)
-├── App/                  thin app targets: HQ, HQWidgets, HQShare, (HQWatch)
-├── Packages/HQKit/       Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
+├── App/                  thin app targets: Atrium, AtriumWidgets, AtriumShare, (AtriumWatch)
+├── Packages/AtriumKit/       Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
 │                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract
@@ -589,7 +589,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ├── docs/                 PLAN.md, decisions/ (ADRs), design/ (mockups, tokens)
 ├── .githooks/            privacy checks that run on commit and push
 ├── private/              gitignored, never published: owner profile, research, samples
-└── CLAUDE.md             living guide for AI agents working on HQ
+└── CLAUDE.md             living guide for AI agents working on Atrium
 ```
 
 ---
@@ -605,7 +605,7 @@ These are non-negotiable and also live in `CLAUDE.md`. The owner owns and contro
 5. **AI proposes, you confirm.** Exact previews come before anything is sent, and there's undo and an audit log. Untrusted content is quarantined.
 6. **No analytics or tracking SDKs.** Logs never contain email bodies, subjects or tokens.
 7. **No secrets in the repo or the app.** Claude is reached through App Attest, keys you enter go in the Keychain, and server secrets stay in Fly's secret store.
-8. **Everything is exportable. Disconnecting an account deletes everything HQ holds from it,** on the server and on every device. Items you made from it, such as tasks, are listed so you can keep or delete them ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
+8. **Everything is exportable. Disconnecting an account deletes everything Atrium holds from it,** on the server and on every device. Items you made from it, such as tasks, are listed so you can keep or delete them ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
 9. **Owner-owned accounts only.** Every service runs in an account the owner owns. AI runs only under no-training terms, never through provider features that store content. Every new integration adds a data-map entry.
 10. **Google's rules for AI tools** ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). AI reads and acts on Google data only through Google's own MCP servers, and only for features you've turned on. Anything derived from Google data is deleted within 30 days.
 
@@ -642,7 +642,7 @@ Two adjustments on top of that:
   - Pro doesn't include credits.
   - The credits expire monthly.
   - Each plan links to one Console organization, and only support can change that link.
-- With credits linked to HQ's Console organization, the Max preset can cost $0 in cash.
+- With credits linked to Atrium's Console organization, the Max preset can cost $0 in cash.
 - **ChatGPT Pro tiers** reportedly include OpenAI API credits too (to verify).
 
 **Decision ([ADR 0005](decisions/0005-ai-models-and-spending.md)):**
@@ -655,7 +655,7 @@ Two adjustments on top of that:
 
 ## 10. Design system: Glass & depth
 
-*Research: `hq-ux-design.md` §1, §9 · Mockup: [`dashboard-mockup.html`](design/dashboard-mockup.html) · Tokens: [`tokens.md`](design/tokens.md)*
+*Research: `atrium-ux-design.md` §1, §9 · Mockup: [`dashboard-mockup.html`](design/dashboard-mockup.html) · Tokens: [`tokens.md`](design/tokens.md)*
 
 - **Liquid Glass only on the chrome:** the sidebar, toolbars, tab bar, ⌘K palette and inspector. Apple's guidance and legibility testing both say glass on content hurts readability.
 - **Content sits on "smoked glass" cards:** a 6–9% white fill and a hairline edge, over a **dark living gradient**. Under Reduce Transparency the cards turn opaque. No card casts a shadow ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
@@ -702,7 +702,7 @@ Each phase ends with a TestFlight build you use daily and a short demo against i
 
 Scope:
 - The owner's setup steps ([§18](#18-owner-to-dos)).
-- **Repo and toolchain:** the public repo with privacy hooks (done, [ADR 0001](decisions/0001-public-repo-private-owner-area.md)), XcodeGen, the HQKit skeleton, `make` targets, lint, snapshot tests, and an Xcode Cloud → TestFlight pipeline.
+- **Repo and toolchain:** the public repo with privacy hooks (done, [ADR 0001](decisions/0001-public-repo-private-owner-area.md)), XcodeGen, the AtriumKit skeleton, `make` targets, lint, snapshot tests, and an Xcode Cloud → TestFlight pipeline.
 - **Design system v1:** themeable tokens ([ADR 0012](decisions/0012-themeable-design-system.md)), the time-of-day gradient, glass chrome, smoked cards, type and motion, plus a component gallery for the owner to review.
 - **App shell:**
   - The module contract, the sidebar and the iPhone tab bar.
@@ -712,14 +712,14 @@ Scope:
 - **Spikes:** C1, C2, C3, C5, C6, C7, C9, C10 and B2 ([§12](#12-spikes)).
 
 Exit criteria:
-- HQ installs from TestFlight on your Mac, iPhone and iPad.
+- Atrium installs from TestFlight on your Mac, iPhone and iPad.
 - The shell matches the approved mockup in dark mode, Increase Contrast and Reduce Transparency.
 - An item created on one device appears on the others, and the conflict tests lose nothing.
 - The dummy modules plug in without touching the shell.
 - A code change reaches a verified screenshot in under 3 minutes.
 - Each spike's result is recorded as an ADR.
 
-**Phase 1: Today** · *goal: you run your day from HQ (no server needed)*
+**Phase 1: Today** · *goal: you run your day from Atrium (no server needed)*
 
 Scope:
 - **1A, Plan the day:**
@@ -730,15 +730,15 @@ Scope:
 - **1B, Capture and reflect:** Notes, Journal (check-in, entries, encryption, templates, safety plan), Talk in both (D23), the ChatGPT and Claude tabs' final design (spike C1 built them plainly), the weekly review, Home/Lock Screen widgets and the menu-bar agenda.
 
 Exit criteria:
-- You use HQ as your only task, planner and journal app for 2 weeks.
+- You use Atrium as your only task, planner and journal app for 2 weeks.
 - The morning plan takes ≤ 3 minutes and the shutdown ≤ 2.
 - Nothing is lost.
 - The dashboard paints in ≤ 150 ms.
 
-**Phase 2: Assistant** · *goal: an assistant that knows your HQ and acts safely*
+**Phase 2: Assistant** · *goal: an assistant that knows what's in Atrium and acts safely*
 
 Scope:
-- **HQ Assistant v1:**
+- **Atrium Assistant v1:**
   - Claude, OpenAI and on-device models.
   - Tools over the Phase 1 modules, with proposals, undo and audit.
   - Memory, the cost meter and the hard cap.
@@ -813,7 +813,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 
 | ID | Question | Phase | Done when (fallback) |
 |---|---|---|---|
-| C1 | Do ChatGPT and Claude stay logged in inside HQ, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
+| C1 | Do ChatGPT and Claude stay logged in inside Atrium, with uploads and mic? ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)) | 0 | ≥1 login path per service lasts 30 days (fallback: open in the vendor apps) |
 | C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both ([ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)) | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)) | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
@@ -830,7 +830,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | B4 | iCloud IMAP IDLE and CalDAV | 3 | Alert latency < 60 s; busy times match Calendar.app |
 | B5 | Encrypted push payloads | 3 | ≥ 99% decrypt success over a week |
 | B6 | Remote MCP connector with OAuth | 6 | Connected from claude.ai web and mobile |
-| B7 | Local MCP extension ↔ HQ app | 2 | Read tools work; drafts appear in HQ |
+| B7 | Local MCP extension ↔ Atrium app | 2 | Read tools work; drafts appear in Atrium |
 | B8 | Prompt-injection red team | 2–3 | No schema escapes and no unconfirmed writes |
 | B9 | Real AI cost vs these estimates | 2–3 | Presets re-priced from measurements |
 | B10 | Backup, restore and KMS | 3 | Restore < 30 min, < 1 min of data lost |
@@ -840,9 +840,9 @@ A spike is a short, throwaway experiment that answers one risky question before 
 - **C6 passed:** a change reaches a screenshot in about 13 seconds ([ADR 0016](decisions/0016-change-to-screenshot-loop.md)).
 - **C7 passed:** modules plug in with no shell changes ([ADR 0015](decisions/0015-module-contract.md)).
 - **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
-- **B2 on paper: go.** Google's rules for AI tools apply to HQ from Phase 3, and HQ meets them at no cost. Google doesn't say whether personal accounts are covered, so HQ assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
-- **C1 is built, and its 30-day test starts when the owner signs in.** ChatGPT and Claude run in tabs, each with its own saved sign-in on the device, kept out of iPhone and iPad backups. HQ never scripts the pages. Google's sign-in is refused with an explanation, so the owner signs in with email or Apple. A separate Mac copy, "HQ Sign-in Test", measures how long each sign-in lasts ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). iPhone and iPad testing needs the Apple Developer Program.
-- **C3: the glass is legible, and cards no longer cast shadows,** which the owner approved. Text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider, now that secondary text on glass uses the on-fill shade. On the Mac, the cards' shadows barely showed on the dark canvas, yet they nearly doubled the system's time to draw a scroll's slowest frames. Without them, scrolling the Design Gallery at 120 Hz still came to 8.3–16.6 ms of hitches a second (2.8–8.3 under Reduce Transparency), over the 5 ms budget, where a plain list had none: the system and the GPU took twice as long over each of HQ's frames. A follow-up found why. The primary button's glow, a `.shadow` modifier, gave each layer inside the button a shadow of its own. Drawn as a shadow of the button's fill alone, the glow looks the same, and frames that ran past a refresh fell from 11–17 a scroll to 0–2. The fix met the budget in 14 of 16 recordings. The other two had hitches as the scroll started, which the old code shows too. Those hitches, opening ⌘K and changing the time of day are fixed before Phase 1 ships. Hitches on iPhone and iPad need a device ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
+- **B2 on paper: go.** Google's rules for AI tools apply to Atrium from Phase 3, and Atrium meets them at no cost. Google doesn't say whether personal accounts are covered, so Atrium assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything Atrium holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
+- **C1 is built, and its 30-day test starts when the owner signs in.** ChatGPT and Claude run in tabs, each with its own saved sign-in on the device, kept out of iPhone and iPad backups. Atrium never scripts the pages. Google's sign-in is refused with an explanation, so the owner signs in with email or Apple. A separate Mac copy, "Atrium Sign-in Test", measures how long each sign-in lasts ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). iPhone and iPad testing needs the Apple Developer Program.
+- **C3: the glass is legible, and cards no longer cast shadows,** which the owner approved. Text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider, now that secondary text on glass uses the on-fill shade. On the Mac, the cards' shadows barely showed on the dark canvas, yet they nearly doubled the system's time to draw a scroll's slowest frames. Without them, scrolling the Design Gallery at 120 Hz still came to 8.3–16.6 ms of hitches a second (2.8–8.3 under Reduce Transparency), over the 5 ms budget, where a plain list had none: the system and the GPU took twice as long over each of Atrium's frames. A follow-up found why. The primary button's glow, a `.shadow` modifier, gave each layer inside the button a shadow of its own. Drawn as a shadow of the button's fill alone, the glow looks the same, and frames that ran past a refresh fell from 11–17 a scroll to 0–2. The fix met the budget in 14 of 16 recordings. The other two had hitches as the scroll started, which the old code shows too. Those hitches, opening ⌘K and changing the time of day are fixed before Phase 1 ships. Hitches on iPhone and iPad need a device ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
 
 ---
 
@@ -907,7 +907,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | **TestFlight builds expire after 90 days** | Low | Weekly scheduled builds |
 | **iCloud storage fills up**, which stops sync | Low | The app shows a warning |
 | **An outside brain-training program has no export** | Low | A generic log + screenshot OCR now; an importer only if an export appears |
-| **Microsoft To Do apps retire on 30 June 2027** | Low (if you use it) | Import into HQ early |
+| **Microsoft To Do apps retire on 30 June 2027** | Low (if you use it) | Import into Atrium early |
 
 ---
 
@@ -923,27 +923,30 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D2** | Order of Phases 2–5 | **Assistant → Inbox → Body & Mind → Booking & News** | [0007](decisions/0007-phase-order.md) |
 | **D3** | Which Claude and ChatGPT plans the owner has | Recorded privately; it informed D4 | `private/OWNER.md` |
 | **D4** | AI preset | **Max:** Opus 5.5 everywhere, per-feature overrides, a hard monthly cap | [0005](decisions/0005-ai-models-and-spending.md) |
-| **D5** | Microsoft account type | Recorded privately. HQ supports personal and work/school accounts | [0011](decisions/0011-microsoft-365-work-accounts.md) |
+| **D5** | Microsoft account type | Recorded privately. Atrium supports personal and work/school accounts | [0011](decisions/0011-microsoft-365-work-accounts.md) |
 | **D6** | Advanced Data Protection | **Yes**, with a recovery contact or key (owner action) | [§18](#18-owner-to-dos) |
 | **D7** | Email in v1 | **Triage-first**; full client in V2 | [0008](decisions/0008-email-triage-first.md) |
 | **D8** | Domain for booking pages | Buy or choose one, with `book.` and `api.` subdomains, before Phase 3 (owner action) | [§18](#18-owner-to-dos) |
 | **D9** | Server host and region | **Fly.io**, in the region nearest the owner | [0004](decisions/0004-companion-server.md) |
 | **D10** | The glass & depth mockup | **Approved.** Theming may change later, so the design system is themeable | [0012](decisions/0012-themeable-design-system.md) |
-| **D11** | Notes storage | **HQ database** with lossless Markdown export | [0009](decisions/0009-notes-in-hq-database.md) |
+| **D11** | Notes storage | **Atrium database** with lossless Markdown export | [0009](decisions/0009-notes-in-hq-database.md) |
 | **D12** | Journal text and cloud AI | **Per-request opt-in** | [0006](decisions/0006-journal-cloud-ai-opt-in.md) |
 | **D13** | Repository | **Public**, with personal data in a gitignored `private/` folder, blocked by hooks | [0001](decisions/0001-public-repo-private-owner-area.md) |
 | **D14** | Booking pages | **Built in-house** on the companion server | [0010](decisions/0010-in-house-booking.md) |
 | **D15** | Data ownership | **The owner owns and controls everything:** encrypt-before-sync for all personal content, owner-owned accounts, no-training AI terms, a data map | [0013](decisions/0013-owner-owns-and-controls-all-data.md) |
-| **D16** | Where tests run | **Docker where it fits:** the server and HQKit's portable targets in Docker; Apple-framework code on the Mac; clean-room runs in Xcode Cloud | [0014](decisions/0014-tests-in-docker-where-they-fit.md) |
+| **D16** | Where tests run | **Docker where it fits:** the server and AtriumKit's portable targets in Docker; Apple-framework code on the Mac; clean-room runs in Xcode Cloud | [0014](decisions/0014-tests-in-docker-where-they-fit.md) |
 | **D17** | The module contract (spike C7) | **A protocol in ModuleKit.** Modules plug in through one list, and the shell never needs to know a feature | [0015](decisions/0015-module-contract.md) |
 | **D18** | Checking visual changes (spike C6) | **Simulator screenshots** (`make shot`, `make shots`) plus snapshot tests. The owner checks the Mac app by hand | [0016](decisions/0016-change-to-screenshot-loop.md) |
 | **D19** | Encrypting synced data (spike C5) | **A sealed copy for sync, a plaintext copy for the app.** A random recovery code kept offline, and text padded to hide its exact size | [0017](decisions/0017-encrypting-synced-data.md) |
-| **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether HQ was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
-| **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything HQ holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
-| **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that HQ never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
+| **D20** | Encryption keys and the recovery code | **A 28-character recovery code that works only once the owner types two of its groups back.** A new device asks whether Atrium was used elsewhere, so it waits for the key instead of making a second one | [0018](decisions/0018-encryption-keys-and-recovery-code.md) |
+| **D21** | Google's rules for AI tools (spike B2, on paper) | **Go, with Google access split by purpose.** Ordinary features use the REST APIs. AI reads and acts only through Google's MCP servers, with its own client. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything Atrium holds | [0019](decisions/0019-google-rules-for-ai-tools.md) |
+| **D22** | ChatGPT and Claude tabs (spike C1) | **`WKWebView` tabs that Atrium never scripts, each with its own sign-in kept on the device.** Google's sign-in is refused with an explanation, so the owner uses email or Apple. A Mac test copy measures 30 days | [0020](decisions/0020-chatgpt-and-claude-tabs.md) |
 | **D23** | Voice (20 Dec 2026) | **Talk in the first Notes and Journal release:** speech is transcribed on the device, and your words appear as you speak. **The first News release reads the brief aloud** and learns from your feedback, with a page that shows what it learned, where you can edit it | This plan ([§5.3](#53-tasks--notes), [§5.9](#59-news), [§5.12](#512-journal)) |
-| **D24** | The note and journal editor (spike C2) | **Tiptap in a web view, on the Mac, iPhone and iPad.** Both looked right to the owner, who chose by performance: on the Mac Tiptap opened long notes in half the time, and it's the only one of the two that runs on the iPhone. HQ's own page may talk to Swift, and vendor pages stay unscripted | [0021](decisions/0021-tiptap-for-notes-and-journal.md) |
+| **D24** | The note and journal editor (spike C2) | **Tiptap in a web view, on the Mac, iPhone and iPad.** Both looked right to the owner, who chose by performance: on the Mac Tiptap opened long notes in half the time, and it's the only one of the two that runs on the iPhone. Atrium's own page may talk to Swift, and vendor pages stay unscripted | [0021](decisions/0021-tiptap-for-notes-and-journal.md) |
 | **D25** | Legible and smooth glass (spike C3) | **Keep glass on the chrome and smoked cards on the content.** Secondary text on glass uses the on-fill shade. Surfaces cast no shadow: it barely showed, yet it nearly doubled the system's time to draw a scroll's slowest frames. No view takes the `.shadow` modifier, which shadows each layer inside it; the primary button's glow is a shadow of its fill alone. `make contrast` and `make hitches` keep both measured | [0022](decisions/0022-legible-and-smooth-glass.md) |
+| **D26** | The app's name (22 Dec 2026) | **Atrium,** everywhere except inside the encryption format, whose labels stay as they were tested | [0023](decisions/0023-rename-to-atrium.md) |
+
+**Under review: where synced data is stored (part of D1).** On 22 Dec 2026 the owner asked to compare other options before committing to iCloud. Until that's settled, nothing that depends on iCloud gets built. ADR 0003 stands until a new ADR replaces it.
 
 ---
 
@@ -968,12 +971,12 @@ No answers needed now. I'll ask again at the start of each phase.
   - Your alert budget, quiet hours and digest times.
   - Should the Mac or the iPhone get alerts when you're at your desk?
   - Strict or lenient Screener?
-  - May HQ learn your writing style for drafts? Within Google's rules, that means a style guide you write or approve. Nothing derived from Gmail is kept past 30 days ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
+  - May Atrium learn your writing style for drafts? Within Google's rules, that means a style guide you write or approve. Nothing derived from Gmail is kept past 30 days ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
 - **Phase 4:**
   - **Training:** your goals, kg or lb, equipment, and whether you use RPE/RIR.
   - **Watch:** which model, and do you sleep with it?
   - **Brain training:** which outside program you use, and how often.
-  - **Measurement:** is about 3 minutes a day plus 12 a week acceptable? Do you want PHQ-9/GAD-7?
+  - **Measurement:** is about 3 minutes a day plus 12 a week acceptable? Do you want PAtrium-9/GAD-7?
 - **Phase 5:**
   - **Booking:** who books you, which video tools you use, and whether work busy time should block personal slots.
   - **News interests:** your top interests, must-read sources and never-show topics.
@@ -1014,7 +1017,7 @@ No answers needed now. I'll ask again at the start of each phase.
 - An App Store release, other users or accounts, and Windows, Android or web versions of the app.
 - Scraping or automating the ChatGPT and Claude websites.
 - Email read tracking. Paid news APIs. Getting around paywalls.
-- Two-way sync with Apple Reminders. HQ is the source of truth; Siri capture comes later through a one-way bridge.
+- Two-way sync with Apple Reminders. Atrium is the source of truth; Siri capture comes later through a one-way bridge.
 - "Brain age," population percentiles and medical claims. Readiness never increases training load.
 - Payments on booking pages.
 
@@ -1026,7 +1029,7 @@ The reports live in the gitignored `private/research/` folder because they quote
 
 | Report | Covers |
 |---|---|
-| `ai-hub.md` | Subscriptions vs API, embedded tabs, HQ assistant, MCP, history import, AI cost |
+| `ai-hub.md` | Subscriptions vs API, embedded tabs, Atrium assistant, MCP, history import, AI cost |
 | `tasks-notes-habits.md` | Tasks, notes, planner, habits, focus, best-in-class apps |
 | `calendar-booking.md` | Calendar access per provider, booking options, scheduling AI |
 | `email-notifications.md` | Mail per provider, triage, safe rendering, the notification system |
@@ -1034,6 +1037,6 @@ The reports live in the gitignored `private/research/` folder because they quote
 | `news.md` | Free sources, ranking pipeline, briefing design, legal, cost |
 | `gym-health.md` | Logging UX, progression, importer, HealthKit, readiness, exercise data |
 | `brain-mind.md` | Brain-training program search, evidence, measurement battery, timing, resilience |
-| `hq-ux-design.md` | Liquid Glass, IA, dashboard, palette, insights, extra modules, design tokens |
+| `atrium-ux-design.md` | Liquid Glass, IA, dashboard, palette, insights, extra modules, design tokens |
 | `tech-client.md` | Framework choice, module contract, persistence, toolchain, testing, distribution |
 | `tech-backend.md` | Sync, server, hosting, security, AI infrastructure, cost model, MCP, ops |

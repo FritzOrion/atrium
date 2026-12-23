@@ -1,8 +1,8 @@
-"""An independent implementation of HQ's sealed-value format, its recovery code and its locked copy of the keys,
+"""An independent implementation of Atrium's sealed-value format, its recovery code and its locked copy of the keys,
 written from docs/privacy/encryption-format.md.
 
 It produced the known answers in SealingTests (KeyringTests.swift, RecoveryCodeTests.swift and LockedKeysTests.swift
-in Packages/HQKit/Tests/SealingTests). It uses pyca/cryptography (OpenSSL) rather than Apple's CryptoKit, so the two
+in Packages/AtriumKit/Tests/SealingTests). It uses pyca/cryptography (OpenSSL) rather than Apple's CryptoKit, so the two
 implementations share no code.
 
 Run it in a throwaway virtual environment; `make` doesn't need it:

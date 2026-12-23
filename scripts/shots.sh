@@ -1,14 +1,14 @@
 #!/bin/bash
-# Screenshots of HQ on the iPhone and iPad simulators: dark mode for each time of day, Increase Contrast,
+# Screenshots of Atrium on the iPhone and iPad simulators: dark mode for each time of day, Increase Contrast,
 # Reduce Transparency, both ends of the Liquid Glass slider and a large text size. Output goes to
 # build/shots/ (gitignored), and `make contrast` measures the text in it.
-# `make shots` builds first. The app runs with generic owner details (-HQGenericOwner) and made-up
-# encryption keys (-HQEncryption), so the images hold no personal data and the script never touches the
-# simulator's keychain or HQ's database. Still, review every image before committing one (CLAUDE.md).
+# `make shots` builds first. The app runs with generic owner details (-AtriumGenericOwner) and made-up
+# encryption keys (-AtriumEncryption), so the images hold no personal data and the script never touches the
+# simulator's keychain or Atrium's database. Still, review every image before committing one (CLAUDE.md).
 # The simulators' settings are put back as they were when the script ends, even after an error.
 #
 # Quick mode, for checking one change (spike C6, ADR 0016): `scripts/shots.sh --one NAME [launch args...]`
-# shoots just that screen on one simulator (HQ_SHOT_DEVICE, the iPhone by default) at HQ_SHOT_PHASE
+# shoots just that screen on one simulator (ATRIUM_SHOT_DEVICE, the iPhone by default) at ATRIUM_SHOT_PHASE
 # (morning by default). `make shot SHOT=NAME ARGS="..."` builds first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,14 +31,14 @@ elif [ $# -gt 0 ]; then
 fi
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-APP="build/DerivedData/Build/Products/Debug-iphonesimulator/HQ.app"
+APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Atrium.app"
 OUT="build/shots"
-DEVICES="${HQ_SHOT_DEVICES:-iPhone 18 Pro
+DEVICES="${ATRIUM_SHOT_DEVICES:-iPhone 18 Pro
 iPad Pro 13-inch (M5)}"
-[ -z "$ONE" ] || DEVICES="${HQ_SHOT_DEVICE:-iPhone 18 Pro}"
-PHASES="${HQ_SHOT_PHASES:-morning day evening night}"
-ONE_PHASE="${HQ_SHOT_PHASE:-morning}"
-WAIT="${HQ_SHOT_WAIT:-3}"
+[ -z "$ONE" ] || DEVICES="${ATRIUM_SHOT_DEVICE:-iPhone 18 Pro}"
+PHASES="${ATRIUM_SHOT_PHASES:-morning day evening night}"
+ONE_PHASE="${ATRIUM_SHOT_PHASE:-morning}"
+WAIT="${ATRIUM_SHOT_WAIT:-3}"
 
 # The app ignores a time of day it doesn't know and follows the clock, so the image would be misnamed.
 for phase in $PHASES $ONE_PHASE; do
@@ -57,7 +57,7 @@ mkdir -p "$OUT"
 
 # Each line is "<udid> <setting> <value to restore>", "<udid> default <domain> <key> <type> <value or
 # absent>", or "<udid> status_bar".
-RESTORE=$(mktemp "${TMPDIR:-/tmp}/hq-shots.XXXXXX")
+RESTORE=$(mktemp "${TMPDIR:-/tmp}/atrium-shots.XXXXXX")
 restore() {
   while read -r udid setting value; do
     if [ "$setting" = status_bar ]; then
@@ -127,11 +127,11 @@ shoot() { # udid name variant phase [launch args...]
   shift 4
   # Set up, with made-up keys, unless the arguments pick another encryption state.
   case " $* " in
-    *" -HQEncryption "*) ;;
-    *) set -- -HQEncryption ready "$@" ;;
+    *" -AtriumEncryption "*) ;;
+    *) set -- -AtriumEncryption ready "$@" ;;
   esac
   xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID" \
-    -HQGenericOwner YES -HQDayPhase "$phase" "$@" >/dev/null
+    -AtriumGenericOwner YES -AtriumDayPhase "$phase" "$@" >/dev/null
   sleep "$WAIT"
   xcrun simctl io "$udid" screenshot --type=png "$OUT/$(slug "$name")-$variant-$phase.png" >/dev/null
   echo "  $(slug "$name")-$variant-$phase.png"
@@ -164,39 +164,39 @@ while IFS= read -r device; do
   fi
 
   for phase in $PHASES; do shoot "$udid" "$device" dark "$phase"; done
-  shoot "$udid" "$device" palette morning -HQOpenPalette YES
-  shoot "$udid" "$device" gallery morning -HQModule gallery
-  shoot "$udid" "$device" gallery-controls morning -HQLink hq://gallery/controls
-  shoot "$udid" "$device" gallery-samples morning -HQLink hq://gallery/samples
+  shoot "$udid" "$device" palette morning -AtriumOpenPalette YES
+  shoot "$udid" "$device" gallery morning -AtriumModule gallery
+  shoot "$udid" "$device" gallery-controls morning -AtriumLink atrium://gallery/controls
+  shoot "$udid" "$device" gallery-samples morning -AtriumLink atrium://gallery/samples
   # Setting up encryption and recovering (ADR 0018), and Today's notice while the key hasn't arrived.
   for state in setup code check waiting recover banner; do
-    shoot "$udid" "$device" "encryption-$state" morning -HQEncryption "$state"
+    shoot "$udid" "$device" "encryption-$state" morning -AtriumEncryption "$state"
   done
 
-  # The system's setting, not HQ's launch argument, so the system's glass turns opaque too.
+  # The system's setting, not Atrium's launch argument, so the system's glass turns opaque too.
   reduce_transparency "$udid" YES
   shoot "$udid" "$device" reduce-transparency morning
-  shoot "$udid" "$device" reduce-transparency-encryption-code morning -HQEncryption code
+  shoot "$udid" "$device" reduce-transparency-encryption-code morning -AtriumEncryption code
   reduce_transparency "$udid" NO
 
   # Text on glass is hardest to read at the slider's ends, over the day's bright glow (spike C3).
   for end in clear:0 tinted:1; do
     glass_tint "$udid" "${end#*:}"
     shoot "$udid" "$device" "glass-${end%%:*}" day
-    shoot "$udid" "$device" "glass-${end%%:*}-palette" morning -HQOpenPalette YES
+    shoot "$udid" "$device" "glass-${end%%:*}-palette" morning -AtriumOpenPalette YES
   done
   glass_tint "$udid" 0.5
 
   set_ui "$udid" increase_contrast enabled
   shoot "$udid" "$device" increase-contrast morning
-  shoot "$udid" "$device" increase-contrast-encryption-check morning -HQEncryption check
+  shoot "$udid" "$device" increase-contrast-encryption-check morning -AtriumEncryption check
   set_ui "$udid" increase_contrast disabled
 
   # A large accessibility text size: nothing may run off the screen or break mid-word.
   set_ui "$udid" content_size accessibility-large
   shoot "$udid" "$device" large-text morning
-  shoot "$udid" "$device" large-text-controls morning -HQLink hq://gallery/controls
-  shoot "$udid" "$device" large-text-encryption-code morning -HQEncryption code
+  shoot "$udid" "$device" large-text-controls morning -AtriumLink atrium://gallery/controls
+  shoot "$udid" "$device" large-text-encryption-code morning -AtriumEncryption code
   set_ui "$udid" content_size large
 done <<<"$DEVICES"
 echo "Saved to $OUT/"

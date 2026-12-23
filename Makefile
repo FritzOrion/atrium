@@ -1,4 +1,4 @@
-# HQ developer commands. Run `make help` to list them.
+# Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
 	snapshots shot shots contrast hitches signin-test-app lint format check
 
@@ -10,7 +10,7 @@ IPHONE ?= iPhone 18 Pro
 IPAD ?= iPad Pro 13-inch (M5)
 # Snapshot recording: missing (default), all, failed or never.
 RECORD ?= missing
-# `make shot`: the image's name, and launch arguments (CLAUDE.md), e.g. ARGS="-HQLink hq://gallery/controls".
+# `make shot`: the image's name, and launch arguments (CLAUDE.md), e.g. ARGS="-AtriumLink atrium://gallery/controls".
 SHOT ?= shot
 ARGS ?=
 DERIVED := build/DerivedData
@@ -18,11 +18,11 @@ DERIVED := build/DerivedData
 # script can't do, so command-line builds skip that check. They run the same macros, pinned in
 # Package.resolved, that `make test` already runs.
 MACROS := -skipMacroValidation
-XCODEBUILD := xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -derivedDataPath $(DERIVED)
-SWIFT_SOURCES := App Packages/HQKit/Sources Packages/HQKit/Tests Packages/HQKit/Package.swift
+XCODEBUILD := xcodebuild -quiet $(MACROS) -project Atrium.xcodeproj -scheme Atrium -derivedDataPath $(DERIVED)
+SWIFT_SOURCES := App Packages/AtriumKit/Sources Packages/AtriumKit/Tests Packages/AtriumKit/Package.swift
 # The Linux image for `make test-docker`: the official Swift image matching Xcode's toolchain (ADR 0014).
 SWIFT_IMAGE ?= swift:6.4.4-noble
-HQKIT := $(CURDIR)/Packages/HQKit
+ATRIUMKIT := $(CURDIR)/Packages/AtriumKit
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-15s %s\n", $$1, $$2}'
@@ -35,7 +35,7 @@ bootstrap: ## Turn on the privacy hooks (run once per clone)
 privacy-check: ## Check staged files and the git identity for personal data and secrets
 	scripts/privacy-check.sh --staged
 
-gen: ## Generate HQ.xcodeproj from project.yml (needs XcodeGen)
+gen: ## Generate Atrium.xcodeproj from project.yml (needs XcodeGen)
 	xcodegen generate --quiet
 
 build: build-mac build-ios build-ipad ## Build for Mac, iPhone and iPad
@@ -52,12 +52,12 @@ build-ipad: gen ## Build for the iPad simulator
 # The import check fails the build when a target imports a module it doesn't declare, which keeps
 # feature modules from importing each other.
 test: ## Run the unit tests on the Mac
-	cd Packages/HQKit && swift test --explicit-target-dependency-import-check error
+	cd Packages/AtriumKit && swift test --explicit-target-dependency-import-check error
 
-# Tests whose subject only exists on iOS, such as keeping HQ's folders out of device backups. Like the
+# Tests whose subject only exists on iOS, such as keeping Atrium's folders out of device backups. Like the
 # snapshots, they use Xcode's default DerivedData.
 test-ios: ## Run the tests that need iOS on the iPhone simulator
-	cd Packages/HQKit && xcodebuild -quiet $(MACROS) test -scheme HQKit \
+	cd Packages/AtriumKit && xcodebuild -quiet $(MACROS) test -scheme AtriumKit \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' \
 		-only-testing:CoreTests -only-testing:WebEmbeddingTests
 
@@ -65,21 +65,21 @@ test-scripts: ## Test the privacy check, with macOS's bash 3.2
 	/bin/bash scripts/test-privacy-check.sh
 
 # Only the package's manifest, sources and tests go in, read-only, with no network. On Linux the
-# manifest declares just the portable targets. Builds are cached in the hq-swift-build volume.
+# manifest declares just the portable targets. Builds are cached in the atrium-swift-build volume.
 test-docker: ## Run the portable Swift tests and the script tests in a Linux container
 	@docker info >/dev/null 2>&1 || { echo "Docker isn't running. Start Docker Desktop, then try again." >&2; exit 1; }
 	docker run --rm --network none \
-		-v "$(HQKIT)/Package.swift:/src/Package.swift:ro" \
-		-v "$(HQKIT)/Sources:/src/Sources:ro" \
-		-v "$(HQKIT)/Tests:/src/Tests:ro" \
+		-v "$(ATRIUMKIT)/Package.swift:/src/Package.swift:ro" \
+		-v "$(ATRIUMKIT)/Sources:/src/Sources:ro" \
+		-v "$(ATRIUMKIT)/Tests:/src/Tests:ro" \
 		-v "$(CURDIR)/scripts:/scripts:ro" \
-		-v hq-swift-build:/build \
+		-v atrium-swift-build:/build \
 		-w /src $(SWIFT_IMAGE) \
 		bash -c 'swift test --scratch-path /build && bash /scripts/test-privacy-check.sh'
 
 # Uses Xcode's default DerivedData: the simulator can't load test bundles from inside ~/Documents.
 snapshots: ## Run the snapshot tests on the iPhone simulator (RECORD=all re-records)
-	cd Packages/HQKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet $(MACROS) test -scheme HQKit \
+	cd Packages/AtriumKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet $(MACROS) test -scheme AtriumKit \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' -only-testing:SnapshotTests
 
 shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SHOT=name ARGS="...")
@@ -96,25 +96,25 @@ contrast: ## List the words in `make shots`' images that measure under 4.5:1
 	build/contrast --json build/contrast.json build/shots/*.png
 
 # Spike C3 (ADR 0022): Instruments records the smoothness tour in a Release build, which runs as the owner's
-# copy does, built for this Mac only. HQ's window comes to the front for about a minute, so leave the Mac
+# copy does, built for this Mac only. Atrium's window comes to the front for about a minute, so leave the Mac
 # alone while it records.
-hitches: gen ## Record the smoothness tour on the Mac and report its hitches (HQ comes to the front)
-	xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -configuration Release ONLY_ACTIVE_ARCH=YES \
+hitches: gen ## Record the smoothness tour on the Mac and report its hitches (Atrium comes to the front)
+	xcodebuild -quiet $(MACROS) -project Atrium.xcodeproj -scheme Atrium -configuration Release ONLY_ACTIVE_ARCH=YES \
 		-derivedDataPath build/Release -destination 'platform=macOS' build
-	scripts/hitches.sh build/Release/Build/Products/Release/HQ.app $(ARGS)
+	scripts/hitches.sh build/Release/Build/Products/Release/Atrium.app $(ARGS)
 
 # Spike C1's 30-day sign-in test runs in a copy of the Mac app with its own bundle ID, name and link scheme
-# (ADR 0020), so its saved sign-ins live apart from HQ's and rebuilding HQ can't touch them. It's ad-hoc
+# (ADR 0020), so its saved sign-ins live apart from Atrium's and rebuilding Atrium can't touch them. It's ad-hoc
 # signed like every local build, so a rebuild may look like a different app to macOS: rebuild it only to fix
 # the test itself.
-SIGNIN_TEST_APP := $(HOME)/Applications/HQ Sign-in Test.app
+SIGNIN_TEST_APP := $(HOME)/Applications/Atrium Sign-in Test.app
 signin-test-app: gen ## Build the Mac sign-in test app (spike C1) into ~/Applications
-	xcodebuild -quiet $(MACROS) -project HQ.xcodeproj -scheme HQ -configuration Release \
+	xcodebuild -quiet $(MACROS) -project Atrium.xcodeproj -scheme Atrium -configuration Release \
 		-derivedDataPath build/SignInTest -destination 'platform=macOS' \
-		HQ_BUNDLE_ID_SUFFIX=.signintest HQ_APP_DISPLAY_NAME="HQ Sign-in Test" HQ_URL_SCHEME=hq-signin-test build
+		ATRIUM_BUNDLE_ID_SUFFIX=.signintest ATRIUM_APP_DISPLAY_NAME="Atrium Sign-in Test" ATRIUM_URL_SCHEME=atrium-signin-test build
 	mkdir -p "$(HOME)/Applications"
 	rm -rf "$(SIGNIN_TEST_APP)"
-	ditto build/SignInTest/Build/Products/Release/HQ.app "$(SIGNIN_TEST_APP)"
+	ditto build/SignInTest/Build/Products/Release/Atrium.app "$(SIGNIN_TEST_APP)"
 	@echo "Built $(SIGNIN_TEST_APP)"
 
 # The `.shadow` modifier gives every layer inside a view a shadow of its own (ADR 0022). A shape style's shadow,

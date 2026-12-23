@@ -1,0 +1,25 @@
+// Shared build settings for Atrium.
+// Personal values (display names, team, bundle prefix) go in the gitignored
+// Config/Private.xcconfig. Copy Private.xcconfig.example to start one.
+
+// Names. The public app name is "Atrium"; the owner's own name stays private.
+ATRIUM_APP_DISPLAY_NAME = Atrium
+ATRIUM_OWNER_DISPLAY_NAME =
+ATRIUM_BUNDLE_ID_PREFIX = app.personalatrium
+// Empty for Atrium. The sign-in test copy sets it, with its own name and link scheme (`make signin-test-app`).
+ATRIUM_BUNDLE_ID_SUFFIX =
+// The scheme of Atrium's links (`atrium://`), which `Route` reads.
+ATRIUM_URL_SCHEME = atrium
+
+// Signing. "Sign to Run Locally" works without an Apple Developer account.
+// After enrolling, set these three in Private.xcconfig.
+ATRIUM_CODE_SIGN_STYLE = Manual
+ATRIUM_CODE_SIGN_IDENTITY = -
+ATRIUM_DEVELOPMENT_TEAM =
+
+// Toolchain (CLAUDE.md: Swift 6 mode, set explicitly).
+SWIFT_VERSION = 6.0
+IPHONEOS_DEPLOYMENT_TARGET = 27.0
+MACOSX_DEPLOYMENT_TARGET = 27.0
+
+#include? "Private.xcconfig"

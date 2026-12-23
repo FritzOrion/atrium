@@ -6,6 +6,8 @@ Each accepted decision gets one short file, `NNNN-kebab-title.md`, numbered in o
 - Spikes (PLAN.md §12) also end in ADRs. A spike's ADR adds a **Result** section, between Decision and Consequences, with what was measured.
 - **ADRs are public.** Write "the owner", and keep owner-specific details in `private/OWNER.md` ([0001](0001-public-repo-private-owner-area.md)).
 
+Until ADR 0023 the app was called HQ, so ADRs 0001 to 0022 use that name. [ADR 0023](0023-rename-to-atrium.md) lists the old and new names.
+
 ## Template
 
 ```markdown
@@ -32,7 +34,7 @@ What becomes easier or harder, what we must now do, and what would make us revis
 ## Log
 | # | Title | Status |
 |---|---|---|
-| [0001](0001-public-repo-private-owner-area.md) | Public repository, with personal data kept in a private folder | Accepted |
+| [0001](0001-public-repo-private-owner-area.md) | Public repository, with personal data kept in a private folder | Accepted (amended by 0023) |
 | [0002](0002-native-swiftui-app.md) | A native SwiftUI app for Apple platforms | Accepted ("for now") |
 | [0003](0003-hybrid-sync.md) | Hybrid sync: personal data in iCloud, integration data on the server | Accepted (amended by 0013) |
 | [0004](0004-companion-server.md) | A small companion server on Fly.io | Accepted (amended by 0013; built in Phase 3) |
@@ -54,3 +56,4 @@ What becomes easier or harder, what we must now do, and what would make us revis
 | [0020](0020-chatgpt-and-claude-tabs.md) | ChatGPT and Claude tabs (spike C1) | Accepted (built; the 30-day sign-in test starts when the owner signs in) |
 | [0021](0021-tiptap-for-notes-and-journal.md) | Tiptap for notes and the journal (spike C2) | Accepted (the feel test on iPhone and iPad waits for a test app there) |
 | [0022](0022-legible-and-smooth-glass.md) | Legible and smooth glass (spike C3) | Accepted (scrolling fixed in a follow-up) |
+| [0023](0023-rename-to-atrium.md) | The app is named Atrium | Accepted |

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HQ · Encryption setup and recovery · mockup</title>
+<title>Atrium · Encryption setup and recovery · mockup</title>
 <style>
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
@@ -29,8 +29,8 @@ figcaption b { color: var(--foreground, CanvasText); font-weight: 600; }
 .fit { position: relative; width: 100%; max-width: 312px; aspect-ratio: 390 / 844; }
 .fit > .phone { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 
-/* ---------- HQ app tokens (from dashboard-mockup.html) ---------- */
-.hq {
+/* ---------- Atrium app tokens (from dashboard-mockup.html) ---------- */
+.atrium {
   --text: #F5F5F7; --text-2: rgba(245,245,247,.66); --text-3: rgba(245,245,247,.46);
   --hair: rgba(255,255,255,.085); --hair-2: rgba(255,255,255,.14);
   --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -170,23 +170,23 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
 </svg>
 
 <div class="page">
-  <p class="intro"><b>Mockup for data-layer step 3: keys and recovery.</b> HQ encrypts your data with a key that only your devices hold. iCloud Keychain carries it from one device to the next. A <b>recovery code</b> on paper gets it back if iCloud Keychain ever loses it. These are iPhone screens; Mac and iPad show the same steps in a centered window. Everything shown is made up, including the code.</p>
+  <p class="intro"><b>Mockup for data-layer step 3: keys and recovery.</b> Atrium encrypts your data with a key that only your devices hold. iCloud Keychain carries it from one device to the next. A <b>recovery code</b> on paper gets it back if iCloud Keychain ever loses it. These are iPhone screens; Mac and iPad show the same steps in a centered window. Everything shown is made up, including the code.</p>
 
   <section class="section">
     <h2>Setting up, on the first device</h2>
     <p>You see these screens once. They take about a minute.</p>
     <div class="row">
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen">
             <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
             <h1 class="title">Set up encryption</h1>
-            <p class="lead">HQ locks your journal, tasks, notes and the rest on this iPhone before anything goes to iCloud. Only your devices hold the key.</p>
+            <p class="lead">Atrium locks your journal, tasks, notes and the rest on this iPhone before anything goes to iCloud. Only your devices hold the key.</p>
             <div class="card">
-              <h2>Have you used HQ on another device?</h2>
-              <p>If you have, HQ waits for the key you already have instead of making a new one.</p>
+              <h2>Have you used Atrium on another device?</h2>
+              <p>If you have, Atrium waits for the key you already have instead of making a new one.</p>
             </div>
             <div class="actions">
               <button class="btn primary">No, this is my first</button>
@@ -195,16 +195,16 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
             <p class="fine">Not sure? Choose “Yes, I have”. Waiting is always safe.</p>
           </div>
         </div></div>
-        <figcaption><b>1. Start.</b> On a device with no key, HQ asks once. Two separate keys would split your data, so when in doubt, HQ waits. Once sync is built, HQ will answer this itself.</figcaption>
+        <figcaption><b>1. Start.</b> On a device with no key, Atrium asks once. Two separate keys would split your data, so when in doubt, Atrium waits. Once sync is built, Atrium will answer this itself.</figcaption>
       </figure>
 
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen">
             <h1 class="title" style="margin-top: 18px">Your recovery code</h1>
-            <p class="lead">If you ever lose iCloud Keychain, this code is the only way to open your data on a new device. HQ shows it only now.</p>
+            <p class="lead">If you ever lose iCloud Keychain, this code is the only way to open your data on a new device. Atrium shows it only now.</p>
             <div class="card code">
               <div class="group"><small>1</small><span>7KQ4</span></div>
               <div class="group"><small>2</small><span>M2XD</span></div>
@@ -228,7 +228,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
       </figure>
 
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen">
@@ -246,12 +246,12 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
             </div>
           </div>
         </div></div>
-        <figcaption><b>3. The check.</b> HQ picks two groups at random. Only after this does HQ save the locked copy of your key, so a code you never wrote down never works.</figcaption>
+        <figcaption><b>3. The check.</b> Atrium picks two groups at random. Only after this does Atrium save the locked copy of your key, so a code you never wrote down never works.</figcaption>
       </figure>
 
       <div class="notes">
-        <p><b>What happens underneath.</b> HQ makes your key and stores it in iCloud Keychain. After the check, it locks a copy with the code and keeps that copy in your iCloud. The code itself is never stored.</p>
-        <p><b>If you stop halfway,</b> HQ still works. Today shows “Finish your recovery code”, with a new code, because nobody may have written down the first one.</p>
+        <p><b>What happens underneath.</b> Atrium makes your key and stores it in iCloud Keychain. After the check, it locks a copy with the code and keeps that copy in your iCloud. The code itself is never stored.</p>
+        <p><b>If you stop halfway,</b> Atrium still works. Today shows “Finish your recovery code”, with a new code, because nobody may have written down the first one.</p>
         <p><b>Why a random code,</b> not a password you choose: nobody can guess it, even holding the locked copy. You approved this in ADR 0017.</p>
       </div>
     </div>
@@ -262,7 +262,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
     <p>After you choose “Yes, I have”. Usually the key arrives by itself and this screen closes.</p>
     <div class="row">
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen">
@@ -274,18 +274,18 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
               <div class="item"><span class="dot"></span><span>iCloud Keychain is on<small>Settings › your name › iCloud › Passwords</small></span></div>
               <div class="item"><span class="dot"></span><span>Your other device is unlocked and online</span></div>
             </div>
-            <p class="checking"><span class="spinner"></span>HQ keeps checking</p>
+            <p class="checking"><span class="spinner"></span>Atrium keeps checking</p>
             <div class="actions">
               <button class="btn glass">Use my recovery code</button>
               <button class="btn link">Look around meanwhile</button>
             </div>
           </div>
         </div></div>
-        <figcaption><b>4. Waiting.</b> HQ checks every few seconds while this is open, and whenever you come back to the app. When the key arrives, your data opens in the background.</figcaption>
+        <figcaption><b>4. Waiting.</b> Atrium checks every few seconds while this is open, and whenever you come back to the app. When the key arrives, your data opens in the background.</figcaption>
       </figure>
 
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen">
@@ -300,7 +300,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
             </div>
           </div>
         </div></div>
-        <figcaption><b>5. Recovery.</b> The last characters are a check, so HQ spots a typo or two swapped characters before trying the code. A right code brings your key back to this device and to iCloud Keychain.</figcaption>
+        <figcaption><b>5. Recovery.</b> The last characters are a check, so Atrium spots a typo or two swapped characters before trying the code. A right code brings your key back to this device and to iCloud Keychain.</figcaption>
       </figure>
     </div>
   </section>
@@ -309,7 +309,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
     <h2>Afterwards</h2>
     <div class="row">
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen" style="padding-top: 12px">
@@ -319,7 +319,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
               <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
               <div>
                 <h2>Encrypted <span class="on">On</span></h2>
-                <p>HQ locks your data on this device before it syncs. Apple sees when things change, never what they say.</p>
+                <p>Atrium locks your data on this device before it syncs. Apple sees when things change, never what they say.</p>
               </div>
             </div>
             <div class="card cells">
@@ -331,14 +331,14 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
               <div class="cell action"><span>Check my recovery code</span><svg class="ic"><use href="#i-right"/></svg></div>
               <div class="cell action"><span>Make a new recovery code</span><svg class="ic"><use href="#i-right"/></svg></div>
             </div>
-            <p class="foot">A new code replaces the old one, which stops working. HQ asks for Face ID first.</p>
+            <p class="foot">A new code replaces the old one, which stops working. Atrium asks for Face ID first.</p>
           </div>
         </div></div>
         <figcaption><b>6. Settings › Privacy &amp; data › Encryption.</b> Check your paper code any time without changing anything, or make a new one if the paper is lost.</figcaption>
       </figure>
 
       <figure>
-        <div class="fit"><div class="phone hq">
+        <div class="fit"><div class="phone atrium">
           <div class="canvas"></div>
           <div class="status"><span>9:41</span><i class="island"></i><span class="battery"><i></i></span></div>
           <div class="screen" style="padding-top: 14px">
@@ -358,7 +358,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
             </div>
           </div>
         </div></div>
-        <figcaption><b>7. Using HQ without the key.</b> If you choose “Look around meanwhile”, a banner stays on Today until the key arrives. Your data shows as it was; saving changes waits for the key.</figcaption>
+        <figcaption><b>7. Using Atrium without the key.</b> If you choose “Look around meanwhile”, a banner stays on Today until the key arrives. Your data shows as it was; saving changes waits for the key.</figcaption>
       </figure>
     </div>
   </section>
