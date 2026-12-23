@@ -34,13 +34,19 @@ Option 3. The old names go away completely, with no aliases:
 | Keychain service `HQ content keys` | `Atrium content keys` |
 | `hq_seal` and the other SQL functions | `atrium_seal` |
 | Log subsystem `hq` | `atrium` |
+| GitHub repository `personal-hq` | `atrium`. GitHub redirects the old address, unless a new repository takes the old name. |
 
 **These keep the old name on purpose:**
 - **The encryption format:** the versions `hq1` and `hqr1`, the labels `HQ key ID v1`, `HQ sealed values v1` and `HQ recovery code v1`, and the test vectors ([spec](../privacy/encryption-format.md)).
 - **ADRs 0001 to 0022.** Accepted ADRs aren't edited, so they still say HQ. Read their names through the table above.
+
+**The icon:**
+- `App/Atrium/AppIcon.icon` holds the owner's picture, made with an image generator, as one flat 1024-pixel layer. Its light, shadow and glass are part of the picture, so Apple's own glass effects stay off. Xcode makes every size and appearance from it.
+- `MenuBarSymbol` redraws the icon's four panels as a vector in one color, for the Mac menu bar. The menu bar used `square.grid.2x2.fill` before, which the Library tab also uses.
 
 ## Consequences
 - **Old copies of the app are separate apps.** The new bundle ID gives Atrium its own container, so it starts with an empty database and signed-out tabs. Nothing was in the old ones.
 - **The Mac copy that runs the 30-day sign-in test** ([0020](0020-chatgpt-and-claude-tabs.md)) is now "Atrium Sign-in Test". The test hadn't started.
 - **Tests guard the labels that stay.** Renaming them makes the known-answer tests in `SealingTests` fail.
 - **Snapshot tests can miss a changed word.** They allow 0.5% of an image to differ, and five images that said "HQ" still passed after the rename. After changing text that many screens share, record every snapshot again and read the images.
+- **The icon adds about 6 MB to the iPhone app,** because Xcode stores large light, dark and tinted copies of the picture.

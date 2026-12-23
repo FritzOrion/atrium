@@ -23,7 +23,7 @@ struct AtriumApp: App {
             SettingsView(app: app)
         }
 
-        MenuBarExtra(app.owner.appDisplayName, systemImage: "square.grid.2x2.fill") {
+        MenuBarExtra(app.owner.appDisplayName, image: "MenuBarSymbol") {
             MenuBarContent(app: app)
         }
         #endif
