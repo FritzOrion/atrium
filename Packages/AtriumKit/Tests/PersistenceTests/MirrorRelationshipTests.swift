@@ -16,7 +16,7 @@ struct MirrorRelationshipTests {
         fixture = try MirrorFixture()
     }
 
-    @Test("A list and its task from iCloud open together, in the order SQLiteData saves them")
+    @Test("A list and its task from another device open as they arrive")
     func parentThenChild() throws {
         try syncList(groceries, "Groceries")
         try syncTask(milk, in: groceries)
@@ -31,7 +31,7 @@ struct MirrorRelationshipTests {
         let note = UUID()
         try syncList(groceries, "Groceries")
         try syncTask(milk, in: groceries)
-        try fixture.fromICloud(
+        try fixture.fromSync(
             "sealedNotes", note, sealing: ["title": .text("Recipe")], asIs: ["listID": groceries.lowercased]
         )
 
@@ -45,7 +45,7 @@ struct MirrorRelationshipTests {
 
     @Test("A task whose list can't be opened waits for it")
     func childWaitsForParent() throws {
-        try fixture.fromICloud("sealedLists", groceries, asIs: ["title": "not sealed"])
+        try fixture.fromSync("sealedLists", groceries, asIs: ["title": "not sealed"])
         try syncTask(milk, in: groceries)
 
         #expect(try fixture.count("tasks") == 0)
@@ -58,13 +58,13 @@ struct MirrorRelationshipTests {
         #expect(try fixture.waitingRows().isEmpty)
     }
 
-    @Test("A task moved to another list in iCloud moves here")
+    @Test("A task moved to another list on another device moves here")
     func move() throws {
         try syncList(groceries, "Groceries")
         try syncList(errands, "Errands")
         try syncTask(milk, in: groceries)
 
-        try fixture.fromICloud("sealedTasks", milk, asIs: ["listID": errands.lowercased])
+        try fixture.fromSync("sealedTasks", milk, asIs: ["listID": errands.lowercased])
 
         #expect(try fixture.values("tasks", milk)?["listID"] == .text(errands.lowercased))
         #expect(try fixture.values("tasks", milk)?["title"] == .text("Milk"))
@@ -73,55 +73,20 @@ struct MirrorRelationshipTests {
     @Test("A note can have no list")
     func noParent() throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["title": .text("Loose")], asIs: ["listID": nil])
+        try fixture.fromSync("sealedNotes", note, sealing: ["title": .text("Loose")], asIs: ["listID": nil])
         #expect(try fixture.values("notes", note)?["listID"] == .null)
         #expect(try fixture.waitingRows().isEmpty)
     }
 
-    @Test("A list deleted in iCloud takes its tasks with it, and their places on the waiting list")
-    func deleteParent() throws {
-        let bread = UUID()
-        try syncList(groceries, "Groceries")
-        try syncTask(milk, in: groceries)
-        try fixture.fromICloud("sealedTasks", bread, asIs: ["listID": groceries.lowercased, "title": "not sealed"])
-        #expect(try fixture.waitingRows() == ["sealedTasks \(bread.lowercased)"])
-        try fixture.logWrites(to: "sealedTasks")
-
-        try fixture.fromICloud(#"DELETE FROM "sealedLists" WHERE "id" = ?"#, [groceries.lowercased])
-
-        for table in ["lists", "sealedLists", "tasks", "sealedTasks"] {
-            #expect(try fixture.count(table) == 0, "\(table)")
-        }
-        #expect(try fixture.waitingRows().isEmpty)
-        // SQLiteData sees the tasks' deletes as part of the change from iCloud, so it sends nothing back.
-        #expect(try fixture.writes(to: "sealedTasks") == ["DELETE while syncing", "DELETE while syncing"])
-    }
-
-    @Test("Signing out of iCloud, when SQLiteData deletes every synced row, deletes every plaintext copy too")
-    func signOut() throws {
-        try syncList(groceries, "Groceries")
-        try syncTask(milk, in: groceries)
-        try fixture.fromICloud("sealedLists", errands, asIs: ["title": "not sealed"])
-        try fixture.edit(#"INSERT INTO "notes" ("title") VALUES ('Mine')"#)
-
-        for table in ["sealedLists", "sealedTasks", "sealedNotes"] {
-            try fixture.fromICloud("DELETE FROM \(table.quoted)")
-        }
-
-        for table in ["lists", "tasks", "notes", "sealedLists", "sealedTasks", "sealedNotes", "unopenedRows"] {
-            #expect(try fixture.count(table) == 0, "\(table)")
-        }
-    }
-
     // MARK: - Helpers
 
-    /// Brings the list `id` from iCloud.
+    /// Brings the list `id` from another device.
     private func syncList(_ id: UUID, _ title: String) throws {
-        try fixture.fromICloud("sealedLists", id, sealing: ["title": .text(title)])
+        try fixture.fromSync("sealedLists", id, sealing: ["title": .text(title)])
     }
 
-    /// Brings the task `id`, titled "Milk", from iCloud, in `list`.
+    /// Brings the task `id`, titled "Milk", from another device, in `list`.
     private func syncTask(_ id: UUID, in list: UUID) throws {
-        try fixture.fromICloud("sealedTasks", id, sealing: ["title": .text("Milk")], asIs: ["listID": list.lowercased])
+        try fixture.fromSync("sealedTasks", id, sealing: ["title": .text("Milk")], asIs: ["listID": list.lowercased])
     }
 }

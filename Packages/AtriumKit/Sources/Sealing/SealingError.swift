@@ -6,7 +6,7 @@ public enum SealingError: Error, Equatable, Sendable, CustomStringConvertible {
     case invalidName(String)
     /// The key isn't 256 bits long.
     case invalidKey
-    /// The value is too large to seal. Values this large will be stored as CloudKit assets (ADR 0017).
+    /// The value is too large to seal. Values this large will go to file storage (`SealedFormat`).
     case valueTooLarge(byteCount: Int)
     /// The system's encryption failed. It shouldn't happen.
     case encryptionFailed

@@ -53,8 +53,8 @@ struct RecoveryCodePage: View {
                 }
             }
             Text(
-                "Keep this page somewhere safe, away from your devices. With this code and your iCloud account, "
-                    + "someone could read your Atrium data."
+                "Keep this page somewhere safe, away from your devices. With this code and a copy of your synced data, "
+                    + "someone could read all of it."
             )
             .font(.system(size: Paper.textSize, weight: .semibold))
             Spacer(minLength: 0)

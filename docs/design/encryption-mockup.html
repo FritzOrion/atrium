@@ -183,7 +183,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
           <div class="screen">
             <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
             <h1 class="title">Set up encryption</h1>
-            <p class="lead">Atrium locks your journal, tasks, notes and the rest on this iPhone before anything goes to iCloud. Only your devices hold the key.</p>
+            <p class="lead">Atrium locks your journal, tasks, notes and the rest on this iPhone before anything leaves it. Only your devices hold the key.</p>
             <div class="card">
               <h2>Have you used Atrium on another device?</h2>
               <p>If you have, Atrium waits for the key you already have instead of making a new one.</p>
@@ -216,7 +216,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
             </div>
             <div class="tips">
               <div class="yes"><svg class="ic"><use href="#i-check"/></svg><span><b>Write it down or print it,</b> and keep the paper somewhere safe.</span></div>
-              <div class="no"><svg class="ic"><use href="#i-x"/></svg><span><b>Not in Notes, Photos or Passwords.</b> They sync through the same iCloud this code backs up.</span></div>
+              <div class="no"><svg class="ic"><use href="#i-x"/></svg><span><b>Not in Notes, Photos or Passwords.</b> They sync through iCloud, so you could lose them along with your key.</span></div>
             </div>
             <div class="actions">
               <button class="btn glass"><svg class="ic"><use href="#i-print"/></svg>Print</button>
@@ -250,7 +250,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
       </figure>
 
       <div class="notes">
-        <p><b>What happens underneath.</b> Atrium makes your key and stores it in iCloud Keychain. After the check, it locks a copy with the code and keeps that copy in your iCloud. The code itself is never stored.</p>
+        <p><b>What happens underneath.</b> Atrium makes your key and stores it in iCloud Keychain. After the check, it locks a copy with the code, and that copy syncs with your data. The code itself is never stored.</p>
         <p><b>If you stop halfway,</b> Atrium still works. Today shows “Finish your recovery code”, with a new code, because nobody may have written down the first one.</p>
         <p><b>Why a random code,</b> not a password you choose: nobody can guess it, even holding the locked copy. You approved this in ADR 0017.</p>
       </div>
@@ -319,7 +319,7 @@ h1.title { font: 700 30px/35px var(--display); letter-spacing: -.012em; }
               <div class="badge"><svg class="ic"><use href="#i-lock"/></svg></div>
               <div>
                 <h2>Encrypted <span class="on">On</span></h2>
-                <p>Atrium locks your data on this device before it syncs. Apple sees when things change, never what they say.</p>
+                <p>Atrium locks your data on this device before it syncs. The sync service sees when things change, never what they say.</p>
               </div>
             </div>
             <div class="card cells">

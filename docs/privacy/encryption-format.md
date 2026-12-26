@@ -1,13 +1,13 @@
 # Atrium's encryption format
 
-How Atrium seals each synced value on the device before it goes to iCloud ([ADR 0017](../decisions/0017-encrypting-synced-data.md)), and how the recovery code locks a copy of its keys ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
+How Atrium seals each synced value on the device before it goes to the sync service ([ADR 0017](../decisions/0017-encrypting-synced-data.md)), and how the recovery code locks a copy of its keys ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
 
 The format is public on purpose. Its security rests on the key alone, so anyone with the key and this page could read their data without Atrium.
 
 - **Versions:** `hq1` for sealed values, and `hqr1` for the locked copy of the keys
 - **Code:** `Packages/AtriumKit/Sources/Sealing`
 - **Checked by:** `SealingTests`, against the [test vectors](#test-vectors). An independent implementation written from this page produced them: [`scripts/sealing-reference.py`](../../scripts/sealing-reference.py), in Python with pyca/cryptography.
-- **Frozen:** data in iCloud and codes on paper depend on this page. A change needs a new version, such as `hq2`.
+- **Frozen:** data already sealed and codes on paper depend on this page. A change needs a new version, such as `hq2`.
 
 ## Keys
 - **The content key** is 32 random bytes from the system's secure random generator.
@@ -39,7 +39,7 @@ A value keeps its SQLite storage class. Its first byte, the tag, says which clas
   - For example, 5 → 64, 65 → 72, 100 → 104, 300 → 304, 1,200 → 1,216 and 5,000 → 5,120.
   - So short values all look alike, and a longer one shows its size only to within about 3–12%.
   - Padding NULL as well hides whether a text field is empty.
-- **The longest plaintext** is 524,288 bytes (512 KiB), padding included. A CloudKit record holds at most 1 MB, so larger values will be stored as CloudKit assets.
+- **The longest plaintext** is 524,288 bytes (512 KiB), padding included. The sync service's database, Cloudflare D1, holds at most 2 MB in one row, so larger values will go to file storage instead.
 - **A reader rejects anything else:**
   - an unknown tag
   - a number that isn't 9 bytes long
@@ -53,13 +53,13 @@ A value keeps its SQLite storage class. Its first byte, the tag, says which clas
 - **The additional authenticated data** binds the value to its field and key. It's these five parts, joined by single zero bytes (`0x00`):
   1. the format version, `hq1`
   2. the key ID
-  3. the table: the synced table's name, which CloudKit sees as the record type (for example `sealedNotes`)
-  4. the column: the column's name, which CloudKit sees as the field name
+  3. the table: the sealed table's name, which the sync service sees too (for example `sealedNotes`)
+  4. the column: the column's name, which the sync service sees too
   5. the row ID: the row's UUID, in lowercase with hyphens
 - **Table and column names** contain only ASCII letters, digits and underscores, and don't start with a digit. So they can't contain the zero byte, and no two fields share additional data.
 
 ## The sealed value
-The sealed table stores, and iCloud receives, this text:
+The sealed table stores, and the sync service receives, this text:
 
 ```
 hq1.<key ID>.<base64 of the nonce, the ciphertext and the tag>
@@ -77,7 +77,7 @@ hq1.<key ID>.<base64 of the nonce, the ciphertext and the tag>
 4. **Read the plaintext.**
 
 ## The recovery code
-The recovery code unlocks a copy of the content keys that Atrium keeps in iCloud. A device that can't get the keys from iCloud Keychain gets them back with it.
+The recovery code unlocks a copy of the content keys that syncs with the owner's data. A device that can't get the keys from iCloud Keychain gets them back with it.
 
 - **The characters** are the 32 of Crockford's Base32: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. Each stands for its position, 0 to 31. There's no I, L, O or U, so nothing looks like 1 or 0.
 - **A code** is 28 characters:
@@ -113,7 +113,7 @@ They catch a mistyped code before Atrium tries it.
 - **No slow password hash is needed.** The code is random, so slowing down each guess would add nothing.
 
 ## The locked copy of the keys
-Atrium keeps one locked copy of the content keys in iCloud, as this text:
+Atrium keeps one locked copy of the content keys, which syncs as this text:
 
 ```
 hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
@@ -125,16 +125,16 @@ hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
 - **The additional authenticated data** is the text before the last `.`, in ASCII: `hqr1.` and the key IDs.
 - **Base64** is written as for sealed values, and a reader accepts only the exact text a writer makes.
 - **A reader rejects** a copy that doesn't open, and a copy whose keys don't have the IDs it lists, in order.
-- **One code locks one copy.** A new code locks a new copy, which replaces the old one in iCloud, so the old code no longer opens it.
+- **One code locks one copy.** A new code locks a new copy, which replaces the old one on the sync service and on every device, so the old code no longer opens it.
 
 ## What this protects, and what it doesn't
 - **Protected:** what every sealed value contains.
   - Nobody without the key can read it or change it unnoticed.
   - A value copied into another field, item or table doesn't open.
 - **Protected:** the locked copy of the keys. The recovery code holds 130 random bits, so nobody can guess it, even with the locked copy in hand.
-- **Visible:** metadata ([ADR 0017, "What Apple can still see"](../decisions/0017-encrypting-synced-data.md#what-apple-can-still-see)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
+- **Visible:** metadata ([ADR 0024, "What the service can and can't do"](../decisions/0024-sync-through-cloudflare-d1.md#decision)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
 - **Not prevented:**
-  - Someone who can write to the owner's iCloud database could put back an older value of the same field, which still opens. They can't make new values or move values between fields.
+  - Someone who can write to the sync service's database could put back an older value of the same field, which still opens. They can't make new values or move values between fields.
   - They could also delete or replace the locked copy, so the owner's code no longer opens it. They still can't read the keys, and Atrium shows it when the owner next checks the code.
   - Whoever has a recovery code and a saved copy of what it locked can read the keys inside. A new code doesn't change the keys, so it doesn't undo that. Only a new content key would ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
 - **Nonces:** random 12-byte nonces stay safe for about 4 billion (2³²) values per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), section 8.3). Atrium seals a value each time a field is saved, so it would need over 100,000 saves a day for a century to get there. A new key starts the count again.

@@ -8,13 +8,13 @@ import Testing
 
 @Suite("Opening waiting rows in batches")
 struct MirrorBatchTests {
-    /// A fixture without the key, with `count` lists and a task in each, all from iCloud and all waiting.
+    /// A fixture without the key, with `count` lists and a task in each, all from other devices and all waiting.
     static func waiting(_ count: Int) throws -> MirrorFixture {
         let fixture = try MirrorFixture(withKey: false)
         for _ in 0..<count {
             let list = UUID()
-            try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("List")])
-            try fixture.fromICloud(
+            try fixture.fromSync("sealedLists", list, sealing: ["title": .text("List")])
+            try fixture.fromSync(
                 "sealedTasks", UUID(), sealing: ["title": .text("Task"), "isDone": .integer(0)],
                 asIs: ["listID": list.lowercased])
         }
@@ -56,7 +56,7 @@ struct MirrorBatchTests {
     @Test("Rows that still can't open are tried once, and the pass ends")
     func stuckRows() throws {
         let fixture = try Self.waiting(2)
-        try fixture.fromICloud("sealedLists", UUID(), asIs: ["title": "not sealed"])
+        try fixture.fromSync("sealedLists", UUID(), asIs: ["title": "not sealed"])
         fixture.keys.update(fixture.keyring)
 
         var cursor: WaitingRowsCursor? = WaitingRowsCursor()

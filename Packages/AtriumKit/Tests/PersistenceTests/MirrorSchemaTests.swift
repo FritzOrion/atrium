@@ -6,14 +6,14 @@ import Testing
 
 @Suite("Checking synced tables against the database")
 struct MirrorSchemaTests {
-    @Test("A schema that follows the rules passes, and gets nine triggers for each synced table")
+    @Test("A schema that follows the rules passes, and gets ten triggers for each synced table")
     func valid() throws {
         let database = try check(SchemaCase.lists, SchemaCase.tasks, against: SchemaCase.validSQL)
         let triggers = try database.read { db in
             try String.fetchAll(db, sql: #"SELECT "name" FROM "sqlite_temp_schema" WHERE "type" = 'trigger'"#)
         }
         let onPlaintext = ["keepID", "sealInsert", "sealUpdate", "sealDelete", "openedInsert", "openedUpdate"]
-        let onSealed = ["openInsert", "openUpdate", "delete"]
+        let onSealed = ["openInsert", "openUpdate", "erase", "comeBack"]
         let expected = ["lists", "tasks"].flatMap { table in
             onPlaintext.map { "atrium_\(table)_\($0)" }
                 + onSealed.map { "atrium_\(SyncedTable.sealedName(of: table))_\($0)" }
@@ -29,11 +29,15 @@ struct MirrorSchemaTests {
         }
     }
 
-    @Test("Without Atrium's list of rows waiting to be opened, it won't start")
-    func noWaitingList() throws {
+    @Test(
+        "Without its lists of waiting rows and erased rows, Atrium won't start",
+        arguments: ["unopenedRows", "erasedRows"]
+    )
+    func missingList(list: String) throws {
         let database = try DatabaseQueue(configuration: AtriumDatabase.configuration(keys: SealingKeys()))
-        try database.write { try $0.execute(sql: SchemaCase.validSQL) }
-        #expect(throws: SyncSchemaError.missingTable("unopenedRows")) {
+        try AtriumDatabase.persistenceMigrator.migrate(database)
+        try database.write { try $0.execute(sql: #"\#(SchemaCase.validSQL) DROP TABLE "\#(list)""#) }
+        #expect(throws: SyncSchemaError.missingTable(list)) {
             try database.write { try SealedMirror([SchemaCase.lists, SchemaCase.tasks]).install(in: $0) }
         }
     }
@@ -47,13 +51,14 @@ struct MirrorSchemaTests {
         try check(SyncedTable("lists", sealing: ["check"]), against: sql)
     }
 
-    @Test("A foreign key may name its parent in another case, and leave out the parent's key")
-    func referenceSpelling() throws {
+    @Test(
+        "A foreign key may name its parent in another case, and leave out the parent's key",
+        arguments: [#"REFERENCES "Lists""#, #"REFERENCES lists("ID")"#]
+    )
+    func referenceSpelling(spelling: String) throws {
         let sql = SchemaCase.validSQL
-            .replacingOccurrences(of: #"REFERENCES "lists"("id")"#, with: #"REFERENCES "Lists""#)
-            .replacingOccurrences(of: #"REFERENCES "sealedLists"("id")"#, with: #"REFERENCES sealedlists("ID")"#)
-        #expect(sql.components(separatedBy: "REFERENCES").count == 3)
-        #expect(!sql.contains(#"("id") ON DELETE"#))
+            .replacingOccurrences(of: #"REFERENCES "lists"("id")"#, with: spelling)
+        #expect(sql != SchemaCase.validSQL)
         try check(SchemaCase.lists, SchemaCase.tasks, against: sql)
     }
 
@@ -119,12 +124,12 @@ struct SchemaCase: Sendable, CustomTestStringConvertible {
         CREATE TABLE "sealedLists" ("id" TEXT PRIMARY KEY NOT NULL, "title" TEXT) STRICT;
         CREATE TABLE "tasks" (
             "id" TEXT PRIMARY KEY NOT NULL,
-            "listID" TEXT NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE,
+            "listID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL,
             "isDone" INTEGER NOT NULL DEFAULT 0
         ) STRICT;
         CREATE TABLE "sealedTasks" (
             "id" TEXT PRIMARY KEY NOT NULL,
-            "listID" TEXT NOT NULL REFERENCES "sealedLists"("id") ON DELETE CASCADE,
+            "listID" TEXT,
             "isDone" TEXT
         ) STRICT;
         """
@@ -194,6 +199,11 @@ struct SchemaCase: Sendable, CustomTestStringConvertible {
             "a table that refers to itself",
             tables: [SyncedTable("lists", sealing: ["title"], references: ["parentID": "lists"])],
             .parentNotDescribedFirst(table: "lists", column: "parentID", parent: "lists")
+        ),
+        SchemaCase(
+            "a reference that spells its parent in another case",
+            tables: [lists, SyncedTable("tasks", sealing: ["isDone"], references: ["listID": "Lists"])],
+            .parentNotDescribedFirst(table: "tasks", column: "listID", parent: "Lists")
         ),
         SchemaCase(
             "a reference to a sealed table",
@@ -348,51 +358,81 @@ struct SchemaCase: Sendable, CustomTestStringConvertible {
     static let badReferences = [
         SchemaCase(
             "a reference that isn't text",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE"#,
-            with: #""listID" BLOB NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE"#,
+            replacing: #""listID" TEXT REFERENCES"#,
+            with: #""listID" BLOB REFERENCES"#,
             .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
-            "a reference that can be NULL in one copy only",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "sealedLists""#,
-            with: #""listID" TEXT REFERENCES "sealedLists""#,
+            "a reference that can't be NULL",
+            replacing: #""listID" TEXT REFERENCES"#,
+            with: #""listID" TEXT NOT NULL REFERENCES"#,
+            .invalidReference(table: "tasks", column: "listID")
+        ),
+        SchemaCase(
+            "a reference with a default",
+            replacing: #""listID" TEXT REFERENCES"#,
+            with: #""listID" TEXT DEFAULT 'inbox' REFERENCES"#,
             .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
             "a reference with no foreign key",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE"#,
-            with: #""listID" TEXT NOT NULL"#,
+            replacing: #""listID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL"#,
+            with: #""listID" TEXT"#,
             .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
-            "a reference that isn't deleted with its parent",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "sealedLists"("id") ON DELETE CASCADE"#,
-            with: #""listID" TEXT NOT NULL REFERENCES "sealedLists"("id") ON DELETE SET DEFAULT"#,
-            .invalidReference(table: "sealedTasks", column: "listID")
+            "a reference that's deleted with its parent",
+            replacing: "ON DELETE SET NULL",
+            with: "ON DELETE CASCADE",
+            .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
-            "a reference to the plaintext parent from the sealed table",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "sealedLists"("id")"#,
-            with: #""listID" TEXT NOT NULL REFERENCES "lists"("id")"#,
-            .invalidReference(table: "sealedTasks", column: "listID")
+            "a reference that stops its parent being deleted",
+            replacing: " ON DELETE SET NULL",
+            with: "",
+            .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
             "a reference to another column of its parent",
-            replacing: #""listID" TEXT NOT NULL REFERENCES "lists"("id")"#,
-            with: #""listID" TEXT NOT NULL REFERENCES "lists"("title")"#,
+            replacing: #"REFERENCES "lists"("id")"#,
+            with: #"REFERENCES "lists"("title")"#,
             .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
             "a reference with two foreign keys",
             replacing: #""isDone" INTEGER NOT NULL DEFAULT 0"#,
-            with: #""isDone" INTEGER NOT NULL DEFAULT 0, FOREIGN KEY ("listID") REFERENCES "lists" ON DELETE CASCADE"#,
+            with: #""isDone" INTEGER NOT NULL DEFAULT 0, FOREIGN KEY ("listID") REFERENCES "lists" ON DELETE SET NULL"#,
             .invalidReference(table: "tasks", column: "listID")
         ),
         SchemaCase(
             "a foreign key on a sealed column",
             replacing: #""isDone" INTEGER NOT NULL DEFAULT 0"#,
-            with: #""isDone" INTEGER NOT NULL DEFAULT 0 REFERENCES "lists"("id") ON DELETE CASCADE"#,
+            with: #""isDone" INTEGER NOT NULL DEFAULT 0 REFERENCES "lists"("id") ON DELETE SET NULL"#,
             .undescribedForeignKey(table: "tasks", column: "isDone")
+        ),
+        SchemaCase(
+            "a sealed table's reference that isn't text",
+            replacing: #""listID" TEXT,"#,
+            with: #""listID" BLOB,"#,
+            .invalidSealedColumn(table: "sealedTasks", column: "listID")
+        ),
+        SchemaCase(
+            "a sealed table's reference that can't be NULL",
+            replacing: #""listID" TEXT,"#,
+            with: #""listID" TEXT NOT NULL,"#,
+            .invalidSealedColumn(table: "sealedTasks", column: "listID")
+        ),
+        SchemaCase(
+            "a sealed table's reference with a foreign key",
+            replacing: #""listID" TEXT,"#,
+            with: #""listID" TEXT REFERENCES "sealedLists"("id") ON DELETE SET NULL,"#,
+            .sealedForeignKey(table: "sealedTasks", column: "listID")
+        ),
+        SchemaCase(
+            "a sealed table with a foreign key on another column",
+            replacing: #""isDone" TEXT"#,
+            with: #""isDone" TEXT REFERENCES "lists"("id")"#,
+            .sealedForeignKey(table: "sealedTasks", column: "isDone")
         ),
     ]
 }

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Persistence
 
-@Suite("Opening changes from iCloud")
+@Suite("Opening changes from other devices")
 struct MirrorSyncTests {
     let fixture: MirrorFixture
     /// A list another device made.
@@ -13,7 +13,7 @@ struct MirrorSyncTests {
 
     init() throws {
         fixture = try MirrorFixture()
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
     }
 
     @Test("A new row opens, with every kind of value, and nothing is sealed again or sent back")
@@ -25,7 +25,7 @@ struct MirrorSyncTests {
         ]
         try fixture.logWrites(to: "sealedNotes")
 
-        try fixture.fromICloud("sealedNotes", note, sealing: values, asIs: ["listID": list.lowercased])
+        try fixture.fromSync("sealedNotes", note, sealing: values, asIs: ["listID": list.lowercased])
 
         var expected = values
         expected["id"] = .text(note.lowercased)
@@ -42,28 +42,28 @@ struct MirrorSyncTests {
     )
     func anyColumn(value: PlainValue) throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["extra": value])
+        try fixture.fromSync("sealedNotes", note, sealing: ["extra": value])
         #expect(try fixture.values("notes", note)?["extra"] == value)
     }
 
     @Test("A change opens into the plaintext copy, and nothing is sent back")
     func update() throws {
         try fixture.logWrites(to: "sealedLists")
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Food")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Food")])
         #expect(try fixture.values("lists", list) == ["id": .text(list.lowercased), "title": .text("Food")])
         #expect(try fixture.writes(to: "sealedLists") == ["UPDATE while syncing"])
     }
 
-    @Test("A row deleted in iCloud is deleted here")
-    func delete() throws {
-        try fixture.fromICloud(#"DELETE FROM "sealedLists" WHERE "id" = ?"#, [list.lowercased])
+    @Test("A row erased on another device is erased here")
+    func erase() throws {
+        try fixture.eraseFromSync("sealedLists", list)
         #expect(try fixture.count("lists") == 0)
     }
 
     @Test("A value missing from a row, such as one saved before its column existed, takes the column's default")
     func missingValues() throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["body": .text("Hello")])
+        try fixture.fromSync("sealedNotes", note, sealing: ["body": .text("Hello")])
         #expect(
             try fixture.values("notes", note) == [
                 "id": .text(note.lowercased), "listID": .null, "title": .text(""), "body": .text("Hello"),
@@ -75,14 +75,14 @@ struct MirrorSyncTests {
     @Test("A sealed NULL opens as NULL, even in a column whose default is something else")
     func sealedNull() throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["color": .null])
+        try fixture.fromSync("sealedNotes", note, sealing: ["color": .null])
         #expect(try fixture.values("notes", note)?["color"] == .null)
     }
 
     @Test("A whole number opens into a REAL column as a real number")
     func integerIntoReal() throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["score": .integer(3)])
+        try fixture.fromSync("sealedNotes", note, sealing: ["score": .integer(3)])
         #expect(try fixture.values("notes", note)?["score"] == .real(3))
     }
 
@@ -99,10 +99,10 @@ struct MirrorSyncTests {
     )
     func wrongKind(label: String, column: String, value: PlainValue) throws {
         let note = UUID()
-        try fixture.fromICloud("sealedNotes", note, sealing: ["title": .text("Hello"), "body": .text("Hi")])
+        try fixture.fromSync("sealedNotes", note, sealing: ["title": .text("Hello"), "body": .text("Hi")])
         let lastGoodCopy = try #require(try fixture.values("notes", note))
 
-        try fixture.fromICloud("sealedNotes", note, sealing: [column: value])
+        try fixture.fromSync("sealedNotes", note, sealing: [column: value])
 
         #expect(try fixture.values("notes", note) == lastGoodCopy)
         #expect(try fixture.waitingRows() == ["sealedNotes \(note.lowercased)"])

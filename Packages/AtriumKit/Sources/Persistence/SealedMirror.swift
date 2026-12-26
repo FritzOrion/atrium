@@ -7,18 +7,20 @@ import GRDB
 /// the triggers on the connection that writes:
 /// - **The owner's edits** to a plaintext table are sealed into its sealed table: a new row whole, and a
 ///   changed row only in the columns that changed. The other columns keep their ciphertext, and so their edit
-///   time, so SQLiteData still merges edits field by field. Without the key, the edit fails rather than sync
-///   unsealed.
-/// - **Changes from iCloud** to a sealed table are opened into its plaintext table. That isn't an edit, so
-///   nothing is sent back.
-/// - **Deleting either copy** deletes the other.
+///   time, so edits still merge field by field. Without the key, the edit fails rather than sync unsealed.
+/// - **Changes from other devices** to a sealed table are opened into its plaintext table. That isn't an edit,
+///   so nothing is sent back.
+/// - **Deleting either copy** erases the row: it deletes the other copy, and lists the row in `erasedRows`.
+///
+/// Erasing a row never erases the rows that refer to it. The tasks of an erased list show no list, and their
+/// sealed rows keep its ID. If the list comes back, so do its tasks.
 ///
 /// A row that can't be opened waits in a local list (`unopenedRows`) instead of failing the sync, and its last
 /// good plaintext copy stays. That happens when:
 /// - the key hasn't reached this device yet
 /// - a value was changed or damaged, or was sealed by a newer Atrium
 /// - a value isn't what its column takes, such as text in a number column, or NULL where NULL isn't allowed
-/// - its parent is waiting too
+/// - its parent hasn't arrived, or is waiting too
 ///
 /// `openWaitingRows(in:)` opens the rows that wait, parents first.
 ///
@@ -36,6 +38,13 @@ public struct SealedMirror: Sendable {
     /// The local list of rows waiting to be opened, by sealed table and ID. It never syncs.
     static let unopenedRows = "unopenedRows"
 
+    /// The rows erased for good, by sealed table and ID. An item whose list is here opens with no list. An item
+    /// whose list is neither here nor in its own table waits for it to arrive.
+    ///
+    /// Deleting a sealed row lists it here, and inserting it again takes it off, so no row is in both. The sync
+    /// engine will also list rows this device never had, when it hears that they were erased (ADR 0024).
+    static let erasedRows = "erasedRows"
+
     /// Checks every description against the database, then creates the triggers.
     ///
     /// The triggers are temporary: they exist only on `db`'s connection, which must be the one that writes.
@@ -51,9 +60,9 @@ public struct SealedMirror: Sendable {
     /// Opens the rows that wait, table by table in the order of `tables`, so parents open first, all in
     /// `db`'s transaction.
     ///
-    /// Run it whenever a waiting row might now open: when the key arrives, and after each batch of changes
-    /// from iCloud. A row that opens leaves the list, and one that still can't stays. Opening isn't an edit,
-    /// so nothing is sealed again or sent back.
+    /// Run it whenever a waiting row might now open: when the key arrives, and after each page of changes
+    /// from other devices. A row that opens leaves the list, and one that still can't stays. Opening isn't an
+    /// edit, so nothing is sealed again or sent back.
     ///
     /// Thousands of rows can wait, such as on a new device whose key arrived late, and opening them takes
     /// seconds. `openWaitingRows(in:batchSize:)` does it in batches instead, so edits don't wait that long.

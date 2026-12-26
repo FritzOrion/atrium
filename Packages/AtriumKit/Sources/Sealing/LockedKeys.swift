@@ -5,11 +5,11 @@ import Foundation
 import CryptoKit
 #endif
 
-/// The copy of the content keys that Atrium keeps in iCloud, locked with the recovery code (ADR 0018):
+/// The copy of the content keys that Atrium syncs, locked with the recovery code (ADR 0018):
 /// `hqr1.<key IDs>.<base64 of the AES-GCM box>`.
 ///
 /// A device that can't get the keys from iCloud Keychain unlocks it with the owner's code. The format is in
-/// `docs/privacy/encryption-format.md` ("The locked copy of the keys"). Data in iCloud depends on it, so a
+/// `docs/privacy/encryption-format.md` ("The locked copy of the keys"). Copies already made depend on it, so a
 /// change needs a new version, and the specification changes with it.
 public struct LockedKeys: Equatable, Sendable {
     /// The first part of every locked copy.

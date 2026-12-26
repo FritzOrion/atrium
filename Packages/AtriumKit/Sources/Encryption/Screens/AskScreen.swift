@@ -15,7 +15,7 @@ struct AskScreen: View {
             title: "Set up encryption",
             message:
                 "Atrium locks your journal, tasks, notes and the rest on this \(DeviceName.current) before anything "
-                + "goes to iCloud. Only your devices hold the key."
+                + "leaves it. Only your devices hold the key."
         ) {
             AtriumCard {
                 VStack(alignment: .leading, spacing: spacing.xSmall) {

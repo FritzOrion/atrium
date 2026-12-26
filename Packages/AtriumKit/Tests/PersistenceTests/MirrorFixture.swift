@@ -6,13 +6,14 @@ import Testing
 
 @testable import Persistence
 
-/// Atrium's database for a test, opened the way the app opens it, with three synced tables:
+/// Atrium's database for a test, opened the way the app opens it, with four synced tables:
 /// - `lists`, with a title
-/// - `tasks`, each in a list (`listID`, required), with a title and a done flag
-/// - `notes`, with a column of each kind a synced table can have, and an optional list
+/// - `tasks`, each in a list or none (`listID`), with a title and a done flag
+/// - `notes`, with a column of each kind a synced table can have, and a list or none
+/// - `links`, each from one list to another
 ///
-/// `edit(_:_:)` writes as the owner does, and `fromICloud(_:_:)` as SQLiteData does when it brings a change
-/// from iCloud.
+/// `edit(_:_:)` writes as the owner does, and `fromSync(_:_:)` as Atrium's sync engine will when it saves a
+/// change from another device.
 struct MirrorFixture {
     static let mirror = SealedMirror([
         SyncedTable("lists", sealing: ["title"]),
@@ -22,12 +23,13 @@ struct MirrorFixture {
             sealing: ["title", "body", "isPinned", "score", "thumbnail", "color", "extra"],
             references: ["listID": "lists"]
         ),
+        SyncedTable("links", sealing: ["label"], references: ["fromID": "lists", "toID": "lists"]),
     ])
 
     /// The fixture's tables, as a module's migration would create them.
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
-        migrator.registerMigration("Test: create lists, tasks and notes") { db in
+        migrator.registerMigration("Test: create lists, tasks, notes and links") { db in
             try db.execute(
                 sql: """
                     CREATE TABLE "lists" (
@@ -41,14 +43,14 @@ struct MirrorFixture {
 
                     CREATE TABLE "tasks" (
                         "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
-                        "listID" TEXT NOT NULL REFERENCES "lists"("id") ON DELETE CASCADE,
+                        "listID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL,
                         "title" TEXT NOT NULL DEFAULT '',
                         "isDone" INTEGER NOT NULL DEFAULT 0
                     ) STRICT;
                     CREATE INDEX "tasks_listID" ON "tasks"("listID");
                     CREATE TABLE "sealedTasks" (
                         "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
-                        "listID" TEXT NOT NULL REFERENCES "sealedLists"("id") ON DELETE CASCADE,
+                        "listID" TEXT,
                         "title" TEXT,
                         "isDone" TEXT
                     ) STRICT;
@@ -56,7 +58,7 @@ struct MirrorFixture {
 
                     CREATE TABLE "notes" (
                         "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
-                        "listID" TEXT REFERENCES "lists"("id") ON DELETE CASCADE,
+                        "listID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL,
                         "title" TEXT NOT NULL DEFAULT '',
                         "body" TEXT,
                         "isPinned" INTEGER NOT NULL DEFAULT 0,
@@ -68,7 +70,7 @@ struct MirrorFixture {
                     CREATE INDEX "notes_listID" ON "notes"("listID");
                     CREATE TABLE "sealedNotes" (
                         "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
-                        "listID" TEXT REFERENCES "sealedLists"("id") ON DELETE CASCADE,
+                        "listID" TEXT,
                         "title" TEXT,
                         "body" TEXT,
                         "isPinned" TEXT,
@@ -78,6 +80,19 @@ struct MirrorFixture {
                         "extra" TEXT
                     ) STRICT;
                     CREATE INDEX "sealedNotes_listID" ON "sealedNotes"("listID");
+
+                    CREATE TABLE "links" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "fromID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL,
+                        "toID" TEXT REFERENCES "lists"("id") ON DELETE SET NULL,
+                        "label" TEXT NOT NULL DEFAULT ''
+                    ) STRICT;
+                    CREATE TABLE "sealedLinks" (
+                        "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                        "fromID" TEXT,
+                        "toID" TEXT,
+                        "label" TEXT
+                    ) STRICT;
                     """
             )
         }
@@ -92,11 +107,8 @@ struct MirrorFixture {
 
     /// Opens a new temporary database.
     ///
-    /// - Parameters:
-    ///   - withKey: Whether this device has the key yet.
-    ///   - standInForSync: Whether `fromICloud(_:_:)` stands in for SQLiteData's sync engine. Turn it off
-    ///     to test with the real one.
-    init(withKey: Bool = true, standInForSync: Bool = true) throws {
+    /// - Parameter withKey: Whether this device has the key yet.
+    init(withKey: Bool = true) throws {
         let keys = SealingKeys(withKey ? keyring : nil)
         self.keys = keys
         database = try withDependencies {
@@ -109,9 +121,6 @@ struct MirrorFixture {
                 mirror: Self.mirror
             )
         }
-        if standInForSync {
-            try Self.standInForSync(on: database)
-        }
     }
 
     // MARK: - Writing
@@ -121,21 +130,33 @@ struct MirrorFixture {
         try database.write { try $0.execute(sql: sql, arguments: arguments) }
     }
 
-    /// Writes as SQLiteData does when it brings changes from iCloud.
-    func fromICloud(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
+    /// Writes as the sync engine will when it saves changes from other devices.
+    func fromSync(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
         try database.write { db in
-            try Syncing.$isActive.withValue(true) { try db.execute(sql: sql, arguments: arguments) }
+            try WriteOrigin.$isSyncing.withValue(true) { try db.execute(sql: sql, arguments: arguments) }
         }
     }
 
-    /// Saves a row of a sealed table as SQLiteData does when it brings one from iCloud: it inserts a new
+    /// Erases a row of a sealed table as the sync engine will when it hears that another device erased it. This
+    /// device may never have had the row, so it's listed as erased either way.
+    func eraseFromSync(_ table: String, _ id: UUID) throws {
+        try fromSync(
+            """
+            DELETE FROM \(table.quoted) WHERE "id" = ?;
+            INSERT INTO "erasedRows" ("tableName", "id") VALUES (?, ?) ON CONFLICT DO NOTHING;
+            """,
+            [id.lowercased, table, id.lowercased]
+        )
+    }
+
+    /// Saves a row of a sealed table as the sync engine will when it comes from another device: it inserts a new
     /// row, and updates an existing one with the values given.
     ///
     /// - Parameters:
     ///   - table: The sealed table, such as `sealedTasks`.
     ///   - sealing: Values to seal first, as another device with the same key would.
     ///   - asIs: Values to save as they are, such as references and damaged values.
-    func fromICloud(
+    func fromSync(
         _ table: String,
         _ id: UUID,
         sealing values: [String: PlainValue] = [:],
@@ -147,7 +168,7 @@ struct MirrorFixture {
         }
         let columns = row.keys.sorted()
         let assignments = columns.map { "\($0.quoted) = excluded.\($0.quoted)" }
-        try fromICloud(
+        try fromSync(
             """
             INSERT INTO \(table.quoted) ("id", \(columns.map(\.quoted).joined(separator: ", ")))
             VALUES (?, \(columns.map { _ in "?" }.joined(separator: ", ")))
@@ -198,10 +219,19 @@ struct MirrorFixture {
 
     /// The rows waiting to be opened, as "sealed table, ID", sorted.
     func waitingRows() throws -> [String] {
+        try rows(listedIn: "unopenedRows")
+    }
+
+    /// The rows listed as erased, as "sealed table, ID", sorted.
+    func erasedRows() throws -> [String] {
+        try rows(listedIn: "erasedRows")
+    }
+
+    private func rows(listedIn list: String) throws -> [String] {
         try database.read { db in
             try String.fetchAll(
                 db,
-                sql: #"SELECT "tableName" || ' ' || "id" FROM "unopenedRows" ORDER BY "tableName", "id""#
+                sql: #"SELECT "tableName" || ' ' || "id" FROM \#(list.quoted) ORDER BY "tableName", "id""#
             )
         }
     }
@@ -212,8 +242,8 @@ struct MirrorFixture {
 
     // MARK: - Watching writes
 
-    /// Starts logging every insert, update and delete on `table`, with whether `atrium_is_syncing()` said
-    /// SQLiteData was syncing at the time. `writes(to:)` reads the log.
+    /// Starts logging every insert, update and delete on `table`, with whether `atrium_is_syncing()` said Atrium
+    /// was syncing at the time. `writes(to:)` reads the log.
     func logWrites(to table: String) throws {
         try database.write { db in
             try db.execute(
@@ -233,7 +263,7 @@ struct MirrorFixture {
     }
 
     /// The writes logged on `table` since `logWrites(to:)`, in order, as "INSERT", or "INSERT while
-    /// syncing" if SQLiteData was syncing.
+    /// syncing" if Atrium was syncing.
     func writes(to table: String) throws -> [String] {
         // The log is temporary, so only the connection that writes can see it.
         try database.write { db in
@@ -244,25 +274,6 @@ struct MirrorFixture {
                     WHERE "tableName" = ? ORDER BY rowid
                     """,
                 arguments: [table]
-            )
-        }
-    }
-
-    // MARK: - Standing in for SQLiteData's sync engine
-
-    /// Whether the current write stands for SQLiteData bringing a change from iCloud.
-    ///
-    /// SQLiteData marks those writes with a task-local value that only its own package can set. The tests
-    /// replace `atrium_is_syncing()` on the connection that writes with one that reads this value instead.
-    /// `MirrorSyncEngineTests` checks the real one, with SQLiteData's sync engine.
-    enum Syncing {
-        @TaskLocal static var isActive = false
-    }
-
-    static func standInForSync(on database: any DatabaseWriter) throws {
-        try database.write { db in
-            db.add(
-                function: DatabaseFunction("atrium_is_syncing", argumentCount: 0, pure: false) { _ in Syncing.isActive }
             )
         }
     }

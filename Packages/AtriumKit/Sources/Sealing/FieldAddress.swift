@@ -5,9 +5,9 @@ import Foundation
 /// Sealing binds a value to its address, so it opens only there. A value copied into another field or
 /// row doesn't open (ADR 0017).
 public struct FieldAddress: Hashable, Sendable {
-    /// The synced table's name, which is also its CloudKit record type.
+    /// The sealed table's name, such as `sealedNotes`, which the sync service sees too.
     public let table: String
-    /// The column's name, which is also its CloudKit field name.
+    /// The column's name, which the sync service sees too.
     public let column: String
     /// The row's ID.
     public let row: UUID

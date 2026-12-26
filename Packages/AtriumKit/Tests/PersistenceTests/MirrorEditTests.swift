@@ -84,7 +84,7 @@ struct MirrorEditTests {
         #expect(try fixture.writes(to: "sealedLists").isEmpty)
     }
 
-    @Test("Moving a row to another parent moves its sealed copy, and seals nothing again")
+    @Test("Moving a row to another parent, or to none, moves its sealed copy, and seals nothing again")
     func move() throws {
         let errands = UUID()
         let task = UUID()
@@ -100,26 +100,24 @@ struct MirrorEditTests {
         var expected = before
         expected["listID"] = .text(errands.lowercased)
         #expect(try fixture.values("sealedTasks", task) == expected)
+
+        try fixture.edit(#"UPDATE "tasks" SET "listID" = NULL WHERE "id" = ?"#, [task.lowercased])
+
+        expected["listID"] = .null
+        #expect(try fixture.values("sealedTasks", task) == expected)
     }
 
-    @Test("Deleting a row deletes its sealed copy, and so do the rows deleted with it")
+    @Test("Deleting a row deletes its sealed copy, and no other")
     func delete() throws {
         let milk = UUID()
         let bread = UUID()
-        let note = UUID()
         let addTask = #"INSERT INTO "tasks" ("id", "listID") VALUES (?, ?)"#
         try fixture.edit(addTask, [milk.lowercased, list.lowercased])
         try fixture.edit(addTask, [bread.lowercased, list.lowercased])
-        try fixture.edit(#"INSERT INTO "notes" ("id", "listID") VALUES (?, ?)"#, [note.lowercased, list.lowercased])
 
         try fixture.edit(#"DELETE FROM "tasks" WHERE "id" = ?"#, [milk.lowercased])
         #expect(try fixture.values("sealedTasks", milk) == nil)
         #expect(try fixture.values("sealedTasks", bread) != nil)
-
-        try fixture.edit(#"DELETE FROM "lists" WHERE "id" = ?"#, [list.lowercased])
-        for table in ["lists", "sealedLists", "tasks", "sealedTasks", "notes", "sealedNotes"] {
-            #expect(try fixture.count(table) == 0, "\(table)")
-        }
     }
 
     @Test("Without the key, adding or changing a row fails and saves nothing, but deleting works")
@@ -167,7 +165,7 @@ struct MirrorEditTests {
     @Test("A row the owner adds over a sealed copy that's waiting replaces it, which stops waiting")
     func insertOverWaiting() throws {
         let errands = UUID()
-        try fixture.fromICloud("sealedLists", errands, asIs: ["title": "not sealed"])
+        try fixture.fromSync("sealedLists", errands, asIs: ["title": "not sealed"])
         #expect(try fixture.waitingRows() == ["sealedLists \(errands.lowercased)"])
 
         try fixture.edit(#"INSERT INTO "lists" ("id", "title") VALUES (?, 'Errands')"#, [errands.lowercased])

@@ -85,6 +85,18 @@ public enum AtriumDatabase {
                     """
             )
         }
+        // The rows erased for good (`SealedMirror`), by sealed table and ID.
+        migrator.registerMigration("Persistence: create erasedRows") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE "erasedRows" (
+                        "tableName" TEXT NOT NULL,
+                        "id" TEXT NOT NULL,
+                        PRIMARY KEY ("tableName", "id")
+                    ) STRICT, WITHOUT ROWID
+                    """
+            )
+        }
         return migrator
     }
 }

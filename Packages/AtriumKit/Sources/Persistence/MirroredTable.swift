@@ -4,12 +4,11 @@ import Sealing
 /// A synced table as the database defines it, checked against its description. The triggers and the
 /// statement that opens a row are generated from it (`MirroredTable+SQL.swift`).
 struct MirroredTable {
-    /// A column that holds the ID of a row in another synced table.
-    struct Reference {
+    /// A column of another synced table that holds the ID of a row in this one.
+    struct Child {
+        /// The other table's sealed table.
+        let sealed: String
         let column: String
-        /// The parent's plaintext table.
-        let parent: String
-        let isNullable: Bool
     }
 
     /// A column whose values are sealed.
@@ -27,7 +26,8 @@ struct MirroredTable {
     let plain: String
     /// The sealed table, such as `sealedTasks`.
     let sealed: String
-    let references: [Reference]
+    let references: [SyncedTable.Reference]
+    let children: [Child]
     let sealedColumns: [SealedColumn]
 }
 
@@ -40,14 +40,23 @@ extension SealedMirror {
     /// - Throws: `SyncSchemaError` if a description is invalid or doesn't match the database.
     func resolve(in db: Database) throws -> [MirroredTable] {
         try checkDescriptions()
-        guard try db.tableExists(Self.unopenedRows, in: "main") else {
-            throw SyncSchemaError.missingTable(Self.unopenedRows)
+        for list in [Self.unopenedRows, Self.erasedRows] where try !db.tableExists(list, in: "main") {
+            throw SyncSchemaError.missingTable(list)
         }
         try checkEverySealedTableIsDescribed(in: db)
-        return try tables.map { try MirroredTable(checking: $0, in: db) }
+        return try tables.map { try MirroredTable(checking: $0, children: children(of: $0), in: db) }
     }
 
-    /// Checks what the descriptions say on their own. SQLite ignores the case of names, so this does too.
+    /// The columns of other tables that refer to `parent`.
+    private func children(of parent: SyncedTable) -> [MirroredTable.Child] {
+        tables.flatMap { table in
+            table.references.filter { $0.parent == parent.name }
+                .map { MirroredTable.Child(sealed: table.sealedName, column: $0.column) }
+        }
+    }
+
+    /// Checks what the descriptions say on their own. SQLite ignores the case of names, so this does too, except
+    /// in a reference. That names its parent exactly, because `unopenedRows` and `erasedRows` list tables by name.
     private func checkDescriptions() throws(SyncSchemaError) {
         var plainTables: Set<String> = []
         var allTables: Set<String> = []
@@ -60,13 +69,13 @@ extension SealedMirror {
             for column in table.syncedColumns where !columns.insert(column.lowercased()).inserted {
                 throw .duplicateColumn(table: table.name, column: column)
             }
-            for reference in table.references where !plainTables.contains(reference.parent.lowercased()) {
+            for reference in table.references where !plainTables.contains(reference.parent) {
                 throw .parentNotDescribedFirst(table: table.name, column: reference.column, parent: reference.parent)
             }
             for name in [table.name, table.sealedName] where !allTables.insert(name.lowercased()).inserted {
                 throw .duplicateTable(name)
             }
-            plainTables.insert(table.name.lowercased())
+            plainTables.insert(table.name)
         }
     }
 
@@ -90,27 +99,23 @@ extension MirroredTable {
     /// Checks both tables that `table` describes.
     ///
     /// - Throws: `SyncSchemaError` if either doesn't match the description.
-    init(checking table: SyncedTable, in db: Database) throws {
+    init(checking table: SyncedTable, children: [Child], in db: Database) throws {
         let plainInfo = try Self.checkedColumns(of: table.name, describedBy: table, in: db)
         let sealedInfo = try Self.checkedColumns(of: table.sealedName, describedBy: table, in: db)
-        try Self.checkForeignKeys(of: table.name, describedBy: table, in: db) { $0.parent }
-        try Self.checkForeignKeys(of: table.sealedName, describedBy: table, in: db) {
-            SyncedTable.sealedName(of: $0.parent)
+        try Self.checkForeignKeys(of: table, in: db)
+        // `checkedColumns` found every described column in both tables, so the lookups here succeed.
+        for name in table.syncedColumns where sealedInfo[name]?.isOptionalText != true {
+            throw SyncSchemaError.invalidSealedColumn(table: table.sealedName, column: name)
+        }
+        for reference in table.references where plainInfo[reference.column]?.isOptionalText != true {
+            throw SyncSchemaError.invalidReference(table: table.name, column: reference.column)
         }
 
         plain = table.name
         sealed = table.sealedName
-        // `checkedColumns` found every described column in both tables, so the lookups below succeed.
-        references = try table.references.map { reference in
-            guard let plainColumn = plainInfo[reference.column], let sealedColumn = sealedInfo[reference.column],
-                plainColumn.isText, sealedColumn.isText, plainColumn.isNotNull == sealedColumn.isNotNull
-            else { throw SyncSchemaError.invalidReference(table: table.name, column: reference.column) }
-            return Reference(column: reference.column, parent: reference.parent, isNullable: !plainColumn.isNotNull)
-        }
+        references = table.references
+        self.children = children
         sealedColumns = try table.sealedColumns.map { name in
-            guard let sealedColumn = sealedInfo[name], sealedColumn.isText, !sealedColumn.isNotNull,
-                sealedColumn.defaultSQL == nil
-            else { throw SyncSchemaError.invalidSealedColumn(table: table.sealedName, column: name) }
             guard let plainColumn = plainInfo[name], !plainColumn.isNotNull || plainColumn.defaultSQL != nil else {
                 throw SyncSchemaError.noDefault(table: table.name, column: name)
             }
@@ -173,18 +178,32 @@ extension MirroredTable {
         return byName
     }
 
-    /// Checks that each reference has one foreign key, of its own, to its parent's `id`, which deletes the
-    /// row with its parent, and that no other column has a foreign key.
-    ///
-    /// - Parameter parent: The table a reference points to in this copy: the parent's plaintext table, or
-    ///   its sealed table.
-    private static func checkForeignKeys(
-        of name: String,
-        describedBy table: SyncedTable,
-        in db: Database,
-        parent: (SyncedTable.Reference) -> String
-    ) throws {
-        let foreignKeys = try Row.fetchAll(
+    /// Checks that the sealed table has no foreign key. In the plaintext table, checks that each reference has
+    /// one, of its own, to its parent's `id`, which clears the reference when the parent is deleted, and that
+    /// no other column has one.
+    private static func checkForeignKeys(of table: SyncedTable, in db: Database) throws {
+        if let key = try foreignKeys(of: table.sealedName, in: db).first {
+            throw SyncSchemaError.sealedForeignKey(table: table.sealedName, column: key["from"])
+        }
+        let foreignKeys = try foreignKeys(of: table.name, in: db)
+        let references = table.references.map(\.column)
+        for key in foreignKeys where !references.contains(key["from"]) {
+            throw SyncSchemaError.undescribedForeignKey(table: table.name, column: key["from"])
+        }
+        for reference in table.references {
+            let keys = foreignKeys.filter { $0["from"] == reference.column }
+            guard keys.count == 1, let key = keys.first,
+                foreignKeys.filter({ $0["id"] == key["id"] as Int }).count == 1,
+                (key["table"] as String).lowercased() == reference.parent.lowercased(),
+                ((key["to"] as String?) ?? "id").lowercased() == "id",
+                key["on_delete"] == "SET NULL"
+            else { throw SyncSchemaError.invalidReference(table: table.name, column: reference.column) }
+        }
+    }
+
+    /// The columns of every foreign key in the table `name`.
+    private static func foreignKeys(of name: String, in db: Database) throws -> [Row] {
+        try Row.fetchAll(
             db,
             sql: """
                 SELECT "id", "table", "from", "to", "on_delete"
@@ -193,25 +212,17 @@ extension MirroredTable {
                 """,
             arguments: [name]
         )
-        let references = table.references.map(\.column)
-        for key in foreignKeys where !references.contains(key["from"]) {
-            throw SyncSchemaError.undescribedForeignKey(table: name, column: key["from"])
-        }
-        for reference in table.references {
-            let keys = foreignKeys.filter { $0["from"] == reference.column }
-            guard keys.count == 1, let key = keys.first,
-                foreignKeys.filter({ $0["id"] == key["id"] as Int }).count == 1,
-                (key["table"] as String).lowercased() == parent(reference).lowercased(),
-                ((key["to"] as String?) ?? "id").lowercased() == "id",
-                key["on_delete"] == "CASCADE"
-            else { throw SyncSchemaError.invalidReference(table: name, column: reference.column) }
-        }
     }
 }
 
 extension ColumnInfo {
     fileprivate var isText: Bool {
         type.uppercased() == "TEXT"
+    }
+
+    /// Whether the column is text that can be NULL, with no default.
+    fileprivate var isOptionalText: Bool {
+        isText && !isNotNull && defaultSQL == nil
     }
 
     /// The column's default as SQL, or `nil` if it has none. `DEFAULT NULL` counts as none.

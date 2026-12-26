@@ -7,18 +7,18 @@ import Testing
 
 @Suite("Rows that wait to be opened")
 struct MirrorWaitingTests {
-    @Test("Without the key, rows from iCloud wait, and open once it arrives, without being sealed again")
+    @Test("Without the key, rows from other devices wait, and open once it arrives, without being sealed again")
     func keyArrives() throws {
         let fixture = try MirrorFixture(withKey: false)
         let list = UUID()
         let task = UUID()
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
-        try fixture.fromICloud(
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync(
             "sealedTasks", task,
             sealing: ["title": .text("Milk"), "isDone": .integer(1)],
             asIs: ["listID": list.lowercased]
         )
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Food")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Food")])
 
         #expect(try fixture.count("lists") == 0)
         #expect(try fixture.count("tasks") == 0)
@@ -42,15 +42,15 @@ struct MirrorWaitingTests {
         #expect(try fixture.writes(to: "sealedTasks").isEmpty)
     }
 
-    @Test("Another change from iCloud to a row that waits is saved, and the row waits once")
+    @Test("A second change from another device to a row that waits is saved, and the row waits once")
     func changeWhileWaiting() throws {
-        // SQLiteData saves a change to a row it has with an upsert, which takes its update path. Inside the
+        // A change to a row this device has is saved with an upsert, which takes its update path. Inside the
         // triggers that fire, SQLite would turn `INSERT OR IGNORE` into `INSERT OR ABORT`.
         let fixture = try MirrorFixture(withKey: false)
         let list = UUID()
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
 
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Food")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Food")])
 
         #expect(try fixture.opened("sealedLists", list)?["title"] == .text("Food"))
         #expect(try fixture.waitingRows() == ["sealedLists \(list.lowercased)"])
@@ -63,16 +63,16 @@ struct MirrorWaitingTests {
     func damaged(damage: Damage) throws {
         let fixture = try MirrorFixture()
         let list = UUID()
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
 
-        try fixture.fromICloud("sealedLists", list, asIs: ["title": damage.titleValue(of: list, in: fixture)])
+        try fixture.fromSync("sealedLists", list, asIs: ["title": damage.titleValue(of: list, in: fixture)])
 
         #expect(try fixture.values("lists", list)?["title"] == .text("Groceries"))
         #expect(try fixture.waitingRows() == ["sealedLists \(list.lowercased)"])
         #expect(try fixture.openWaitingRows() == 0)
         #expect(try fixture.waitingRows() == ["sealedLists \(list.lowercased)"])
 
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Food")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Food")])
 
         #expect(try fixture.values("lists", list)?["title"] == .text("Food"))
         #expect(try fixture.waitingRows().isEmpty)
@@ -83,8 +83,8 @@ struct MirrorWaitingTests {
         let fixture = try MirrorFixture(withKey: false)
         let groceries = UUID()
         let errands = UUID()
-        try fixture.fromICloud("sealedLists", groceries, sealing: ["title": .text("Groceries")])
-        try fixture.fromICloud("sealedLists", errands, asIs: ["title": "not sealed"])
+        try fixture.fromSync("sealedLists", groceries, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync("sealedLists", errands, asIs: ["title": "not sealed"])
         fixture.keys.update(fixture.keyring)
 
         #expect(try fixture.openWaitingRows() == 1)
@@ -92,13 +92,13 @@ struct MirrorWaitingTests {
         #expect(try fixture.openWaitingRows() == 0)
     }
 
-    @Test("A row deleted in iCloud while it waits stops waiting")
-    func deletedWhileWaiting() throws {
+    @Test("A row erased on another device while it waits stops waiting")
+    func erasedWhileWaiting() throws {
         let fixture = try MirrorFixture(withKey: false)
         let list = UUID()
-        try fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
 
-        try fixture.fromICloud(#"DELETE FROM "sealedLists" WHERE "id" = ?"#, [list.lowercased])
+        try fixture.eraseFromSync("sealedLists", list)
 
         #expect(try fixture.waitingRows().isEmpty)
     }
@@ -109,16 +109,16 @@ struct MirrorWaitingTests {
         let groceries = UUID()
         let errands = UUID()
         let task = UUID()
-        try fixture.fromICloud("sealedLists", groceries, sealing: ["title": .text("Groceries")])
-        try fixture.fromICloud(
+        try fixture.fromSync("sealedLists", groceries, sealing: ["title": .text("Groceries")])
+        try fixture.fromSync(
             "sealedTasks", task,
             sealing: ["title": .text("Milk"), "isDone": .integer(0)],
             asIs: ["listID": groceries.lowercased]
         )
         // Another device renames the task and moves it to a new list, which can't be opened yet, so the
         // task waits for it and this device still has the old copy.
-        try fixture.fromICloud("sealedLists", errands, asIs: ["title": "not sealed"])
-        try fixture.fromICloud(
+        try fixture.fromSync("sealedLists", errands, asIs: ["title": "not sealed"])
+        try fixture.fromSync(
             "sealedTasks", task, sealing: ["title": .text("Oat milk")], asIs: ["listID": errands.lowercased]
         )
         #expect(try fixture.values("tasks", task)?["title"] == .text("Milk"))
@@ -134,7 +134,7 @@ struct MirrorWaitingTests {
         #expect(try fixture.opened("sealedTasks", task) == bothEdits)
 
         // The list opens, and then so does the task.
-        try fixture.fromICloud("sealedLists", errands, sealing: ["title": .text("Errands")])
+        try fixture.fromSync("sealedLists", errands, sealing: ["title": .text("Errands")])
         #expect(try fixture.openWaitingRows() == 1)
         #expect(try fixture.values("tasks", task) == bothEdits)
         #expect(try fixture.waitingRows().isEmpty)

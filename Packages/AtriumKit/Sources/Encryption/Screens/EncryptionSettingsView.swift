@@ -110,7 +110,8 @@ public struct EncryptionSettingsView: View {
                 ? "Your key comes to this \(DeviceName.current) through iCloud Keychain. Today shows what to check."
                 : "Atrium shows how to set it up when it opens."
         case .ready:
-            "Atrium locks your data on this device before it syncs. Apple sees when things change, never what they say."
+            "Atrium locks your data on this device before it syncs. The sync service sees when things change, never "
+                + "what they say."
         }
     }
 

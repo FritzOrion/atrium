@@ -12,17 +12,18 @@ public enum SyncSchemaError: Error, Equatable, Sendable, CustomStringConvertible
     case duplicateColumn(table: String, column: String)
     /// A description with no column besides `id`.
     case nothingToSync(table: String)
-    /// A reference to a table that isn't described before this one. Parents come first, and a table can't
-    /// refer to itself, because SQLiteData doesn't allow cycles.
+    /// A reference to a table that isn't described, by that exact name, before this one. Rows open one table
+    /// at a time, in the order of the descriptions, and a row opens after its parent. So parents come first,
+    /// and a table can't refer to itself.
     case parentNotDescribedFirst(table: String, column: String, parent: String)
-    /// A described table, or Atrium's list of rows waiting to be opened, that isn't in the database.
+    /// A described table, or one of Atrium's lists of waiting and erased rows, that isn't in the database.
     case missingTable(String)
     /// A synced table that isn't `STRICT`. In a `STRICT` table every value has its column's type, which is
     /// what Atrium checks when it opens a value.
     case notStrict(String)
-    /// A synced table with a `CHECK` constraint. Synced rows merge field by field, so a row from iCloud can
-    /// break a `CHECK` that each device's edits kept, and SQLiteData can't save a row that fails one. Check
-    /// values in Swift instead.
+    /// A synced table with a `CHECK` constraint. Synced rows merge field by field, so the merged row can break a
+    /// `CHECK` that each device's edits kept. Saving it would fail, and block the changes that came with it.
+    /// Check values in Swift instead.
     case checkConstraint(table: String)
     /// The table's columns aren't exactly `id`, the references and the sealed columns.
     case columnsDontMatch(table: String, missing: [String], extra: [String])
@@ -36,10 +37,13 @@ public enum SyncSchemaError: Error, Equatable, Sendable, CustomStringConvertible
     case defaultDoesntFit(table: String, column: String)
     /// A column in the sealed table that isn't text that can be NULL, with no default.
     case invalidSealedColumn(table: String, column: String)
-    /// A reference that isn't text in both tables, with the same nullability, and a foreign key to its
-    /// parent's `id` that deletes it with its parent (`ON DELETE CASCADE`).
+    /// A foreign key in a sealed table. An item can arrive before the list it belongs to, or after that list
+    /// was erased, so a sealed table can't require the list to be there.
+    case sealedForeignKey(table: String, column: String)
+    /// A plaintext reference that isn't text that can be NULL, with no default and one foreign key, to its
+    /// parent's `id`, that clears it when the parent is deleted (`ON DELETE SET NULL`).
     case invalidReference(table: String, column: String)
-    /// A foreign key on a column that isn't a described reference.
+    /// A foreign key on a plaintext column that isn't a described reference.
     case undescribedForeignKey(table: String, column: String)
     /// A uniqueness constraint other than the primary key. Synced rows merge field by field, so nothing can
     /// keep a value unique.
@@ -75,8 +79,10 @@ public enum SyncSchemaError: Error, Equatable, Sendable, CustomStringConvertible
             "\(table).\(column)'s default isn't a value the column takes"
         case .invalidSealedColumn(let table, let column):
             "\(table).\(column) isn't text that can be NULL, with no default"
+        case .sealedForeignKey(let table, let column):
+            "\(table).\(column) has a foreign key, and a sealed table can't have one"
         case .invalidReference(let table, let column):
-            "\(table).\(column) isn't a text reference to its parent's ID, deleted with it"
+            "\(table).\(column) isn't an optional text reference to its parent's ID, cleared when the parent is deleted"
         case .undescribedForeignKey(let table, let column):
             "\(table).\(column) has a foreign key but isn't a described reference"
         case .uniquenessConstraint(let table):

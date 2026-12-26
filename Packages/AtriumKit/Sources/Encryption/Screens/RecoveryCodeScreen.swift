@@ -28,7 +28,7 @@ struct RecoveryCodeScreen: View {
                 CodeNote(
                     isAdvice: false,
                     lead: "Not in Notes, Photos or Passwords.",
-                    rest: "They sync through the same iCloud this code backs up."
+                    rest: "They sync through iCloud, so you could lose them along with your key."
                 )
             }
         } actions: {
@@ -176,6 +176,7 @@ struct ScreenshotWarning: ViewModifier {
     }
 
     private static let advice =
-        "Screenshots go to Photos, which syncs through the same iCloud this code backs up. Keep the code on paper."
+        "Screenshots go to Photos, which syncs through iCloud, so you could lose it along with your key. "
+        + "Keep the code on paper."
     #endif
 }

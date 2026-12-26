@@ -161,8 +161,8 @@ public actor KeyManager {
     /// Opens the rows that wait, in the background, in batches (`SealedMirror.openWaitingRows(in:batchSize:)`).
     /// If a pass is running, another runs after it, so rows that started to wait meanwhile get their turn.
     ///
-    /// `refresh()` starts one when keys arrive. After a sync is built (step 4), Atrium starts one after each batch
-    /// of changes from iCloud too.
+    /// `refresh()` starts one when keys arrive. Atrium's sync engine will start one after each page of changes from
+    /// other devices too (ADR 0024).
     public func openWaitingRows() {
         guard opening == nil else {
             openAgain = true

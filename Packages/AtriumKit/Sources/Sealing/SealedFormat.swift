@@ -2,8 +2,8 @@ import Foundation
 
 /// Version 1 of Atrium's sealed-value format, `hq1`.
 ///
-/// The specification is `docs/privacy/encryption-format.md`. Data already in iCloud depends on it, so a
-/// change to anything here needs a new version, and the specification changes with it.
+/// The specification is `docs/privacy/encryption-format.md`. Data already sealed depends on it, so a change
+/// to anything here needs a new version, and the specification changes with it.
 enum SealedFormat {
     /// The first part of every sealed value.
     static let version = "hq1"
@@ -13,8 +13,8 @@ enum SealedFormat {
     /// AES-GCM's tag length.
     static let tagLength = 16
 
-    /// The longest plaintext Atrium seals: 512 KiB once encoded and padded. A CloudKit record holds at most
-    /// 1 MB, so larger values will be stored as CloudKit assets (ADR 0017).
+    /// The longest plaintext Atrium seals: 512 KiB once encoded and padded. The sync service's database, D1
+    /// (ADR 0024), holds at most 2 MB in one row, so larger values will go to file storage instead.
     static let maximumPlaintextLength = 512 * 1024
 
     /// The additional authenticated data for a value: the format, the key ID, the table, the column and

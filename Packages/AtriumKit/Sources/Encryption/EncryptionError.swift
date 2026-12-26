@@ -43,8 +43,8 @@ public enum EncryptionError: Error, Equatable, Sendable {
     private static func message(for error: KeyManagerError) -> String {
         switch error {
         case .noBackup:
-            "Atrium hasn't found the locked copy of your key in iCloud yet. Check that you're signed in to iCloud, "
-                + "then try again."
+            "The locked copy of your key hasn't reached this device yet. It comes when your devices sync. Try again "
+                + "after that."
         case .lockedKeys(.wrongCode):
             "This code doesn't open your key. If you've made a new code since, use that one."
         case .lockedKeys(.unsupportedVersion):

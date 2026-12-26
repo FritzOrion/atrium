@@ -4,8 +4,8 @@ import Sealing
 
 /// The locked copy of the content keys, as Atrium's database keeps it: the one row of `keyBackup` (ADR 0018).
 ///
-/// It's locked with the recovery code already, so it will sync to iCloud as it is, without being sealed
-/// again. Its row has a fixed ID, so every device writes the same row, and the newest copy wins.
+/// It's locked with the recovery code already, so it will sync as it is, without being sealed again. Its row
+/// has a fixed ID, so every device writes the same row, and the newest copy wins.
 public struct KeyBackup: Equatable, Sendable {
     /// The locked copy's text (`LockedKeys`).
     public let text: String
@@ -44,8 +44,8 @@ public struct KeyBackup: Equatable, Sendable {
 
     /// Saves this copy, in place of the one that was there.
     ///
-    /// It's an upsert, not `INSERT OR REPLACE`: replacing a synced row deletes it first, and the delete would
-    /// sync (CLAUDE.md).
+    /// It's an upsert, not `INSERT OR REPLACE`, which would delete the row first. No synced row is saved that way
+    /// (CLAUDE.md).
     public func save(in db: Database) throws {
         try db.execute(
             sql: """

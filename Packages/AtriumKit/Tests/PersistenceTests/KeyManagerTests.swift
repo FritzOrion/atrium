@@ -113,7 +113,7 @@ struct KeyManagerTests {
     func keyArrivesAndRowsOpen() async throws {
         let setup = try Setup()
         let list = UUID()
-        try setup.fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try setup.fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
         try await setup.manager.refresh()
         await setup.manager.waitUntilWaitingRowsOpened()
         #expect(try setup.fixture.waitingRows().count == 1)
@@ -134,7 +134,7 @@ struct KeyManagerTests {
             // Rows wait while the database has no key, and can open once it has.
             setup.fixture.keys.update(nil)
             for _ in 0..<5 {
-                try setup.fixture.fromICloud("sealedLists", UUID(), sealing: ["title": .text("List \(round)")])
+                try setup.fixture.fromSync("sealedLists", UUID(), sealing: ["title": .text("List \(round)")])
             }
             setup.fixture.keys.update(keyring)
             await setup.manager.openWaitingRows()
@@ -248,7 +248,7 @@ struct KeyManagerTests {
 
         try await setup.fixture.database.write { try backup.save(in: $0) }
         let list = UUID()
-        try setup.fixture.fromICloud("sealedLists", list, sealing: ["title": .text("Groceries")])
+        try setup.fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
         #expect(try await setup.manager.refresh() == KeyState(keys: .missing, backup: .complete(madeAt: Self.monday)))
 
         let state = try await setup.manager.recover(with: code)

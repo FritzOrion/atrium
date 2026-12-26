@@ -69,9 +69,8 @@ final class AtriumDatabaseTests {
         let title = try keyring.seal(.text("Groceries"), at: address)
         do {
             let database = try openLive(migrator: MirrorFixture.migrator, mirror: MirrorFixture.mirror)
-            try MirrorFixture.standInForSync(on: database)
             try await database.write { db in
-                try MirrorFixture.Syncing.$isActive.withValue(true) {
+                try WriteOrigin.$isSyncing.withValue(true) {
                     try db.execute(
                         sql: #"INSERT INTO "sealedLists" ("id", "title") VALUES (?, ?)"#,
                         arguments: [list.lowercased, title]

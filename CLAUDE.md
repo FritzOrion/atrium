@@ -64,6 +64,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - `-AtriumEncryption` shows every screen.
   - signed builds for the Mac and iPhone (step S0 of the sync plan). In them, a made-up key made on the Mac arrived on the iPhone through iCloud Keychain. `make iphone` installs the app.
   - the decision to sync through Cloudflare D1 instead of iCloud ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)), after a prototype whose random tests lost nothing typed
+  - step S2 of the sync plan: the data layer no longer depends on iCloud sync. Erasing a list leaves its items with no list, and they return if it does.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
@@ -71,8 +72,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - the name Atrium, the app icon and the Mac menu bar symbol ([ADR 0023](docs/decisions/0023-rename-to-atrium.md))
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing) and S1 (ADR 0024) are done.
-     - S2: remove what only iCloud needed
+  2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing), S1 (ADR 0024) and S2 are done.
      - S3: the trash
      - S4: edit times and signatures
      - S5: the sync service, run locally
@@ -133,12 +133,13 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)):
-  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. None of the engine or the service is built yet, and code and comments still say iCloud until S2.
+  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. None of the engine or the service is built yet.
   - **Nothing destroys work it hadn't seen.** The service decides every conflict, field by field, and the latest edit shows. Text that loses is kept. Deleted items wait in a trash that only the owner empties.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. A sealed copy of each table syncs, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `atrium_seal`, `atrium_open` and `atrium_opens`, which `AtriumDatabase` adds to every connection.
     - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `AtriumDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
-    - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:batchSize:)` opens what it can, parents first, in batches that are each a write of their own.
+    - A synced row that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent hasn't arrived or waits too. `SealedMirror.openWaitingRows(in:batchSize:)` opens what it can, parents first, in batches that are each a write of their own.
+    - `erasedRows` lists the rows erased for good. An item whose list is there opens with no list. Its sealed copy keeps the list's ID, so it returns if the list does.
     - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
     - **Keys** ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)): `KeyManager`, an actor, reads them from a `KeyStore` (`KeychainKeyStore` in the app, `InMemoryKeyStore` in tests and demos) and gives them to `SealingKeys`. The oldest key seals; the others only open.
       - When keys arrive, it opens the waiting rows in the background.
@@ -245,21 +246,20 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - Last-writer-wins per column.
   - Long text goes in `revisions`.
   - SQLite compiles every trigger into each statement it prepares, so bulk writes go through SQLiteData's query builder or one reused statement. Raw SQL prepared per row is about 14 times slower.
-  - SQLiteData's own tables (`sqlitedata_icloud_*`) are attached to the writer connection only, so read them there.
   - Never set `eraseDatabaseOnSchemaChange`, even in debug builds: the owner's real data may be in them. Never log SQL with its values (`expandedDescription`).
   - `AtriumDatabase.open(at:)` gives tests and previews a temporary database, as SQLiteData does. To test the real file, wrap it in `withDependencies { $0.context = .live }`.
   - **Synced tables** follow the rules that `SealedMirror` checks at launch (`SyncSchemaError` lists them):
     - Both copies are `STRICT`.
     - Neither copy has a `CHECK`.
     - Each `NOT NULL` plaintext column has a default of its own type.
-    - Each reference has `ON DELETE CASCADE`.
+    - Each plaintext reference is optional text, with no default and `ON DELETE SET NULL`. Sealed tables have no foreign keys.
     - To add a synced table, a migration creates both `x` and `sealedX`, and a `SyncedTable` joins the mirror's list after its parents.
   - **Only `AtriumDatabase.open` may open Atrium's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync.
-  - **Nothing that runs while SQLiteData saves a change from iCloud may fail,** or SQLiteData drops that change on this device.
-    - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and SQLiteData's upserts make that `ABORT`.
+  - **Nothing that runs while Atrium saves a synced change may fail.** The engine will save a page of changes in one transaction, so one failure would block the page.
+    - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and an upsert's update makes that `ABORT`.
     - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
-  - **Never `INSERT OR REPLACE` into a synced table.** Replacing a row deletes its children through `ON DELETE CASCADE`, and those deletes sync. Use an upsert.
-- **The `hq1` format, the recovery code and the `hqr1` locked copy are frozen.** Data in iCloud and codes on paper depend on them, so a change needs a new version (`hq2`, `hqr2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Their known-answer tests come from an independent implementation (`scripts/sealing-reference.py`); don't regenerate them from Atrium's own code. Its labels still say `HQ` and `hq` on purpose, because they're inputs to the encryption, so never rename them ([ADR 0023](docs/decisions/0023-rename-to-atrium.md)).
+  - **Never `INSERT OR REPLACE` into a synced table.** Replacing a list deletes it first, which takes its items out of it on this device. Use an upsert.
+- **The `hq1` format, the recovery code and the `hqr1` locked copy are frozen.** Data already sealed and codes on paper depend on them, so a change needs a new version (`hq2`, `hqr2`), and [the spec](docs/privacy/encryption-format.md) changes with it. Their known-answer tests come from an independent implementation (`scripts/sealing-reference.py`); don't regenerate them from Atrium's own code. Its labels still say `HQ` and `hq` on purpose, because they're inputs to the encryption, so never rename them ([ADR 0023](docs/decisions/0023-rename-to-atrium.md)).
 - **Macros:** SQLiteData's dependencies (swift-structured-queries, swift-perception) use Swift macros.
   - Opening the project in Xcode asks to "Trust & Enable" them once.
   - `make` passes `-skipMacroValidation` to `xcodebuild`, which otherwise stops at that prompt.
@@ -314,9 +314,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `AtriumStatusLabel` does.
 - **A text field on glass sets its prompt's color** (`TextField(_:text:prompt:)` with a styled `Text`). The system's placeholder gray measured 2.4:1 on the ⌘K palette.
 - **`NSApp` is nil in `swift test`,** so Mac code that tests reach writes `NSApp?`.
-- **Tests of synced tables** use `MirrorFixture`.
-  - SQLiteData's "this write is a sync" flag is internal to its package, so `fromICloud` stands in for it on the writer. It runs the same upsert SQLiteData runs.
-  - `MirrorSyncEngineTests` uses the real sync engine, on SQLiteData's mock CloudKit.
+- **Tests of synced tables** use `MirrorFixture`. `edit` writes as the owner does. `fromSync` writes as the sync engine will, by setting `WriteOrigin.isSyncing`. `eraseFromSync` also lists the erase, because a device can hear of one for a row it never had.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
   - `assertAtriumSnapshot` (`SnapshotSupport.swift`) pins dark mode, English, UTC and the accessibility settings. `.phone` shows a whole iPhone screen, and `.tallPhone` all of a screen that scrolls.
