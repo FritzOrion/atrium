@@ -12,9 +12,9 @@ import Security
 /// - **with a random account,** so adding a key never replaces another. Its label names the key's ID.
 /// - **with when it was made,** in its generic attribute
 ///
-/// It needs an application identifier, which the app gets when it's signed through the Apple Developer
-/// Program. Until then the Mac build has none, and every call throws `KeyStoreError.unavailable`. Xcode gives
-/// simulator builds a stand-in, so the simulator's keychain works.
+/// It needs an application identifier, which the app gets when a team signs it (`Config/Private.xcconfig`). A
+/// Mac build without a team has none, and every call throws `KeyStoreError.unavailable`. Xcode gives simulator
+/// builds a stand-in, so the simulator's keychain works.
 ///
 /// Without one, the keychain doesn't fail a read: it finds nothing, as if there were no key yet. Only
 /// writes fail. So when a read finds nothing, the store checks whether it could write

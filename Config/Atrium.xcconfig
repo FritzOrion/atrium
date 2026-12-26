@@ -12,10 +12,12 @@ ATRIUM_BUNDLE_ID_SUFFIX =
 ATRIUM_URL_SCHEME = atrium
 
 // Signing. "Sign to Run Locally" works without an Apple Developer account.
-// After enrolling, set these three in Private.xcconfig.
+// After enrolling, set these four in Private.xcconfig.
 ATRIUM_CODE_SIGN_STYLE = Manual
 ATRIUM_CODE_SIGN_IDENTITY = -
 ATRIUM_DEVELOPMENT_TEAM =
+// The keychain group, which only an app signed by a team may claim.
+ATRIUM_ENTITLEMENTS =
 
 // Toolchain (CLAUDE.md: Swift 6 mode, set explicitly).
 SWIFT_VERSION = 6.0

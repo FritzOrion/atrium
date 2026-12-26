@@ -37,7 +37,13 @@ targets:
         CODE_SIGN_STYLE: $(ATRIUM_CODE_SIGN_STYLE)
         CODE_SIGN_IDENTITY: $(ATRIUM_CODE_SIGN_IDENTITY)
         DEVELOPMENT_TEAM: $(ATRIUM_DEVELOPMENT_TEAM)
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Atrium/Support/Atrium-macOS.entitlements
+        # The keychain group, only when a team signs the app. macOS kills an app that claims one without a team.
+        CODE_SIGN_ENTITLEMENTS: $(ATRIUM_ENTITLEMENTS)
+        # The Mac's sandbox: web pages, the microphone and files the owner picks to upload.
+        "ENABLE_APP_SANDBOX[sdk=macosx*]": YES
+        "ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]": YES
+        "ENABLE_RESOURCE_ACCESS_AUDIO_INPUT[sdk=macosx*]": YES
+        "ENABLE_USER_SELECTED_FILES[sdk=macosx*]": readonly
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Atrium/Support/Info.plist

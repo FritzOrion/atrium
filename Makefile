@@ -1,6 +1,6 @@
 # Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	snapshots shot shots contrast hitches signin-test-app lint format check
+	snapshots shot shots contrast hitches iphone signin-test-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -103,14 +103,18 @@ hitches: gen ## Record the smoothness tour on the Mac and report its hitches (At
 		-derivedDataPath build/Release -destination 'platform=macOS' build
 	scripts/hitches.sh build/Release/Build/Products/Release/Atrium.app $(ARGS)
 
+iphone: gen ## Build Atrium and install it on the paired iPhone (needs your team in Config/Private.xcconfig)
+	scripts/install-iphone.sh
+
 # Spike C1's 30-day sign-in test runs in a copy of the Mac app with its own bundle ID, name and link scheme
-# (ADR 0020), so its saved sign-ins live apart from Atrium's and rebuilding Atrium can't touch them. It's ad-hoc
-# signed like every local build, so a rebuild may look like a different app to macOS: rebuild it only to fix
-# the test itself.
+# (ADR 0020), so its saved sign-ins live apart from Atrium's and rebuilding Atrium can't touch them. It stays
+# ad-hoc signed, even when Config/Private.xcconfig has a team: macOS ties an app's data to its signature. A
+# rebuild may still look like a different app to macOS, so rebuild it only to fix the test itself.
 SIGNIN_TEST_APP := $(HOME)/Applications/Atrium Sign-in Test.app
 signin-test-app: gen ## Build the Mac sign-in test app (spike C1) into ~/Applications
 	xcodebuild -quiet $(MACROS) -project Atrium.xcodeproj -scheme Atrium -configuration Release \
 		-derivedDataPath build/SignInTest -destination 'platform=macOS' \
+		ATRIUM_CODE_SIGN_STYLE=Manual ATRIUM_CODE_SIGN_IDENTITY=- ATRIUM_DEVELOPMENT_TEAM= ATRIUM_ENTITLEMENTS= \
 		ATRIUM_BUNDLE_ID_SUFFIX=.signintest ATRIUM_APP_DISPLAY_NAME="Atrium Sign-in Test" ATRIUM_URL_SCHEME=atrium-signin-test build
 	mkdir -p "$(HOME)/Applications"
 	rm -rf "$(SIGNIN_TEST_APP)"

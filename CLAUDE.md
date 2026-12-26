@@ -61,7 +61,8 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - the recovery code and the locked copy of the keys (`hqr1`)
     - the setup, waiting and recovery screens, Today's notices, and Settings › Encryption (`Encryption`)
     - opening waiting rows in batches, off the main thread, when keys arrive
-    - The real keychain needs an application identifier. The Mac build has none until the Apple Developer Program, so it shows "Not available in this build". Xcode gives simulator builds a stand-in, so there the real app makes a key in that simulator's keychain. `-AtriumEncryption` shows every screen.
+    - `-AtriumEncryption` shows every screen.
+  - signed builds for the Mac and iPhone (step S0 of the sync plan). In them, a made-up key made on the Mac arrived on the iPhone through iCloud Keychain. `make iphone` installs the app.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
@@ -275,7 +276,10 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **120 Hz on iPhone:** `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`. Without it, iPhone runs an app's own animations at 60 Hz at most ([Apple's ProMotion guide](https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays)). iPad and the Mac ignore it.
 - **Usage descriptions** in `project.yml` (camera, microphone, Face ID) are unconditional. One limited to `[sdk=iphone*]` leaves the Mac's value empty, which the Mac build warns about.
 - **On-device model limits:** about a 4K-token context. Keep its prompts small.
-- **Signing and names:** `Config/Atrium.xcconfig` holds generic defaults (ad-hoc signing, the name "Atrium"). The owner's team, bundle ID prefix and display name go in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`).
+- **Signing and names:** `Config/Atrium.xcconfig` holds generic defaults (ad-hoc signing, the name "Atrium"). The owner's team goes in the gitignored `Config/Private.xcconfig` (see `Private.xcconfig.example`), and the team ID is in the denylist.
+  - The bundle ID `app.personalatrium.atrium` is permanent. The keychain, passkeys and TestFlight depend on it.
+  - The Mac's sandbox permissions are build settings in `project.yml`. `Atrium.entitlements` holds only the keychain group, and applies only when `ATRIUM_ENTITLEMENTS` names it: macOS kills an app that claims a group without a team's signature.
+  - macOS ties an app's data folder to its signature. When the signature changes, macOS holds the app at launch, before any of its code runs, until the owner answers a prompt. Other programs, such as a terminal, can't read a signed app's folder.
 - **Launch arguments** (for screenshots and design review; they never touch data):
   - `-AtriumDayPhase morning|day|evening|night` pins the clock's time of day. It isn't a preview, so the hero shows no "Back to now".
   - `-AtriumGenericOwner YES` uses made-up owner details. `make shots` always passes it.
@@ -297,7 +301,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Swift Testing:** a closure whose only `try` is inside `#expect(try …)` isn't inferred as throwing. Write `{ db throws in`.
 - **A test stand-in that waits for the test** (as `StubOwnerCheck` does while it holds) gives up after ten seconds and records an issue, so a bug fails the tests instead of hanging them.
 - **Typed throws in closures:** inside a closure, a `catch` sees `any Error` even when the `do` calls only functions with typed throws. Write `do throws(KeyManagerError) { … }` to keep the type.
-- **The keychain without entitlements** doesn't fail a read: it finds nothing, as if there were no key. Only writes fail (`errSecMissingEntitlement`). `KeychainKeyStore` checks whether it could write before it reports "no key", so the app never offers setup when it couldn't keep the key. Xcode gives simulator builds a stand-in `application-identifier` entitlement, so the simulator's keychain works while the Mac build's doesn't.
+- **The keychain without entitlements** doesn't fail a read: it finds nothing, as if there were no key. Only writes fail (`errSecMissingEntitlement`). `KeychainKeyStore` checks whether it could write before it reports "no key", so the app never offers setup when it couldn't keep the key. Xcode gives simulator builds a stand-in `application-identifier` entitlement, so the simulator's keychain works. A Mac build has a keychain only when a team signs it, and shows "Not available in this build" otherwise.
 - **Presented sheets and covers** don't reliably inherit Atrium's design environment, so they apply `atriumDesignRoot` again (as `encryptionScreens(_:in:)` does).
 - **`isSceneCaptured`** (screen recording or sharing) exists only on iOS. A view that hides a secret also hides it when `scenePhase` isn't `.active`, so the app switcher's picture never holds it.
 - **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `AtriumStatusLabel` does.
@@ -349,6 +353,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast, a large text size and both ends of the Liquid Glass slider on iPhone and iPad, into `build/shots/`. |
 | `make contrast` | Lists the words in `make shots`' images that measure under 4.5:1, read from the pixels. WCAG exempts some of them, such as disabled buttons, so read the list. |
 | `make hitches` | Builds a Release copy for this Mac and records Atrium's smoothness tour with Instruments, which takes about a minute with Atrium's window in front. It reports the hitches in each step, and fails when scrolling goes over 5 ms of hitches a second. `ARGS="..."` passes launch arguments. |
+| `make iphone` | Builds Atrium (Release) and installs it on the paired iPhone, keeping its data. Needs the owner's team in `Config/Private.xcconfig`. |
 | `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "Atrium Sign-in Test", into `~/Applications`. Its sign-ins live apart from Atrium's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. `make lint` also refuses the `.shadow` modifier ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)). |
 | `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |

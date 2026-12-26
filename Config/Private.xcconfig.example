@@ -11,3 +11,4 @@
 // ATRIUM_CODE_SIGN_STYLE = Automatic
 // ATRIUM_CODE_SIGN_IDENTITY = Apple Development
 // ATRIUM_DEVELOPMENT_TEAM = ABCDE12345
+// ATRIUM_ENTITLEMENTS = App/Atrium/Support/Atrium.entitlements
