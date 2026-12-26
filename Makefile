@@ -1,6 +1,6 @@
 # Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	snapshots shot shots contrast hitches iphone signin-test-app lint format check
+	test-sync-service snapshots shot shots contrast hitches iphone signin-test-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -25,7 +25,7 @@ SWIFT_IMAGE ?= swift:6.4.4-noble
 ATRIUMKIT := $(CURDIR)/Packages/AtriumKit
 
 help: ## List the commands
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-15s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-17s %s\n", $$1, $$2}'
 
 bootstrap: ## Turn on the privacy hooks (run once per clone)
 	git config core.hooksPath .githooks
@@ -76,6 +76,11 @@ test-docker: ## Run the portable Swift tests and the script tests in a Linux con
 		-v atrium-swift-build:/build \
 		-w /src $(SWIFT_IMAGE) \
 		bash -c 'swift test --scratch-path /build && bash /scripts/test-privacy-check.sh'
+
+# Runs on Cloudflare's own runtime on this Mac, with no account. server/sync/local.env keeps its developer tool from sending
+# usage figures.
+test-sync-service: ## Check the sync service's types and run its tests (needs Node 24 and pnpm)
+	cd server/sync && pnpm install --frozen-lockfile && pnpm check
 
 # Uses Xcode's default DerivedData: the simulator can't load test bundles from inside ~/Documents.
 snapshots: ## Run the snapshot tests on the iPhone simulator (RECORD=all re-records)
@@ -133,4 +138,4 @@ lint: ## Check formatting with swift-format, and that no view takes the .shadow 
 format: ## Reformat the Swift code with swift-format
 	xcrun swift-format format --recursive --in-place $(SWIFT_SOURCES)
 
-check: lint test test-scripts test-docker test-ios snapshots build ## Run every automated check (before a commit)
+check: lint test test-scripts test-docker test-sync-service test-ios snapshots build ## Run every automated check (before a commit)

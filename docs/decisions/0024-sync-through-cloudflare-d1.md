@@ -63,6 +63,7 @@ Throwaway code, with Atrium's real sealed tables, on Cloudflare's own runtime an
 - **CLAUDE.md's rule 3 changes:** a server holds personal content only as ciphertext it can't open. Apple Health data never reaches the sync service.
 - **iCloud Keychain still carries the key,** and the recovery code covers its loss.
 - **SQLiteData stays** as the query library. Its CloudKit sync goes unused.
+- **Sizes:** D1 holds at most 2 MB in one row. A sealed value is at most about 700 KB, and photos and other files will go to Cloudflare's file storage, with the first screen that needs them.
 - **Costs:** $5 a month from the day real data goes in, plus a domain, which booking needed anyway. Backups are free up to 10 GB.
 - **Limits that stay:**
   - Around a rewind, an erased item can come back. That includes one erased just after it, until every device has synced again. Kept text from the lost stretch is gone.

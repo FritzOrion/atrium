@@ -44,8 +44,10 @@ build/
 .swiftpm/
 *.xcresult
 
-# Node (server, later)
+# Node (server)
 node_modules/
+.wrangler/
+.dev.vars
 dist/
 coverage/
 

@@ -1,0 +1,15 @@
+name = "atrium-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# Atrium allows no telemetry (CLAUDE.md, rule 6).
+send_metrics = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atrium-sync"
+# Not a real database: the service only runs on this Mac until it has a login.
+database_id = "local"
+
+[triggers]
+# Once a day, at a quiet hour (UTC).
+crons = ["17 3 * * *"]

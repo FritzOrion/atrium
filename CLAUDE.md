@@ -65,6 +65,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - signed builds for the Mac and iPhone (step S0 of the sync plan). In them, a made-up key made on the Mac arrived on the iPhone through iCloud Keychain. `make iphone` installs the app.
   - the decision to sync through Cloudflare D1 instead of iCloud ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)), after a prototype whose random tests lost nothing typed
   - step S2 of the sync plan: the data layer no longer depends on iCloud sync. Erasing a list leaves its items with no list, and they return if it does.
+  - step S5 of the sync plan: the sync service, in `server/sync/`. It runs only on a Mac and has no login yet, so it can't go online.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
@@ -72,10 +73,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - the name Atrium, the app icon and the Mac menu bar symbol ([ADR 0023](docs/decisions/0023-rename-to-atrium.md))
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing), S1 (ADR 0024) and S2 are done.
+  2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing), S1 (ADR 0024), S2 and S5 are done.
      - S3: the trash
      - S4: edit times and signatures
-     - S5: the sync service, run locally
      - S6: the sync engine. Waiting rows also open after each page it reads.
      - S7: the backup file and restore
      - S8: sign-in and the first deploy. The `keyBackup` row syncs, so the recovery code works on another device, and a device detects whether Atrium was set up before (ADR 0018, Consequences).
@@ -133,7 +133,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)):
-  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. None of the engine or the service is built yet.
+  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. The service is built in `server/sync/`, whose README holds the contract between it and the devices. The engine isn't built yet.
   - **Nothing destroys work it hadn't seen.** The service decides every conflict, field by field, and the latest edit shows. Text that loses is kept. Deleted items wait in a trash that only the owner empties.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. A sealed copy of each table syncs, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `atrium_seal`, `atrium_open` and `atrium_opens`, which `AtriumDatabase` adds to every connection.
@@ -315,6 +315,11 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **A text field on glass sets its prompt's color** (`TextField(_:text:prompt:)` with a styled `Text`). The system's placeholder gray measured 2.4:1 on the ⌘K palette.
 - **`NSApp` is nil in `swift test`,** so Mac code that tests reach writes `NSApp?`.
 - **Tests of synced tables** use `MirrorFixture`. `edit` writes as the owner does. `fromSync` writes as the sync engine will, by setting `WriteOrigin.isSyncing`. `eraseFromSync` also lists the erase, because a device can hear of one for a row it never had.
+- **The sync service** (`server/sync/`):
+  - Run Wrangler, Cloudflare's developer tool, only through its `pnpm` scripts. They read `local.env`, which stops usage figures and a request that asks Cloudflare where the Mac is. Don't use Cloudflare's `cf` CLI, which Wrangler suggests to agents.
+  - The local D1 doesn't enforce D1's limit of 2,000,000 bytes in a value, so a passing test doesn't prove that a push fits.
+  - Keep the `CROSS JOIN`s in its SQL. They make SQLite read what was pushed first. Its own order once read 6.5 million rows for 100 notes.
+  - Its log never holds a body, an ID or an error's text, which can quote what a device sent.
 - **Snapshot tests:**
   - They run only on the iOS simulator (`make snapshots`), which needs Developer Mode (`DevToolsSecurity -enable`, an admin password).
   - `assertAtriumSnapshot` (`SnapshotSupport.swift`) pins dark mode, English, UTC and the accessibility settings. `.phone` shows a whole iPhone screen, and `.tallPhone` all of a screen that scrolls.
@@ -353,6 +358,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make test-ios` | Runs the tests that need iOS (Core's and WebEmbedding's, such as keeping folders out of device backups) on the iPhone simulator. |
 | `make test-scripts` | Tests the privacy check against throwaway repos, with macOS's bash 3.2. |
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
+| `make test-sync-service` | Installs the sync service's packages from the lockfile, checks its types and runs its tests on Cloudflare's local runtime. Needs Node 24 and pnpm, and no account. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
 | `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-AtriumLink atrium://gallery/controls"`. `ATRIUM_SHOT_DEVICE` and `ATRIUM_SHOT_PHASE` pick another simulator or time of day. |
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast, a large text size and both ends of the Liquid Glass slider on iPhone and iPad, into `build/shots/`. |
@@ -361,12 +367,12 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make iphone` | Builds Atrium (Release) and installs it on the paired iPhone, keeping its data. Needs the owner's team in `Config/Private.xcconfig`. |
 | `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "Atrium Sign-in Test", into `~/Applications`. Its sign-ins live apart from Atrium's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. `make lint` also refuses the `.shadow` modifier ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)). |
-| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, iOS tests, snapshots and the three builds. Run it before a commit. |
+| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, the sync service's tests, iOS tests, snapshots and the three builds. Run it before a commit. |
 
 Planned: `release`. **When a command starts working, add it here with a one-line description.**
 
 ## Environment
-- **Requirements:** macOS 27, Xcode 27.3+ (Swift 6.4), iOS 27 simulators. Node 24 LTS + pnpm for the server (later). Install a watchOS runtime before any Watch work. The owner's machine specifics are in `private/OWNER.md`.
+- **Requirements:** macOS 27, Xcode 27.3+ (Swift 6.4), iOS 27 simulators. Node 24 LTS + pnpm for the sync service, and later the companion server. Install a watchOS runtime before any Watch work. The owner's machine specifics are in `private/OWNER.md`.
 - ⚠️ **If `xcodebuild` complains that it needs Xcode,** `xcode-select` points at the Command Line Tools. Either run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, or prefix the command with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, which needs no sudo.
 - **Sudo:** ask for the owner's password through a secure prompt, never in chat.
 
@@ -374,7 +380,7 @@ Planned: `release`. **When a command starts working, add it here with a one-line
 1. **Confirm scope** against PLAN.md and the current phase. If scope changes, update PLAN.md (with the owner's OK).
 2. **Implement** in small vertical slices inside module boundaries.
 3. **Verify before saying "done":**
-   - Run `make check`: lint, the Mac, script, Docker and iOS tests, the snapshots and the builds for Mac, iPhone and iPad.
+   - Run `make check`: lint, the Mac, script, Docker, sync service and iOS tests, the snapshots and the builds for Mac, iPhone and iPad.
    - Look at real screenshots (`make shots`) in dark mode, Increase Contrast, Reduce Transparency and a large text size.
    - Check the performance budgets in PLAN.md §13.
 4. **Keep it public-safe.** The hooks must pass. Review any new image for personal data.
