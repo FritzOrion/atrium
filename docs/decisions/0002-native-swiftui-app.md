@@ -1,6 +1,6 @@
 # 0002: A native SwiftUI app for Apple platforms
 
-- **Status:** Accepted ("for now")
+- **Status:** Accepted ("for now"). Amended by [0024](0024-sync-through-cloudflare-d1.md): personal data no longer syncs through CloudKit, so a client on another platform is possible later.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 

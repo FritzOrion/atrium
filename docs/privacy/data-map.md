@@ -6,7 +6,8 @@ This is the canonical list behind [ADR 0013](../decisions/0013-owner-owns-and-co
 | ID | Place | What Atrium puts there | Who can read it | Kept for | Owner's controls |
 |---|---|---|---|---|---|
 | `devices` | **The owner's Mac, iPhone and iPad** | Everything. Plaintext exists only here, in Atrium's database. iPhone and iPad keep that database out of device backups, so it never reaches iCloud Backup ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md#where-hqs-database-lives)). The Assistant's tabs keep their sign-ins, website data and sign-in record here too, also out of device backups ([ADR 0020](../decisions/0020-chatgpt-and-claude-tabs.md#where-the-tabs-data-lives)). | The owner: device passcode, Face ID/Touch ID, Data Protection or FileVault | Until deleted | Export, delete, journal lock |
-| `icloud` | **iCloud private database** (Apple, the owner's account) | Personal content, and a copy of Atrium's key locked with the owner's recovery code, all encrypted on the device first ([format](encryption-format.md)). Apple sees only metadata: random item IDs, item types and field names, edit times, rough sizes, and which item belongs to which ([ADR 0017](../decisions/0017-encrypting-synced-data.md#what-apple-can-still-see)). | Nobody can read the content | Until deleted | Turn on Advanced Data Protection; delete from Atrium |
+| `sync` | **Atrium sync service** (Cloudflare Workers and D1, the owner's account; Phase 0) | Personal content, and a copy of Atrium's key locked with the owner's recovery code, all encrypted on the device first ([format](encryption-format.md)). Cloudflare sees only metadata: random item IDs, item types and field names, edit times, which device made each edit, rough sizes, which item belongs to which, and when and from what internet address a device connects ([ADR 0024](../decisions/0024-sync-through-cloudflare-d1.md)). | Nobody can read the content | Until erased, then up to 30 days in Cloudflare's undo history. Text kept from a conflict can last up to 60 days after its item is erased. A marker with the item's random ID, type and edit times stays. | Empty the trash; remove kept text; delete the database |
+| `sync-backup` | **Sync backups** (Backblaze B2, the owner's account; Phase 0) | The same encrypted content, on each day a device finishes syncing. Backblaze sees dates, sizes and the internet address of the device that uploads. | Nobody without the owner's key or recovery code | 60 days. For the first 30, a copy can't be deleted without closing the Backblaze account. | Delete the bucket once its locks end, or close the account |
 | `keychain` | **iCloud Keychain** | Atrium's encryption keys | Only the owner's devices (end-to-end encrypted) | Until deleted | Recovery key kept by the owner |
 | `server` | **Atrium companion server** (Fly.io, the owner's account; Phase 3) | Account tokens and email metadata, encrypted with KMS keys; triage results (30 days); bookings (12 months); news | The server process. Fly staff only for maintenance or security. | Per the limits shown | Disconnect an account (deletes its data), delete all server data, destroy the app |
 | `backups` | **Server backups** (Cloudflare R2, the owner's account; Phase 3) | Copies of the server database. Sensitive fields are already encrypted, and R2 adds customer-key encryption. | Nobody without the owner's keys | Rolling window | Delete the bucket |
@@ -26,7 +27,7 @@ This is the canonical list behind [ADR 0013](../decisions/0013-owner-owns-and-co
 
 ## What never leaves the owner's devices unencrypted
 - Journal, notes, tasks, habits, workouts, brain-training scores and AI chats (ADR 0013).
-- Apple Health data. It never reaches iCloud at all. The Mac gets summaries only through the end-to-end encrypted relay (ADR 0003).
+- Apple Health data. It never reaches iCloud, the sync service or its backups at all. The Mac gets summaries only through the end-to-end encrypted relay (ADR 0003).
 
 ## Owner settings that complete the picture
 | Where | Setting | Why |
@@ -45,6 +46,8 @@ This is the canonical list behind [ADR 0013](../decisions/0013-owner-owns-and-co
 - Apple Advanced Data Protection and CloudKit: https://support.apple.com/en-us/102651
 - Fly.io security questionnaire: https://fly.io/legal/security-questionnaire/
 - Cloudflare R2 data security: https://developers.cloudflare.com/r2/reference/data-security/
+- Cloudflare D1's undo history (Time Travel, checked 23 Dec 2026): https://developers.cloudflare.com/d1/reference/time-travel/
+- Backblaze B2 Object Lock (checked 23 Dec 2026): https://www.backblaze.com/docs/cloud-storage-object-lock
 - Litestream configuration: https://litestream.io/reference/config/
 - Resend data retention: https://resend.com/security/gdpr
 - Google Cloud KMS: https://docs.cloud.google.com/docs/security/key-management-deep-dive

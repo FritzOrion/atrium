@@ -1,6 +1,6 @@
 # 0013: The owner owns and controls all of their data
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0024](0024-sync-through-cloudflare-d1.md): Cloudflare, not Apple, holds the ciphertext and sees the metadata.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 - **Amends:** [0003](0003-hybrid-sync.md) (what is encrypted before sync) and [0004](0004-companion-server.md) (server storage and backups)

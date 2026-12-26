@@ -1,6 +1,6 @@
 # 0017: Encrypting synced data on the device (spike C5)
 
-- **Status:** Accepted (the spike passed on a mock CloudKit). The test on three real devices waits for the Apple Developer Program ([PLAN.md §18](../PLAN.md#18-owner-to-dos)).
+- **Status:** Accepted (the spike passed on a mock CloudKit). Amended by [0024](0024-sync-through-cloudflare-d1.md): the sealed copies sync through Cloudflare D1, have no foreign keys, and each field is signed. The `hq1` format stands.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 - **Refines:** [0013](0013-owner-owns-and-controls-all-data.md), which left the mechanism to this spike. It also states more exactly what Apple can see.

@@ -1,6 +1,6 @@
 # Atrium: Product & Build Plan
 
-**v1.3 · approved 17 Dec 2026, with voice added on 20 Dec 2026 and the name Atrium on 22 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
+**v1.4 · approved 17 Dec 2026, with voice added on 20 Dec 2026, the name Atrium on 22 Dec 2026 and sync through Cloudflare on 25 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
 
 This plan is built from 11 research reports, about 95,000 words with several hundred cited sources. The reports quote the owner's personal context, so they stay in the gitignored `private/research/` folder and aren't published ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)). Report names below (e.g. `tech-client.md`) refer to that folder. Where the reports disagreed, this plan settles it and says so.
 
@@ -36,14 +36,14 @@ This plan is built from 11 research reports, about 95,000 words with several hun
 
 **My key recommendations**
 1. **Build a native SwiftUI app** for Mac, iPhone and iPad, with Apple Watch later. Only a native app gets real Liquid Glass, widgets, Siri and Shortcuts, Apple Health and Apple's free on-device AI.
-2. **Keep your personal data on your devices and in your own iCloud.** Tasks, notes, habits, journal, workouts and AI chats sync through iCloud. Journal entries are encrypted on the device before they leave it. Health readings never go to iCloud.
+2. **Keep your personal data on your devices, and sync it sealed.** Tasks, notes, habits, journal, workouts and AI chats are encrypted on the device, then synced through a small service in your own Cloudflare account, which can't read them ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md)). Apple Health readings never go there or to iCloud.
 3. **Add a small companion server (≈ $3–8/month) for what devices can't do.** It watches your mailboxes around the clock, hosts your booking page, builds the news brief and sends push alerts. It never stores your journal, tasks, notes or health data.
 4. **AI proposes, you decide.** The Atrium Assistant can read your Atrium data and act on it, but every change appears as a card you approve, with undo. Dashboard numbers are always computed by code; the AI only writes the sentences around them.
 5. **Show ChatGPT and Claude as logged-in tabs, and run Atrium's own assistant on pay-as-you-go API access.** Anthropic doesn't let third-party apps use a Claude subscription login. But **Claude Max includes $100 and Ultra $200 a month of API credits**, which can pay for Atrium's assistant. On those plans, top-quality AI costs nothing extra.
 6. **Build our own booking pages.** It's the only option that checks all your calendars and matches Atrium's look. The ready-made tools each fall short ([§5.6](#56-booking)).
 7. **Ship in phases.** Each phase ends with a TestFlight build you use every day. Phase 1 is built around the Today dashboard.
 
-**Cost.** Infrastructure is about $3–8 a month. AI runs from about $2 a month (the cheapest models) to about $60 (Opus 5.5 everywhere, the chosen preset), and a monthly hard cap bounds it ([§9](#9-ai-models-and-monthly-cost)). The Apple Developer Program ($99 a year) is separate.
+**Cost.** Infrastructure is about $8–13 a month. AI runs from about $2 a month (the cheapest models) to about $60 (Opus 5.5 everywhere, the chosen preset), and a monthly hard cap bounds it ([§9](#9-ai-models-and-monthly-cost)). The Apple Developer Program ($99 a year) is separate.
 
 **Phases.** 0 Foundations → 1 Today → 2 Assistant → 3 Inbox → 4 Body & Mind → 5 Booking & News → 6 Depth.
 
@@ -64,7 +64,7 @@ The owner's own answers, accounts and plans are recorded privately in `private/O
 | Accounts | Google (Gmail and Calendar), Microsoft 365 (personal or work/school), iCloud Mail and Calendar | Three adapters. Work or school Microsoft accounts often need IT approval ([§15](#15-risks), [ADR 0011](decisions/0011-microsoft-365-work-accounts.md)). |
 | Booking | Other people book time with the owner | Calendly-style pages hosted by Atrium ([ADR 0010](decisions/0010-in-house-booking.md)) |
 | Alerts | Important emails, plus calendar, tasks and bookings | No news alerts and no mirroring of other apps' notifications |
-| Running cost | Low and predictable, with a hard monthly cap | Server ≈ $3–8. The AI preset and cap are in [§9](#9-ai-models-and-monthly-cost). The $99/yr Apple fee is separate. |
+| Running cost | Low and predictable, with a hard monthly cap | Server ≈ $3–8, and sync $5. The AI preset and cap are in [§9](#9-ai-models-and-monthly-cost). The $99/yr Apple fee is separate. |
 | Fitness | Apple Watch and Apple Health; existing workout history lives in spreadsheets | Apple Health integration, plus a spreadsheet importer built first |
 | Brain | Log sessions from an outside brain-training program, and track chosen skills over time | A training log that works with any program, plus honest measurement |
 | Dashboard | A Today dashboard as home | The Today dashboard is the center of Phase 1 |
@@ -77,7 +77,7 @@ The owner's own answers, accounts and plans are recorded privately in `private/O
 1. **One calm home.** Today shows what matters now and ends with "That's all for today." No endless feeds and no badge spam.
 2. **Capture in two seconds, anywhere.** One box that understands plain English, on every device, by keyboard, voice, widget or share sheet.
 3. **AI proposes, you decide.** Every AI action that changes something or sends something is shown as a preview you approve. Everything has undo and an audit trail. Code computes the numbers; AI phrases them.
-4. **Private by default.** Personal data stays on your devices and in your iCloud. The journal is encrypted on the device. Health data never goes to iCloud. Sending journal text to a cloud AI needs your opt-in each time.
+4. **Private by default.** Personal data is readable only on your devices, and is encrypted there before it syncs. Apple Health data never goes to iCloud or the sync service. Sending journal text to a cloud AI needs your opt-in each time.
 5. **You own your data.** Everything exports (Markdown, JSON, CSV, ICS, OPML). Every outside service sits behind a swappable adapter. Vendors churn: in 2026 Cal.com went closed-source and Clockwise shut down, and Pocket, Omnivore and ChatGPT Pulse have all disappeared since 2024.
 6. **Native, fast, accessible.** First paint from local data in ≤150 ms. Works offline. Readable at every accessibility setting, including Reduce Transparency.
 7. **Honest.** Brain-game transfer, readiness scores and "insights" are labeled with what the evidence actually supports. Correlation is called correlation.
@@ -443,11 +443,12 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ### 7.1 The big picture
 
 ```
-┌──────────── Your devices ────────────┐   private iCloud   ┌──────────── Your iCloud ───────────┐
-│ Atrium: Mac · iPhone · iPad (SwiftUI) │◀──── (CloudKit) ──▶│ tasks, notes, habits, planner,      │
-│ local SQLite = source of truth        │                    │ journal (encrypted before upload),  │
-│ on-device AI · widgets · App Intents  │                    │ workouts, brain, AI chats, settings │
-│ Apple Health (iPhone only)            │                    └─────────────────────────────────────┘
+┌──────────── Your devices ────────────┐  sealed changes   ┌── Sync service (Cloudflare · D1) ───┐
+│ Atrium: Mac · iPhone · iPad (SwiftUI) │◀─── (passkey) ───▶│ tasks, notes, habits, planner,      │
+│ local SQLite: a full copy on each     │                   │ journal, workouts, brain, AI chats, │
+│ on-device AI · widgets · App Intents  │                   │ settings: all as ciphertext         │
+│ Apple Health (iPhone only)            │──▶ daily sealed   └─────────────────────────────────────┘
+│                                       │    backup (Backblaze B2)
 └───────┬───────────────────────┬───────┘
         │ HTTPS (passkey login, │ Claude API (App Attest: no key in the app)
         │ device-bound session) ▼
@@ -467,12 +468,12 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 ### 7.2 What lives where
 
-| Data | Lives in | Can the server read it? |
+| Data | Lives in | Can a server read it? |
 |---|---|---|
-| Tasks, notes, habits, planner, AI chats, settings | Devices (SQLite) + your iCloud | No |
-| Journal | Devices + iCloud, **encrypted on the device first** (AES-GCM; key in iCloud Keychain, plus a recovery key) | No |
-| Gym logs, brain scores | Devices + iCloud | No |
-| Apple Health readings and anything derived from them (HRV, sleep, readiness) | iPhone only. The Mac gets summaries through an **end-to-end-encrypted relay**. Never in iCloud (App Store guideline 5.1.3). | Only ciphertext it can't decrypt |
+| Tasks, notes, habits, planner, AI chats, settings | Devices (SQLite) + the sync service and its backups, **encrypted on the device first** (AES-GCM; key in iCloud Keychain, plus a recovery code) | No |
+| Journal | The same | No |
+| Gym logs, brain scores | The same | No |
+| Apple Health readings and anything derived from them (HRV, sleep, readiness) | iPhone only. The Mac gets summaries through an **end-to-end-encrypted relay**. Never in iCloud (App Store guideline 5.1.3) or the sync service. | Only ciphertext it can't decrypt |
 | Google and Microsoft sign-ins, iCloud app-specific password | Server vault, encrypted with keys held in Google Cloud KMS | Yes (needed to watch mail) |
 | Email metadata and triage results | Server (deleted after 30 days) + device cache | Yes |
 | Bookings | Server (12 months) + devices | Yes |
@@ -496,9 +497,13 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - A new module plugs in without touching the shell.
 - **State:** `@Observable` models with dependency injection (swift-dependencies).
 - **Navigation:** a split view on Mac and iPad, and an adaptive tab bar on iPhone.
-- **Persistence: Point-Free's SQLiteData** (SQLite via GRDB, synced through CloudKit's `CKSyncEngine`).
+- **Persistence: Point-Free's SQLiteData** (SQLite via GRDB). Its CloudKit sync goes unused.
   - Full-text search (FTS5), a content-addressed file store, and revision history for long text.
   - Schema rules: UUID keys, no UNIQUE constraints, additive migrations only, last-writer-wins per field.
+- **Sync: our own engine and service** ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md)).
+  - A Cloudflare Worker with a D1 database passes sealed changes between devices. Each device keeps the full database, so everything works offline.
+  - **Nothing destroys work it hadn't seen.** Text that loses a conflict is kept, deleted items wait in a trash, and only the owner empties it.
+  - A passkey signs in each device. A sealed backup goes to Backblaze B2 on each day a device finishes syncing.
 - **Rich text.** Short fields use the native editor. Notes and Journal use **Tiptap in a web view**, which won the bake-off against native TextKit 2 (spike C2, [ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)). Content is stored as portable blocks plus plain text for search.
 - **Voice** (D23), one shared component:
   - **Speech in:** Apple's on-device speech recognition (`SpeechAnalyzer`) for Talk in Notes, Journal and capture. It's unavailable on watchOS, so the Watch's voice notes are transcribed on the iPhone or Mac.
@@ -524,7 +529,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 - **Stack:**
   - **TypeScript on Node LTS with Hono**, SQLite, and Litestream continuous backups to Cloudflare R2 or Backblaze B2.
   - **One Fly.io machine** (1 GB) behind Cloudflare's free tier.
-  - **Why not Cloudflare Workers:** they can't hold a mail connection open (needed for iCloud) or send Apple push notifications.
+  - **Why not Cloudflare Workers:** they can't hold a mail connection open (needed for iCloud) or send Apple push notifications. The sync service needs neither, so it runs there.
 - **Modules:**
   - `api` and `booking`.
   - **Mail watchers:**
@@ -582,7 +587,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ├── Packages/AtriumKit/   Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
 │                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
-├── server/               TypeScript companion server (Hono) + OpenAPI contract
+├── server/               TypeScript companion server (Hono) + OpenAPI contract, and sync/, the sync service (Cloudflare)
 ├── web/                  the Tiptap editor's page (ADR 0021)
 ├── UITests/  scripts/  ci_scripts/  project.yml  Makefile
 ├── .claude/skills/apple/ Apple's Xcode agent skills
@@ -598,9 +603,9 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 
 These are non-negotiable and also live in `CLAUDE.md`. The owner owns and controls all of their data ([ADR 0013](decisions/0013-owner-owns-and-controls-all-data.md)), and [`privacy/data-map.md`](privacy/data-map.md) lists every place it can go.
 
-1. **Personal content is encrypted on the device before it syncs:** journal, notes, tasks, habits, workouts, brain scores and AI chats (ADR 0013). Apple sees only metadata: random IDs, item and field names, edit times, rough sizes and which item belongs to which (ADR 0017). The journal also gets a Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should still be on (D6): it end-to-end encrypts most of the rest of iCloud, such as backups, Photos, Drive and Notes.
-2. **Health data never goes to iCloud.** The Mac sees only summaries sent through an end-to-end-encrypted relay.
-3. **The server holds only integration data:** account tokens (KMS-encrypted), email metadata with a 30-day expiry, bookings and news. **Never** journal, tasks, notes or health.
+1. **Personal content is encrypted on the device before it syncs:** journal, notes, tasks, habits, workouts, brain scores and AI chats (ADR 0013). The sync service sees only metadata: random IDs, item and field names, edit times and which device made them, rough sizes, which item belongs to which, and when and from where a device connects (ADR 0024). The journal also gets a Face ID lock, a recovery key, and notifications that never show your text. Apple's **Advanced Data Protection** should still be on (D6): it end-to-end encrypts most of the rest of iCloud, such as backups, Photos, Drive and Notes.
+2. **Apple Health data never goes to iCloud or the sync service.** The Mac sees only summaries sent through an end-to-end-encrypted relay.
+3. **No server holds personal content it could read.** The sync service holds it only as ciphertext. The companion server holds only integration data: account tokens (KMS-encrypted), email metadata with a 30-day expiry, bookings and news. **Never** journal, tasks, notes or health.
 4. **Cloud AI never sees journal text unless you opt in for that request.** The on-device model is the default for personal text.
 5. **AI proposes, you confirm.** Exact previews come before anything is sent, and there's undo and an audit log. Untrusted content is quarantined.
 6. **No analytics or tracking SDKs.** Logs never contain email bodies, subjects or tokens.
@@ -630,12 +635,12 @@ Two adjustments on top of that:
 - **Heavy chat** (30 turns a day) adds about $1 (Haiku), $16 (Sonnet) or $31 (Opus).
 - **Tasks, Journal, Gym and Brain AI** add about $0.25 (Haiku), $5 (Sonnet) or $10 (Opus).
 
-| Preset | What it means | AI / month | All-in with server |
+| Preset | What it means | AI / month | All-in with server and sync |
 |---|---|---|---|
-| **Lean** | Haiku everywhere; summaries on the device | ≈ $2–3 | ≈ $5–11 |
-| **Balanced** | Haiku first pass on mail and news, Sonnet for escalations and most chat, Opus for the morning briefing | ≈ $17–22 | ≈ $20–30 |
-| **Quality** | Sonnet triage and chat, Opus for escalations, briefings and ranking | ≈ $40–45 | ≈ $43–53 |
-| **Max** (chosen) | Opus 5.5 for everything | ≈ $60 (≈ $90 with heavy chat) | ≈ $63–98 |
+| **Lean** | Haiku everywhere; summaries on the device | ≈ $2–3 | ≈ $10–16 |
+| **Balanced** | Haiku first pass on mail and news, Sonnet for escalations and most chat, Opus for the morning briefing | ≈ $17–22 | ≈ $25–35 |
+| **Quality** | Sonnet triage and chat, Opus for escalations, briefings and ranking | ≈ $40–45 | ≈ $48–58 |
+| **Max** (chosen) | Opus 5.5 for everything | ≈ $60 (≈ $90 with heavy chat) | ≈ $68–103 |
 
 **Plan credits:**
 - **Claude Max** includes **$100 a month** and **Ultra $200 a month** of API credits (verified Dec 2026).
@@ -708,7 +713,7 @@ Scope:
   - The module contract, the sidebar and the iPhone tab bar.
   - Deep links, a ⌘K skeleton, the menu-bar item and Settings.
   - Two dummy modules to prove the contract.
-- **Data layer:** SQLiteData + CloudKit sync, migrations, search, the file store, revisions and export.
+- **Data layer:** SQLiteData, sync through our own Cloudflare service, migrations, search, the file store, revisions and export.
 - **Spikes:** C1, C2, C3, C5, C6, C7, C9, C10 and B2 ([§12](#12-spikes)).
 
 Exit criteria:
@@ -817,7 +822,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | C2 | Editor bake-off: native TextKit 2 vs Tiptap, with Talk (live on-device speech) in both ([ADR 0021](decisions/0021-tiptap-for-notes-and-journal.md)) | 0 | Checklist passes, plus the owner's "feel" test: on the Mac first, then on iPhone and iPad once a test app can be installed there (fallback: hybrid) |
 | C3 | Is dark glass legible and smooth at 120 fps? ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)) | 0 | WCAG AA passes and there are no hitches (fallback: glass on chrome only, which is already the plan) |
 | C4 | Reaction-time precision for the brain battery | 4 | Jitter SD < 2 ms (fallback: relative scores only) |
-| C5 | Is SQLiteData + CloudKit sync reliable across 3 devices, with personal content encrypted before sync (ADR 0013)? | 0 | No loss in conflict tests; search < 50 ms over 50k items; CloudKit holds only ciphertext and metadata |
+| C5 | Do 3 real devices stay in sync through our Cloudflare service, with personal content encrypted before sync? ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md)) | 0 | No loss in the random tests or in 7 days on 3 devices; search < 50 ms over 50k items; the service holds only ciphertext and metadata (fallback: iCloud) |
 | C6 | Agent toolchain: build → screenshot loop | 0 | Change → verified screenshot in < 3 min |
 | C7 | Shell and module contract | 0 | Two dummy modules plug in with no shell changes |
 | C8 | Safe HTML email rendering | 3 | 50 real newsletters render with no tracker loads, in < 150 ms |
@@ -839,7 +844,7 @@ A spike is a short, throwaway experiment that answers one risky question before 
 **Results so far:**
 - **C6 passed:** a change reaches a screenshot in about 13 seconds ([ADR 0016](decisions/0016-change-to-screenshot-loop.md)).
 - **C7 passed:** modules plug in with no shell changes ([ADR 0015](decisions/0015-module-contract.md)).
-- **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). The test on three real devices needs the Apple Developer Program.
+- **C5 passed on a mock CloudKit:** synced data is encrypted on the device with no loss in the conflict tests, and search over 50,000 notes takes about 9 ms. The owner approved the design ([ADR 0017](decisions/0017-encrypting-synced-data.md)). Sync then moved from iCloud to our own Cloudflare service, whose prototype lost nothing typed in its random tests ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md)). The test on three real devices comes once the service is online.
 - **B2 on paper: go.** Google's rules for AI tools apply to Atrium from Phase 3, and Atrium meets them at no cost. Google doesn't say whether personal accounts are covered, so Atrium assumes they are. Ordinary features sync through Google's REST APIs. AI reads and acts only through Google's MCP servers, with a separate client marked for AI. Anything derived from Google data is deleted within 30 days, and disconnecting deletes everything Atrium holds from the account ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)). The live check comes in Phase 3.
 - **C1 is built, and its 30-day test starts when the owner signs in.** ChatGPT and Claude run in tabs, each with its own saved sign-in on the device, kept out of iPhone and iPad backups. Atrium never scripts the pages. Google's sign-in is refused with an explanation, so the owner signs in with email or Apple. A separate Mac copy, "Atrium Sign-in Test", measures how long each sign-in lasts ([ADR 0020](decisions/0020-chatgpt-and-claude-tabs.md)). iPhone and iPad testing needs the Apple Developer Program.
 - **C3: the glass is legible, and cards no longer cast shadows,** which the owner approved. Text on glass meets WCAG AA on the iPhone and iPad simulators, at both ends of the Liquid Glass slider, now that secondary text on glass uses the on-fill shade. On the Mac, the cards' shadows barely showed on the dark canvas, yet they nearly doubled the system's time to draw a scroll's slowest frames. Without them, scrolling the Design Gallery at 120 Hz still came to 8.3–16.6 ms of hitches a second (2.8–8.3 under Reduce Transparency), over the 5 ms budget, where a plain list had none: the system and the GPU took twice as long over each of Atrium's frames. A follow-up found why. The primary button's glow, a `.shadow` modifier, gave each layer inside the button a shadow of its own. Drawn as a shadow of the button's fill alone, the glow looks the same, and frames that ran past a refresh fell from 11–17 a scroll to 0–2. The fix met the budget in 14 of 16 recordings. The other two had hitches as the scroll started, which the old code shows too. Those hitches, opening ⌘K and changing the time of day are fixed before Phase 1 ships. Hitches on iPhone and iPad need a device ([ADR 0022](decisions/0022-legible-and-smooth-glass.md)).
@@ -880,12 +885,14 @@ A spike is a short, throwaway experiment that answers one risky question before 
 |---|---|
 | Apple Developer Program | $99/yr (≈ $8.25/mo), separate from running costs |
 | Server: Fly.io 1 GB machine + 3 GB volume | ≈ $2.15–7.15/mo (depends on whether Fly's $5 credit applies) |
-| Domain (booking, API) | ≈ $10–15/yr (≈ $1/mo) |
+| Domain (sync, booking, API) | ≈ $10–15/yr (≈ $1/mo) |
+| Sync service: Cloudflare Workers and D1 | $0 while testing, $5/mo once real data goes in |
+| Sync backups: Backblaze B2 | $0 up to 10 GB |
 | Key management (Google Cloud KMS) | ≈ $0.10/mo |
 | Backups, DNS and bot protection, Gmail push, booking emails, monitoring, Xcode Cloud | $0 on free tiers |
-| **Infrastructure subtotal** | **≈ $3–8/mo** |
+| **Infrastructure subtotal** | **≈ $8–13/mo** |
 | AI | $2–60+/mo depending on preset ([§9](#9-ai-models-and-monthly-cost)), less any included plan credits, and bounded by the hard cap |
-| **Typical total** | Lean ≈ $5–11/mo · Balanced ≈ $20–30/mo · Max ≈ $63–98/mo at list price, or ≈ $3–8/mo in cash when plan credits cover the AI |
+| **Typical total** | Lean ≈ $10–16/mo · Balanced ≈ $25–35/mo · Max ≈ $68–103/mo at list price, or ≈ $8–13/mo in cash when plan credits cover the AI |
 
 ---
 
@@ -905,7 +912,8 @@ A spike is a short, throwaway experiment that answers one risky question before 
 | **Personal data leaks into this public repo** | High | A gitignored `private/` folder, privacy-check hooks on commit and push, GitHub secret scanning with push protection, and made-up data in every fixture and screenshot ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)) |
 | **`private/` isn't in git**, so notes and research could be lost | Medium | The owner backs it up separately ([§18](#18-owner-to-dos)) |
 | **TestFlight builds expire after 90 days** | Low | Weekly scheduled builds |
-| **iCloud storage fills up**, which stops sync | Low | The app shows a warning |
+| **Our own sync engine has a bug** that loses or revives an edit | High | Random histories and deliberate breaks in the tests, an independent review before it goes online, kept text, a trash, and backups that go back 60 days ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md)) |
+| **Cloudflare changes its prices or closes the account** | Low | Every device holds the full database, so any one of them can refill a new service. |
 | **An outside brain-training program has no export** | Low | A generic log + screenshot OCR now; an importer only if an export appears |
 | **Microsoft To Do apps retire on 30 June 2027** | Low (if you use it) | Import into Atrium early |
 
@@ -919,14 +927,14 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 
 | # | Decision | Choice | Record |
 |---|---|---|---|
-| **D1** | Overall approach | **Native SwiftUI** (for now), personal data in iCloud, and a small companion server | [0002](decisions/0002-native-swiftui-app.md), [0003](decisions/0003-hybrid-sync.md), [0004](decisions/0004-companion-server.md) |
+| **D1** | Overall approach | **Native SwiftUI** (for now), personal data on the devices, and a small companion server. Where personal data syncs is D27 | [0002](decisions/0002-native-swiftui-app.md), [0003](decisions/0003-hybrid-sync.md), [0004](decisions/0004-companion-server.md) |
 | **D2** | Order of Phases 2–5 | **Assistant → Inbox → Body & Mind → Booking & News** | [0007](decisions/0007-phase-order.md) |
 | **D3** | Which Claude and ChatGPT plans the owner has | Recorded privately; it informed D4 | `private/OWNER.md` |
 | **D4** | AI preset | **Max:** Opus 5.5 everywhere, per-feature overrides, a hard monthly cap | [0005](decisions/0005-ai-models-and-spending.md) |
 | **D5** | Microsoft account type | Recorded privately. Atrium supports personal and work/school accounts | [0011](decisions/0011-microsoft-365-work-accounts.md) |
 | **D6** | Advanced Data Protection | **Yes**, with a recovery contact or key (owner action) | [§18](#18-owner-to-dos) |
 | **D7** | Email in v1 | **Triage-first**; full client in V2 | [0008](decisions/0008-email-triage-first.md) |
-| **D8** | Domain for booking pages | Buy or choose one, with `book.` and `api.` subdomains, before Phase 3 (owner action) | [§18](#18-owner-to-dos) |
+| **D8** | Domain for sync and booking pages | Buy one at Cloudflare, with `sync.`, `book.` and `api.` subdomains, before the sync service goes online (owner action) | [§18](#18-owner-to-dos) |
 | **D9** | Server host and region | **Fly.io**, in the region nearest the owner | [0004](decisions/0004-companion-server.md) |
 | **D10** | The glass & depth mockup | **Approved.** Theming may change later, so the design system is themeable | [0012](decisions/0012-themeable-design-system.md) |
 | **D11** | Notes storage | **Atrium database** with lossless Markdown export | [0009](decisions/0009-notes-in-hq-database.md) |
@@ -945,8 +953,7 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D24** | The note and journal editor (spike C2) | **Tiptap in a web view, on the Mac, iPhone and iPad.** Both looked right to the owner, who chose by performance: on the Mac Tiptap opened long notes in half the time, and it's the only one of the two that runs on the iPhone. Atrium's own page may talk to Swift, and vendor pages stay unscripted | [0021](decisions/0021-tiptap-for-notes-and-journal.md) |
 | **D25** | Legible and smooth glass (spike C3) | **Keep glass on the chrome and smoked cards on the content.** Secondary text on glass uses the on-fill shade. Surfaces cast no shadow: it barely showed, yet it nearly doubled the system's time to draw a scroll's slowest frames. No view takes the `.shadow` modifier, which shadows each layer inside it; the primary button's glow is a shadow of its fill alone. `make contrast` and `make hitches` keep both measured | [0022](decisions/0022-legible-and-smooth-glass.md) |
 | **D26** | The app's name (22 Dec 2026) | **Atrium,** everywhere except inside the encryption format, whose labels stay as they were tested | [0023](decisions/0023-rename-to-atrium.md) |
-
-**Under review: where synced data is stored (part of D1).** On 22 Dec 2026 the owner asked to compare other options before committing to iCloud. Until that's settled, nothing that depends on iCloud gets built. ADR 0003 stands until a new ADR replaces it.
+| **D27** | Where personal data syncs (25 Dec 2026) | **Our own service on Cloudflare D1, behind a passkey, with a daily backup at Backblaze B2.** Everything is encrypted on the device first. The trash is emptied only by hand, the service uses the owner's domain, and paid hosting starts when real data goes in | [0024](decisions/0024-sync-through-cloudflare-d1.md) |
 
 ---
 
@@ -992,12 +999,18 @@ No answers needed now. I'll ask again at the start of each phase.
 
 **Before Phase 0 work starts**
 - [ ] Point the command-line tools at Xcode: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. Claude can run it; the password goes into a secure prompt. Until then, builds set `DEVELOPER_DIR` instead.
-- [ ] Enroll in the **Apple Developer Program** ($99/yr) and sign in to Xcode (Settings → Accounts).
+- [x] Set up signing in Xcode (Settings → Accounts).
 - [ ] Pair the iPhone and iPad with the Mac in Xcode (Window → Devices and Simulators) and turn on Developer Mode on each.
 - [ ] Turn on **Advanced Data Protection** (D6), with a recovery contact or key.
 - [ ] Back up the `private/` folder. It isn't in git.
 - [x] Create the GitHub repository (public, with privacy hooks).
 - [x] Answer the decisions in [§16](#16-decisions).
+
+**Before the sync service goes online** ([ADR 0024](decisions/0024-sync-through-cloudflare-d1.md))
+- [ ] Create a Cloudflare account and buy the domain there (D8).
+- [ ] Create a Backblaze account, before the first backup.
+- [ ] Move Cloudflare to its paid plan, when real data goes in.
+- [ ] Keep the recovery code and both logins somewhere that isn't one of the devices.
 
 **Before the phases that need them.** Claude walks through each one when its phase starts.
 - **Phase 2:**
@@ -1007,7 +1020,7 @@ No answers needed now. I'll ask again at the start of each phase.
   - A Google Cloud project in Personal mode, with two OAuth clients: one for sync, and one marked "Use this client for an AI-powered agent" ([ADR 0019](decisions/0019-google-rules-for-ai-tools.md)).
   - A Microsoft Entra app registration, plus the IT conversation for a work account ([ADR 0011](decisions/0011-microsoft-365-work-accounts.md)).
   - An iCloud app-specific password.
-  - Fly.io, Cloudflare and Resend accounts, and a domain (D8).
+  - Fly.io and Resend accounts.
 - **Phase 4:** samples of workout and brain-training data. They stay in `private/`.
 
 ---

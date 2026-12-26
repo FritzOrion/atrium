@@ -1,6 +1,6 @@
 # 0011: Microsoft 365 work and school accounts
 
-- **Status:** Accepted (strategy). Spike B3 settles the details in Phase 3.
+- **Status:** Accepted (strategy). Amended by [0024](0024-sync-through-cloudflare-d1.md): the question of whether work data may sync now applies to Cloudflare, not iCloud. Spike B3 settles the details in Phase 3.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 

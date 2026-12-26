@@ -44,7 +44,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Outside services** (web searches, APIs, issue trackers) never get the owner's details.
 
 ## Status (update at every milestone)
-- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.3, with voice added 2026-12-20 and the name Atrium on 2026-12-22). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
+- **Phase:** Plan approved 2026-12-17 ([`docs/PLAN.md`](docs/PLAN.md) v1.4, with voice added 2026-12-20, the name Atrium on 2026-12-22 and sync through Cloudflare on 2026-12-25). Decisions are in [`docs/decisions/`](docs/decisions/README.md). The public repo and privacy hooks are set up. **Phase 0 (Foundations) is in progress** on the `phase-0/foundations` branch.
 - **Done in Phase 0:**
   - the toolchain (XcodeGen, `make`, swift-format)
   - design system v1 and the Design Gallery
@@ -63,6 +63,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - opening waiting rows in batches, off the main thread, when keys arrive
     - `-AtriumEncryption` shows every screen.
   - signed builds for the Mac and iPhone (step S0 of the sync plan). In them, a made-up key made on the Mac arrived on the iPhone through iCloud Keychain. `make iphone` installs the app.
+  - the decision to sync through Cloudflare D1 instead of iCloud ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)), after a prototype whose random tests lost nothing typed
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
   - spike C2, the note editor ([ADR 0021](docs/decisions/0021-tiptap-for-notes-and-journal.md)): Notes and the Journal will use Tiptap in a web view, chosen after a blind test on the Mac. The same page passes the editor's 81 shared behaviors on the iPhone simulator. Phase 1B builds it in the `Editor` target.
@@ -70,19 +71,22 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - the name Atrium, the app icon and the Mac menu bar symbol ([ADR 0023](docs/decisions/0023-rename-to-atrium.md))
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
-  2. **Compare the options for storing synced data,** before anything else depends on iCloud. The owner asked for this on 2026-12-22. ADR 0003 stands until a new ADR replaces it.
-  3. Data-layer step 4, if iCloud stays, which needs the Apple Developer Program:
-     - CloudKit sync, the first synced table, and the `keyBackup` row, so the recovery code works on another device
-     - waiting rows also open after each sync batch
-     - a device detects whether Atrium was set up before, and asks only once the first sync has looked (ADR 0018, Consequences)
-  4. The rest of Phase 0:
-     - C5 on three real devices, which also needs the Apple Developer Program
-     - C1's 30-day sign-in test, which the owner runs in the Mac test copy. iPhone and iPad testing also needs the Apple Developer Program.
-     - C2's feel test on iPhone and iPad, once a test app can be installed there
+  2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing) and S1 (ADR 0024) are done.
+     - S2: remove what only iCloud needed
+     - S3: the trash
+     - S4: edit times and signatures
+     - S5: the sync service, run locally
+     - S6: the sync engine. Waiting rows also open after each page it reads.
+     - S7: the backup file and restore
+     - S8: sign-in and the first deploy. The `keyBackup` row syncs, so the recovery code works on another device, and a device detects whether Atrium was set up before (ADR 0018, Consequences).
+     - S9: daily backups, a week on three devices with made-up data (spike C5), then real data once the owner says go
+  3. The rest of Phase 0:
+     - C1's 30-day sign-in test, which the owner runs in the Mac test copy, then on iPhone and iPad
+     - C2's feel test on iPhone and iPad
      - C3's follow-ups:
        - hitches as a scroll starts, which put 2 of 16 gallery recordings just over budget: the system took 7.3–9.5 ms to draw a scroll's first frames, in the old code too
        - opening ⌘K and changing the time of day, which still hitch on the Mac, where Atrium's own work takes 7–9 ms a frame
-       - hitches on iPhone and iPad, which need a device, so the Apple Developer Program
+       - hitches on iPhone and iPad, measured on the devices
      - spikes C9 and C10
 
 ## Working agreement with the owner
@@ -110,7 +114,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `docs/privacy/encryption-format.md` | Atrium's sealed-value format (`hq1`): keys, padding, encryption and test vectors |
 | `private/` | Owner context, research and samples. Local only (see above). |
 
-## Architecture (accepted; see ADRs 0002–0006)
+## Architecture (accepted; see ADRs 0002–0006 and 0024)
 - **Client:**
   - **Platform:** SwiftUI multiplatform for iOS/iPadOS/macOS 27 (watchOS 27 later), in **Swift 6** language mode.
   - **Code layout:**
@@ -128,9 +132,10 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Route requests:** a link or command reaches its module as a `RouteRequest` with an origin. Only `.inApp` is the owner's own request. `.external` (an `atrium://` link from outside) and `.launchArgument` are untrusted, so an action they ask for needs the owner's confirmation (rule 5).
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
-- **Persistence and sync** ([ADR 0003](docs/decisions/0003-hybrid-sync.md)):
-  - **Personal data** lives in Point-Free **SQLiteData**: GRDB, synced to the CloudKit **private** DB via `CKSyncEngine`.
-  - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. SQLiteData syncs a sealed copy of each, which triggers keep in step. The triggers are generated from one description of each table.
+- **Persistence and sync** ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)):
+  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. None of the engine or the service is built yet, and code and comments still say iCloud until S2.
+  - **Nothing destroys work it hadn't seen.** The service decides every conflict, field by field, and the latest edit shows. Text that loses is kept. Deleted items wait in a trash that only the owner empties.
+  - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. A sealed copy of each table syncs, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `atrium_seal`, `atrium_open` and `atrium_opens`, which `AtriumDatabase` adds to every connection.
     - `SealedMirror` lists the synced tables (`SyncedTable`), parents first. At every launch, `AtriumDatabase.open` checks them against the schema and creates their triggers on the connection that writes.
     - A row from iCloud that can't be opened waits in `unopenedRows`, and its last good copy stays. That happens before the key arrives, for a damaged value or a newer format, and while its parent waits. `SealedMirror.openWaitingRows(in:batchSize:)` opens what it can, parents first, in batches that are each a write of their own.
@@ -160,13 +165,15 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 ### Privacy & security
 1. **Personal content is encrypted on the device before it syncs** ([ADR 0013](docs/decisions/0013-owner-owns-and-controls-all-data.md)):
    - This covers journal, notes, tasks, habits, workouts, brain scores and AI chats. Use CryptoKit AES-GCM, with keys in iCloud Keychain plus a recovery key.
-   - CloudKit sees only metadata: random IDs, item and field names, edit times, rough sizes and links between items ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)).
+   - The sync service sees only metadata: random IDs, item and field names, edit times and which device made them, rough sizes, links between items, and when and from where a device connects ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)).
    - Notifications never show journal text.
 2. **Health data:**
-   - Never store HealthKit data, or values derived from it (HRV, sleep, readiness), in CloudKit or iCloud (App Store Guideline 5.1.3(ii)).
+   - Never store HealthKit data, or values derived from it (HRV, sleep, readiness), in iCloud (App Store Guideline 5.1.3(ii)), the sync service or its backups.
    - The Mac gets aggregates only, through the E2E-encrypted relay.
    - HealthKit is iPhone/Watch only.
-3. **The server never stores** journal, tasks, notes, habits, workouts or health data.
+3. **A server holds personal content only as ciphertext it can't open.**
+   - The sync service holds journal, tasks, notes, habits, workouts, brain scores and AI chats that way, and never Apple Health data.
+   - The companion server holds none of these.
 4. **Cloud AI never receives journal text** without a per-request opt-in ([ADR 0006](docs/decisions/0006-journal-cloud-ai-opt-in.md)). Default to the on-device model for personal text.
 5. **AI proposes, the owner confirms:**
    - Every write or outbound action from AI is a **proposal** with an exact preview, undo and an audit-log entry.
@@ -199,7 +206,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
       - Mail and events are kept only while connected and only as features need, encrypted at rest.
       - Anything derived from them is deleted within 30 days, whether AI or ordinary code made it: triage labels, summaries, sender statistics, search indexes, and chat turns that used them.
       - Triage feedback becomes rules the owner confirms, never training.
-      - Atrium's copies of Google mail and events stay out of iCloud.
+      - Atrium's copies of Google mail and events stay out of iCloud and the sync service.
     - **Cost:** Atrium stays on Google's free Standard tier.
     - **The ADR's "Readings" section** lists the judgment calls behind these rules. Check it before relaxing any of them.
 

@@ -1,6 +1,6 @@
 # 0003: Hybrid sync: personal data in iCloud, integration data on the server
 
-- **Status:** Accepted. Amended by [0013](0013-owner-owns-and-controls-all-data.md): all personal content, not just journal bodies, is encrypted before it syncs.
+- **Status:** Partly superseded by [0024](0024-sync-through-cloudflare-d1.md): personal data syncs through Cloudflare D1, not iCloud. The rest stands. Amended by [0013](0013-owner-owns-and-controls-all-data.md): all personal content, not just journal bodies, is encrypted before it syncs.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 

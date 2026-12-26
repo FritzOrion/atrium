@@ -1,6 +1,6 @@
 # 0018: Encryption keys and the recovery code
 
-- **Status:** Accepted, and built and tested on the Mac and the simulators. iCloud Keychain itself, and the locked copy reaching iCloud, wait for the Apple Developer Program ([PLAN.md §18](../PLAN.md#18-owner-to-dos)) and for sync (data-layer step 4).
+- **Status:** Accepted, and built and tested on the Mac and the simulators. iCloud Keychain carried a made-up key from the Mac to the iPhone on 25 Dec 2026, in signed builds. Amended by [0024](0024-sync-through-cloudflare-d1.md): the locked copy of the keys travels through the sync service, not iCloud.
 - **Date:** 2026-12-19
 - **Deciders:** owner, Claude
 - **Builds on:** [0017](0017-encrypting-synced-data.md), whose "Keys" section chose one content key in iCloud Keychain and a random recovery code kept offline.

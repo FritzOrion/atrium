@@ -31,7 +31,7 @@ The app was called HQ until [ADR 0023](docs/decisions/0023-rename-to-atrium.md),
 
 ## Planned stack
 - **App:** SwiftUI for iOS, iPadOS and macOS 27, in Swift 6.
-- **Data:** SQLiteData, synced through CloudKit.
+- **Data:** SQLite on each device, encrypted there and synced through a small Cloudflare service with a D1 database.
 - **Server:** a small TypeScript (Hono) companion server.
 - **AI:** Apple Foundation Models and Claude.
 

@@ -52,14 +52,25 @@ enum PrivacyCatalog {
             status: .inUse
         ),
         DataPlace(
-            id: "icloud",
-            name: "iCloud (your private database)",
-            systemImage: "icloud",
+            id: "sync",
+            name: "Sync service (your Cloudflare account)",
+            systemImage: "arrow.triangle.2.circlepath",
             holds:
                 "Your personal content, and a copy of Atrium's key locked with your recovery code, all encrypted on your device first",
             whoCanRead:
-                "Nobody can read the content. Apple sees only metadata: random IDs, item and field names, edit times, rough sizes and links between items.",
-            keptFor: "Until you delete it",
+                "Nobody can read the content. Cloudflare sees only metadata: random IDs, item and field names, edit times and which device made them, rough sizes, links between items, and when and from where your devices connect.",
+            keptFor:
+                "Until you erase it, then up to 30 days in Cloudflare's undo history, or 60 for text kept from a conflict. A marker with the item's random ID, type and edit times stays.",
+            status: .arrives("Phase 0")
+        ),
+        DataPlace(
+            id: "sync-backup",
+            name: "Sync backups (your Backblaze account)",
+            systemImage: "archivebox",
+            holds: "The same encrypted content, on each day a device finishes syncing",
+            whoCanRead:
+                "Nobody without your key or recovery code. Backblaze sees dates, sizes and where the upload came from.",
+            keptFor: "60 days. A copy can't be deleted in its first 30 without closing the Backblaze account.",
             status: .arrives("Phase 0")
         ),
         DataPlace(
@@ -69,7 +80,7 @@ enum PrivacyCatalog {
             holds: "Atrium's encryption keys",
             whoCanRead: "Only your devices (end-to-end encrypted)",
             keptFor: "Until you delete it",
-            status: .arrives("Phase 0")
+            status: .inUse
         ),
         DataPlace(
             id: "on-device-ai",

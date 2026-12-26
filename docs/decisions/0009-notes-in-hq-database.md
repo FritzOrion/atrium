@@ -1,6 +1,6 @@
 # 0009: Notes live in the HQ database
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0024](0024-sync-through-cloudflare-d1.md): notes sync through Cloudflare D1, not CloudKit.
 - **Date:** 2026-12-17
 - **Deciders:** owner, Claude
 
