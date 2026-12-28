@@ -8,6 +8,7 @@ public enum AtriumDatabase {
     /// 1. It runs the migrations it hasn't run yet: Atrium's own first, then `migrator`'s.
     /// 2. It checks the synced tables against `mirror`, creates their triggers on the connection that writes, and
     ///    creates the views that leave out what's in the trash.
+    /// 3. It has SQLite's log copied back in the background (`LogCopier`), until the database closes.
     ///
     /// It doesn't open the rows that wait for a key. `KeyManager` does that in the background, in batches,
     /// because thousands of rows can wait, such as on a new device whose key arrived late.
@@ -39,6 +40,9 @@ public enum AtriumDatabase {
         try migrator.migrate(database)
         try database.write { db in
             try mirror.install(in: db)
+        }
+        try database.writeWithoutTransaction { db in
+            try LogCopier.install(in: db, path: database.path)
         }
         return database
     }
@@ -142,7 +146,8 @@ extension AtriumDatabase {
     /// such as its write-ahead log. The database holds readable data, which must never reach iCloud Backup.
     ///
     /// When Atrium gets an App Group, so its widgets can read the database, the database moves to the group's
-    /// container.
+    /// container. iOS ends an app that it suspends while the app locks a shared file, so then every connection that
+    /// locks the database, `LogCopier`'s too, must let go first.
     public static func defaultURL() throws -> URL {
         try DeviceFolder.url().appending(path: "Atrium.sqlite")
     }

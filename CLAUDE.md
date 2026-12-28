@@ -265,7 +265,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - A reference is `belongsTo` (the item is hidden and erased with its parent, like a task in a list) or `refersTo` (it isn't).
     - A table that doesn't sync may refer to a synced row only with `ON DELETE CASCADE`, or `SET NULL` on a column that can be NULL. Anything else would stop an erase.
     - To add a synced table, a migration creates both `x` and `sealedX`, and a `SyncedTable` joins the mirror's list after its parents.
-  - **Only `AtriumDatabase.open` may open Atrium's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync.
+  - **Only `AtriumDatabase.open` may open Atrium's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync. The one other connection only copies SQLite's log back into the file, in the background (`LogCopier`), and can't write rows. Don't set `wal_autocheckpoint` or a WAL hook on the writer, which would turn that off.
   - **Nothing that runs while Atrium saves a synced change may fail.** The engine will save a page of changes in one transaction, so one failure would block the page.
     - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and an upsert's update makes that `ABORT`.
     - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
