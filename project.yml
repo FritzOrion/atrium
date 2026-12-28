@@ -66,6 +66,51 @@ targets:
     dependencies:
       - package: AtriumKit
         product: AtriumKit
+  # Sync by hand, with made-up data, on this Mac and its simulators (`make sync-test-app`). It shares no setting that
+  # Config/Private.xcconfig fills in but the bundle ID's prefix: it's always ad-hoc signed, claims nothing and holds no owner
+  # details. The Mac copy isn't sandboxed, so scripts can reach its files.
+  AtriumSyncTest:
+    type: application
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: App/SyncTest
+        excludes:
+          - "Support/**"
+      - path: App/SyncTest/Support
+        buildPhase: none
+    settings:
+      base:
+        PRODUCT_NAME: Atrium Sync Test
+        PRODUCT_MODULE_NAME: AtriumSyncTest
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATRIUM_BUNDLE_ID_PREFIX).atrium.synctest
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_ENTITLEMENTS: ""
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/SyncTest/Support/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Atrium Sync Test
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]": YES
+        "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]": YES
+        "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*]": YES
+        "INFOPLIST_KEY_UIStatusBarStyle[sdk=iphone*]": UIStatusBarStyleLightContent
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        DEAD_CODE_STRIPPING: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+    dependencies:
+      - package: AtriumKit
+        product: AtriumKit
+      - package: AtriumKit
+        product: SyncTestKit
 schemes:
   Atrium:
     build:
@@ -74,4 +119,10 @@ schemes:
     run:
       config: Debug
     archive:
+      config: Release
+  AtriumSyncTest:
+    build:
+      targets:
+        AtriumSyncTest: all
+    run:
       config: Release

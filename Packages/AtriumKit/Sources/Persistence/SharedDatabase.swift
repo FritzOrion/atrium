@@ -17,6 +17,7 @@ public actor SharedDatabase {
     }
 
     private let url: @Sendable () throws -> URL
+    private let keys: SealingKeys
     private let migrator: DatabaseMigrator
     private let mirror: SealedMirror
     private var opened: Opened?
@@ -25,14 +26,17 @@ public actor SharedDatabase {
     ///
     /// - Parameters:
     ///   - url: Where the database is. It's read when the database opens.
+    ///   - keys: The keys to open it with. Atrium's arrive later (`KeyManager`).
     ///   - migrator: The app's migrations. Atrium has none of its own yet: modules add theirs from Phase 1.
     ///   - mirror: The synced tables. There are none yet.
     public init(
         at url: @escaping @Sendable () throws -> URL = AtriumDatabase.defaultURL,
+        keys: SealingKeys = SealingKeys(),
         migrator: DatabaseMigrator = DatabaseMigrator(),
         mirror: SealedMirror = SealedMirror([])
     ) {
         self.url = url
+        self.keys = keys
         self.migrator = migrator
         self.mirror = mirror
     }
@@ -41,7 +45,6 @@ public actor SharedDatabase {
     /// next call tries again.
     public func open() throws -> Opened {
         if let opened { return opened }
-        let keys = SealingKeys()
         let database = try AtriumDatabase.open(at: url(), keys: keys, migrator: migrator, mirror: mirror)
         let new = Opened(database: database, keys: keys, mirror: mirror)
         opened = new

@@ -64,6 +64,16 @@ let appleTargets: [Target] = [
         path: "Sources/Features/AIHub"
     ),
 
+    // Sync by hand, with made-up lists and notes. Only the sync test app has it (`App/SyncTest`), never Atrium.
+    .target(
+        name: "SyncTest",
+        dependencies: [
+            "Core", "DesignSystem", "ModuleKit", "Persistence", "Sealing", "Sync",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+
     // The list of modules in the app. The only target that knows every feature.
     .target(name: "AppModules", dependencies: ["ModuleKit", "AIHub", "Dashboard", "DesignGallery", "Placeholders"]),
 
@@ -84,6 +94,14 @@ let appleTargets: [Target] = [
         name: "SyncTests",
         dependencies: [
             "DesignSystem", "Persistence", "Sealing", "Sync",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+    .testTarget(
+        name: "SyncTestTests",
+        dependencies: [
+            "ModuleKit", "Persistence", "SyncTest",
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]
@@ -130,7 +148,9 @@ let package = Package(
                 "Core", "Sealing", "EmbeddedSites", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Sync",
                 "Encryption", "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "AppModules",
             ]
-        )
+        ),
+        // Not in Atrium: the sync test app's own module.
+        .library(name: "SyncTestKit", targets: ["SyncTest"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),

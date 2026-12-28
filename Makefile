@@ -1,6 +1,7 @@
 # Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	test-sync-service test-sync test-sync-breaks sync-speed restore-drill snapshots shot shots contrast hitches iphone signin-test-app lint format check
+	test-sync-service test-sync test-sync-breaks sync-speed restore-drill snapshots shot shots contrast hitches iphone signin-test-app \
+	sync-test-build sync-test-app test-sync-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -61,7 +62,7 @@ test: ## Run the unit tests on the Mac
 # Tests whose subject only exists on iOS, such as keeping Atrium's folders out of device backups. Like the
 # snapshots, they use Xcode's default DerivedData.
 test-ios: ## Run the tests that need iOS on the iPhone simulator
-	cd Packages/AtriumKit && xcodebuild -quiet $(MACROS) test -scheme AtriumKit \
+	cd Packages/AtriumKit && xcodebuild -quiet $(MACROS) test -scheme AtriumKit-Package \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' \
 		-only-testing:CoreTests -only-testing:WebEmbeddingTests
 
@@ -100,6 +101,22 @@ sync-speed: ## Time the sync of 5,000 made-up notes and count the rows D1 reads 
 	export ATRIUM_SYNC_SPEED=1 && $(WITH_SERVICE) \
 		swift test -c release -Xswiftc -enable-testing --package-path "$(ATRIUMKIT)" --filter '^SyncTests\.SpeedTests'
 
+# The sync test app is a target of its own (App/SyncTest), so no other command builds it. One build serves both simulators.
+# The Mac's has a folder of its own: in one folder, each build made the other compile the Swift macros again, for four minutes.
+SYNC_TEST_BUILD := xcodebuild -quiet $(MACROS) -project Atrium.xcodeproj -scheme AtriumSyncTest -configuration Release \
+	ONLY_ACTIVE_ARCH=YES -derivedDataPath build/SyncTest
+SYNC_TEST_DEVICES := --iphone "$(IPHONE)" --ipad "$(IPAD)"
+sync-test-build: gen
+	$(SYNC_TEST_BUILD)/mac -destination 'platform=macOS' build
+	$(SYNC_TEST_BUILD)/simulator -destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' build
+	cd server/sync && pnpm install --frozen-lockfile
+
+sync-test-app: sync-test-build ## Open the sync test app on this Mac and two simulators, with the service beside them
+	@python3 scripts/sync-app.py try $(SYNC_TEST_DEVICES)
+
+test-sync-app: sync-test-build ## Prove that three copies of the sync test app end up the same (one comes to the front)
+	@python3 scripts/sync-app.py prove $(SYNC_TEST_DEVICES)
+
 # Each half runs in a process of its own (RestoreDrill.swift). The made-up backup, its recovery code and what it holds stay
 # in build/restore-drill. The first Release build takes about four minutes.
 RESTORE_DRILL := cd Packages/AtriumKit && ATRIUM_RESTORE_DRILL="$(CURDIR)/build/restore-drill" \
@@ -110,7 +127,7 @@ restore-drill: ## Back up 50,000 made-up items, delete them, and restore them wi
 
 # Uses Xcode's default DerivedData: the simulator can't load test bundles from inside ~/Documents.
 snapshots: ## Run the snapshot tests on the iPhone simulator (RECORD=all re-records)
-	cd Packages/AtriumKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet $(MACROS) test -scheme AtriumKit \
+	cd Packages/AtriumKit && TEST_RUNNER_SNAPSHOT_TESTING_RECORD=$(RECORD) xcodebuild -quiet $(MACROS) test -scheme AtriumKit-Package \
 		-destination 'platform=iOS Simulator,name=$(IPHONE),OS=latest' -only-testing:SnapshotTests
 
 shot: build-ios ## Build, then screenshot one screen on the iPhone simulator (SHOT=name ARGS="...")

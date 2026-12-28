@@ -2,7 +2,7 @@
 
 It passes sealed changes between the owner's devices, through a Cloudflare Worker and a D1 database ([ADR 0024](../../docs/decisions/0024-sync-through-cloudflare-d1.md)). It decides which edit wins and can't read any of them.
 
-**It only runs on this Mac.** It has no login yet, so it answers every request with 503 unless `ATRIUM_LOCAL_ONLY` is `yes`. Only the tests and `pnpm dev` set that. `wrangler.toml` never does.
+**It only runs on this Mac.** It has no login yet, so it answers every request with 503 unless `ATRIUM_LOCAL_ONLY` is `yes`. Only the tests, `pnpm dev` and `scripts/sync-app.py` set that. `wrangler.toml` never does.
 
 ## Run it
 You need Node 24 and pnpm.
@@ -11,6 +11,8 @@ You need Node 24 and pnpm.
 |---|---|
 | `make test-sync-service` | Installs what the lockfile lists, then checks the types and runs the tests on Cloudflare's own runtime. |
 | `make test-sync` | Runs the sync engine's tests against this service. |
+| `make sync-test-app` | Runs this service at `http://localhost:8790` with three copies of the sync test app beside it, to try sync by hand. Its database stays in `build/sync-test-app/`. |
+| `make test-sync-app` | Runs three copies of the sync test app against this service, stops it for a while, and checks that they end up the same. |
 | `pnpm with-service …` | Runs any command with the service beside it, on a free port, for as long as the command runs (`test/run-with-service.ts`). |
 | `pnpm dev` | Runs the service at `http://localhost:8787`, with its database in `.wrangler/`. Delete that folder to start over. |
 | `pnpm wrangler …` | Runs any other Wrangler command. Wrangler is Cloudflare's developer tool. |
