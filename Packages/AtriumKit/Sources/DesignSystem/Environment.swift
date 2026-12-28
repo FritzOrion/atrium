@@ -110,6 +110,7 @@ public struct AtriumStyle: Equatable, Sendable {
         public func fill(_ role: AccentRole) -> RGBA { theme.accent(role).fill }
         public func onFill(_ role: AccentRole) -> RGBA { theme.accent(role).onFill }
 
+        public var dangerText: RGBA { theme.status.dangerText }
         public func status(_ kind: AtriumStatusKind) -> RGBA {
             switch kind {
             case .success: theme.status.success
@@ -139,6 +140,7 @@ public struct AtriumStyle: Equatable, Sendable {
     public func fill(_ role: AccentRole) -> Color { rgba.fill(role).color }
     public func onFill(_ role: AccentRole) -> Color { rgba.onFill(role).color }
     public func status(_ kind: AtriumStatusKind) -> Color { rgba.status(kind).color }
+    public var dangerText: Color { rgba.dangerText.color }
 }
 
 extension View {

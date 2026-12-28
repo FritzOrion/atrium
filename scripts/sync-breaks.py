@@ -143,7 +143,8 @@ BREAKS = [
     ("a mark isn't checked", (MESSAGES, "guard mark.wholeMatch(of: /([0-9]{1,15}:[0-9a-f]{32})?/) != nil else", "guard mark.count < 100 else")),
     ("a redirect is followed", (HTTP, ") async -> URLRequest? {\n        nil", ") async -> URLRequest? {\n        request")),
     ("an error counts as an answer", (HTTP, "guard status == 200 else", "guard status > 0 else")),
-    ("dates and flags are listed as kept texts", (KEPT, "kept.field.column != SyncedTable.deletedAt,", "")),
+    ("dates and colors are listed as kept texts",
+     (KEPT, "let label = table.label(for: kept.field.column),", 'let label = table.label(for: kept.field.column) ?? Optional(""),')),
     ("a kept text that the owner didn't sign is listed", (KEPT, ") == .signedByOwner,", ") != .cannotTellYet,")),
 ]  # fmt: skip
 

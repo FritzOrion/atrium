@@ -16,8 +16,10 @@ package struct SyncState: Equatable, Sendable {
     package let mark: String
     /// How far this device has read the service's changes.
     package let cursor: Int
-    /// When a sync last finished.
+    /// When a sync last finished, or up to five minutes before that (`recordSync(at:in:)`).
     package let lastSynced: Date?
+    /// The kept texts that the owner has seen on this device, as `Sync` writes them, or empty text.
+    package let seenKept: String
 
     static let table = "syncState"
 
@@ -26,11 +28,20 @@ package struct SyncState: Equatable, Sendable {
             throw DatabaseError(message: "What Atrium knows about the sync service is missing")
         }
         return SyncState(
-            epoch: row["epoch"], mark: row["mark"], cursor: row["cursor"], lastSynced: row["lastSynced"])
+            epoch: row["epoch"], mark: row["mark"], cursor: row["cursor"], lastSynced: row["lastSynced"],
+            seenKept: row["seenKept"])
     }
 
+    /// Saves when a sync finished, unless what's saved is less than five minutes from it. Atrium checks for changes every
+    /// few seconds, and a check that finds nothing mustn't write to the disk each time. The exact moment is only in memory
+    /// (`SyncModel.lastSynced`).
     package static func recordSync(at date: Date, in db: Database) throws {
+        if let saved = try read(from: db).lastSynced, abs(date.timeIntervalSince(saved)) < 5 * 60 { return }
         try db.execute(sql: #"UPDATE "syncState" SET "lastSynced" = ?"#, arguments: [date])
+    }
+
+    package static func remember(seenKept: String, in db: Database) throws {
+        try db.execute(sql: #"UPDATE "syncState" SET "seenKept" = ?"#, arguments: [seenKept])
     }
 
     /// Remembers the mark of a change this device has sent or read, if it's later than the one it has. The number before a
@@ -103,6 +114,8 @@ package struct RefusedChanges: Equatable, Sendable {
 
     package static func acknowledge(in db: Database) throws {
         try db.execute(sql: #"UPDATE "refusedChanges" SET "isAcknowledged" = 1"#)
+        // Nothing that SQLite reports changes with it (`SealedMirror.localChanges(in:)`).
+        try db.notifyChanges(in: Table(SyncState.table))
     }
 
     /// Records a refused change once, however often the service sends it. It stops at 1,000, so that a service that sends

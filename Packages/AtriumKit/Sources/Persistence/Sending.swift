@@ -75,7 +75,7 @@ private let longestRequest = 1_900_000
 private let overhead = 400
 
 extension SealedMirror {
-    /// How many items have a change that the sync service doesn't have. It's cheap enough to observe.
+    /// How many items have a change that the sync service doesn't have.
     package func unsentCount(in db: Database) throws -> Int {
         try Int.fetchOne(
             db,

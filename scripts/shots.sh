@@ -3,8 +3,9 @@
 # Reduce Transparency, both ends of the Liquid Glass slider and a large text size. Output goes to
 # build/shots/ (gitignored), and `make contrast` measures the text in it.
 # `make shots` builds first. The app runs with generic owner details (-AtriumGenericOwner) and made-up
-# encryption keys (-AtriumEncryption), so the images hold no personal data and the script never touches the
-# simulator's keychain or Atrium's database. Still, review every image before committing one (CLAUDE.md).
+# encryption keys (-AtriumEncryption) or a made-up sync service (-AtriumSync), so the images hold no personal
+# data and the script never touches the simulator's keychain or Atrium's database. Still, review every image
+# before committing one (CLAUDE.md).
 # The simulators' settings are put back as they were when the script ends, even after an error.
 #
 # Quick mode, for checking one change (spike C6, ADR 0016): `scripts/shots.sh --one NAME [launch args...]`
@@ -125,9 +126,9 @@ slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/-
 shoot() { # udid name variant phase [launch args...]
   local udid=$1 name=$2 variant=$3 phase=$4
   shift 4
-  # Set up, with made-up keys, unless the arguments pick another encryption state.
+  # Set up, with made-up keys, unless the arguments pick another encryption state. A demo of sync brings its own.
   case " $* " in
-    *" -AtriumEncryption "*) ;;
+    *" -AtriumEncryption "* | *" -AtriumSync "*) ;;
     *) set -- -AtriumEncryption ready "$@" ;;
   esac
   xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID" \
@@ -173,10 +174,16 @@ while IFS= read -r device; do
     shoot "$udid" "$device" "encryption-$state" morning -AtriumEncryption "$state"
   done
 
+  # Sync (ADR 0024): each state, the kept texts, Today's notices and the row in Settings.
+  for state in ready offline paused refused failed kept text today settings; do
+    shoot "$udid" "$device" "sync-$state" morning -AtriumSync "$state"
+  done
+
   # The system's setting, not Atrium's launch argument, so the system's glass turns opaque too.
   reduce_transparency "$udid" YES
   shoot "$udid" "$device" reduce-transparency morning
   shoot "$udid" "$device" reduce-transparency-encryption-code morning -AtriumEncryption code
+  shoot "$udid" "$device" reduce-transparency-sync-today morning -AtriumSync today
   reduce_transparency "$udid" NO
 
   # Text on glass is hardest to read at the slider's ends, over the day's bright glow (spike C3).
@@ -190,6 +197,7 @@ while IFS= read -r device; do
   set_ui "$udid" increase_contrast enabled
   shoot "$udid" "$device" increase-contrast morning
   shoot "$udid" "$device" increase-contrast-encryption-check morning -AtriumEncryption check
+  shoot "$udid" "$device" increase-contrast-sync-text morning -AtriumSync text
   set_ui "$udid" increase_contrast disabled
 
   # A large accessibility text size: nothing may run off the screen or break mid-word.
@@ -197,6 +205,7 @@ while IFS= read -r device; do
   shoot "$udid" "$device" large-text morning
   shoot "$udid" "$device" large-text-controls morning -AtriumLink atrium://gallery/controls
   shoot "$udid" "$device" large-text-encryption-code morning -AtriumEncryption code
+  shoot "$udid" "$device" large-text-sync-settings morning -AtriumSync settings
   set_ui "$udid" content_size large
 done <<<"$DEVICES"
 echo "Saved to $OUT/"

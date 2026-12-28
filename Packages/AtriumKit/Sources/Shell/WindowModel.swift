@@ -4,6 +4,7 @@ import Foundation
 import ModuleKit
 import Observation
 import SwiftUI
+import Sync
 
 /// The tabs on iPhone (PLAN.md §4.2).
 public enum PhoneTab: Hashable, Sendable {
@@ -36,6 +37,10 @@ public final class WindowModel {
     public var isPaletteOpen = false
     /// Settings: a sheet on iOS, the Settings window on the Mac.
     public var isSettingsPresented = false
+    #if os(iOS)
+    /// The pages open in the Settings sheet, over its first one.
+    var settingsPath = NavigationPath()
+    #endif
 
     #if os(macOS)
     /// The window on screen, so the menu bar can bring it forward.
@@ -70,6 +75,9 @@ public final class WindowModel {
         }
         if opening.opensPalette {
             isPaletteOpen = true
+        }
+        if let pages = opening.settings {
+            showSettings(syncPages: pages)
         }
         if opening.runsTour {
             Task { await SmoothnessTour().run(in: self) }
@@ -158,8 +166,35 @@ public final class WindowModel {
     }
 
     public func showSettings() {
+        showSettings(syncPages: [])
+    }
+
+    /// Opens Settings with these pages of sync, one on top of the other. The Mac has one page for sync, in a tab.
+    func showSettings(syncPages: [SyncPage]) {
+        #if os(iOS)
+        settingsPath = NavigationPath(syncPages)
+        #else
+        if !syncPages.isEmpty { app.settingsTab = .sync }
+        #endif
         isPaletteOpen = false
         isSettingsPresented = true
+    }
+
+    /// What Atrium needs the owner to know. Today shows them at the top.
+    var notices: [AtriumNotice] {
+        let sync = app.sync?.notices ?? []
+        return app.notices
+            + sync.map { notice in
+                AtriumNotice(
+                    id: notice.id,
+                    title: notice.title,
+                    message: notice.message,
+                    systemImage: notice.systemImage,
+                    kind: notice.kind,
+                    actionTitle: notice.actionTitle,
+                    action: { [weak self] in self?.showSettings(syncPages: notice.pages) }
+                )
+            }
     }
 
     /// What a module gets from the shell.
@@ -169,7 +204,7 @@ public final class WindowModel {
             owner: app.owner,
             clockPhase: app.clockPhase,
             isPreviewingDayPhase: app.isPreviewingDayPhase,
-            notices: app.notices,
+            notices: notices,
             navigate: { [weak self] route in _ = self?.open(route, origin: .inApp) },
             openPalette: { [weak self] in self?.isPaletteOpen = true },
             previewDayPhase: { [weak self] phase in self?.app.previewDayPhase(phase) }
@@ -231,7 +266,7 @@ public final class WindowModel {
             systemImage: "gearshape",
             accent: .neutral,
             section: .actions,
-            keywords: ["preferences", "privacy", "data", "appearance"],
+            keywords: ["preferences", "privacy", "data", "appearance", "sync"],
             shortcut: "⌘,"
         ) { [weak self] in self?.showSettings() }
 

@@ -3,13 +3,26 @@ import DesignSystem
 import Encryption
 import ModuleKit
 import SwiftUI
+import Sync
 
-/// Settings: appearance, privacy & data (with encryption), and about.
+#if os(macOS)
+/// A tab of the Settings window.
+enum SettingsTab: Hashable {
+    case appearance, privacy, encryption, sync, about
+}
+#else
+/// A page that Settings opens over its first one. Sync has pages of its own (`SyncPage`).
+enum SettingsPage: Hashable {
+    case privacy, encryption
+}
+#endif
+
+/// Settings: appearance, privacy & data, encryption, sync, and about.
 ///
 /// On the Mac it's the Settings window, shared by every window. On iOS it's a sheet in one window, which
 /// `window` names.
 public struct SettingsView: View {
-    private let app: AppModel
+    @Bindable private var app: AppModel
     private let window: WindowModel?
     #if os(iOS)
     @Environment(\.dismiss) private var dismiss
@@ -22,32 +35,44 @@ public struct SettingsView: View {
 
     public var body: some View {
         #if os(macOS)
-        TabView {
-            Tab("Appearance", systemImage: "paintpalette") {
+        TabView(selection: $app.settingsTab) {
+            Tab("Appearance", systemImage: "paintpalette", value: SettingsTab.appearance) {
                 Form { AppearanceSection(app: app) }.formStyle(.grouped)
             }
-            Tab("Privacy & Data", systemImage: "hand.raised") {
+            Tab("Privacy & Data", systemImage: "hand.raised", value: SettingsTab.privacy) {
                 PrivacyDataView()
             }
             if let encryption = app.encryption {
-                Tab("Encryption", systemImage: "lock") {
+                Tab("Encryption", systemImage: "lock", value: SettingsTab.encryption) {
                     EncryptionSettingsView(model: encryption)
                 }
             }
-            Tab("About", systemImage: "info.circle") {
+            if let sync = app.sync {
+                Tab("Sync", systemImage: "arrow.triangle.2.circlepath", value: SettingsTab.sync) {
+                    SyncSettingsView(model: sync) { app.settingsTab = .encryption }
+                }
+            }
+            Tab("About", systemImage: "info.circle", value: SettingsTab.about) {
                 Form { AboutSection(app: app, window: window) }.formStyle(.grouped)
             }
         }
         .frame(width: 620, height: 560)
         .atriumDesignRoot(phase: app.phase, forcing: app.forcedAccessibility)
         #else
-        NavigationStack {
+        NavigationStack(path: path) {
             Form {
                 AppearanceSection(app: app)
                 Section {
-                    NavigationLink {
-                        PrivacyDataView(encryption: app.encryption)
-                    } label: {
+                    if let sync = app.sync {
+                        NavigationLink(value: SyncPage.sync) {
+                            LabeledContent {
+                                SyncStatusLabel(model: sync)
+                            } label: {
+                                Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+                    }
+                    NavigationLink(value: SettingsPage.privacy) {
                         Label("Privacy & data", systemImage: "hand.raised")
                     }
                 } footer: {
@@ -61,10 +86,31 @@ public struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .navigationDestination(for: SettingsPage.self) { page in
+                switch page {
+                case .privacy: PrivacyDataView(encryption: app.encryption)
+                case .encryption: if let encryption = app.encryption { EncryptionSettingsView(model: encryption) }
+                }
+            }
+            .navigationDestination(for: SyncPage.self) { page in
+                if let sync = app.sync {
+                    SyncPageView(page, model: sync) { window?.settingsPath.append(SettingsPage.encryption) }
+                }
+            }
         }
         .atriumDesignRoot(phase: app.phase, forcing: app.forcedAccessibility)
         #endif
     }
+
+    #if os(iOS)
+    private var path: Binding<NavigationPath> {
+        Binding {
+            window?.settingsPath ?? NavigationPath()
+        } set: {
+            window?.settingsPath = $0
+        }
+    }
+    #endif
 }
 
 private struct AppearanceSection: View {
@@ -149,9 +195,7 @@ struct PrivacyDataView: View {
             #if os(iOS)
             if let encryption {
                 Section {
-                    NavigationLink {
-                        EncryptionSettingsView(model: encryption)
-                    } label: {
+                    NavigationLink(value: SettingsPage.encryption) {
                         LabeledContent {
                             EncryptionStatusLabel(model: encryption)
                         } label: {

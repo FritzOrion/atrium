@@ -65,6 +65,7 @@ Each palette also has a `glow` for the Today hero's soft radial light: dawn `#FF
 | `text.secondaryOnFill` | white 75% | Secondary text on anything brighter than a card: chips, badges, controls, and glass, which brightens what's under it |
 | `surface.selection` | white 14% (21% under Increase Contrast) | The selected sidebar row, palette row or switch segment, as in the mockup |
 | `status.success` / `warning` / `danger` / `info` | `#4ADE80` / `#FBBF24` / `#FF6B6B` / `#60A5FA` | Always paired with an icon shape. `danger` is ≈ 4.5:1 on the worst card, so use it for icons, badges and larger text. |
+| `status.dangerText` | `#FF9E9E` | The label of a button that destroys something, such as "Remove". The system draws those on brighter fills than a card, where `danger` measured 3.8:1. |
 
 ### Module accents
 Each module has three tokens:

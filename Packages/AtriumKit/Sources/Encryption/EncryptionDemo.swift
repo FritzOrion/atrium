@@ -1,5 +1,4 @@
 import Foundation
-import GRDB
 import Persistence
 import Sealing
 
@@ -41,17 +40,10 @@ public enum EncryptionDemo: String, CaseIterable, Sendable {
 }
 
 extension EncryptionModel {
-    /// The app's model: Atrium's database (`AtriumDatabase.defaultURL()`), with the keys in iCloud Keychain.
-    ///
-    /// - Parameters:
-    ///   - migrator: The app's migrations. Atrium has none of its own yet: modules add theirs from Phase 1.
-    ///   - mirror: The synced tables. There are none yet.
-    public static func live(
-        migrator: DatabaseMigrator = DatabaseMigrator(),
-        mirror: SealedMirror = SealedMirror([])
-    ) -> EncryptionModel {
+    /// The app's model: the keys of `database`, from iCloud Keychain.
+    public static func live(database: SharedDatabase) -> EncryptionModel {
         EncryptionModel(
-            open: { try await openDatabase(at: AtriumDatabase.defaultURL(), migrator: migrator, mirror: mirror) },
+            open: { try await keyManager(for: database, store: KeychainKeyStore()) },
             memory: .stored(in: .standard),
             ownerCheck: DeviceOwnerCheck()
         )
@@ -71,14 +63,10 @@ extension EncryptionModel {
         )
         let model = EncryptionModel(
             open: {
-                let url = URL.temporaryDirectory.appending(path: "Atrium-demo-\(UUID().uuidString).sqlite")
-                let manager = try await openDatabase(
-                    at: url,
-                    store: store,
-                    migrator: DatabaseMigrator(),
-                    mirror: SealedMirror([]),
-                    now: { EncryptionDemo.sampleDate }
-                )
+                let database = SharedDatabase(at: {
+                    URL.temporaryDirectory.appending(path: "Atrium-demo-\(UUID().uuidString).sqlite")
+                })
+                let manager = try await keyManager(for: database, store: store, now: { EncryptionDemo.sampleDate })
                 if demo == .ready {
                     try await manager.saveRecoveryCode(EncryptionDemo.sampleCode)
                 }
@@ -103,17 +91,11 @@ extension EncryptionModel {
         return model
     }
 
-    /// Opens a database for Atrium's keys, off the main thread: opening and migrating a file can take a moment.
-    @concurrent
-    private static func openDatabase(
-        at url: URL,
-        store: any KeyStore = KeychainKeyStore(),
-        migrator: DatabaseMigrator,
-        mirror: SealedMirror,
-        now: @escaping @Sendable () -> Date = { Date() }
+    private static func keyManager(
+        for database: SharedDatabase, store: any KeyStore, now: @escaping @Sendable () -> Date = { Date() }
     ) async throws -> KeyManager {
-        let keys = SealingKeys()
-        let database = try AtriumDatabase.open(at: url, keys: keys, migrator: migrator, mirror: mirror)
-        return KeyManager(store: store, database: database, keys: keys, mirror: mirror, now: now)
+        let opened = try await database.open()
+        return KeyManager(
+            store: store, database: opened.database, keys: opened.keys, mirror: opened.mirror, now: now)
     }
 }

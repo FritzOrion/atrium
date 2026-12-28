@@ -1,10 +1,6 @@
 import DesignSystem
 import SwiftUI
 
-#if os(iOS)
-import UIKit
-#endif
-
 /// The frame of every encryption screen: a way back, a glyph, the title and a sentence, the screen's own
 /// content, and its actions at the bottom, over the canvas.
 ///
@@ -148,16 +144,5 @@ struct WideLabel: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-/// The kind of device Atrium runs on, for words such as "on this iPhone".
-enum DeviceName {
-    @MainActor static var current: String {
-        #if os(macOS)
-        "Mac"
-        #else
-        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        #endif
     }
 }

@@ -3,8 +3,8 @@ import Foundation
 /// Overrides passed as launch arguments, for screenshots and design review.
 ///
 /// Example: `-AtriumDayPhase evening -AtriumReduceTransparency YES -AtriumLink atrium://gallery/controls`.
-/// They only change how Atrium looks. They never touch data: `-AtriumEncryption` uses made-up keys in memory and a
-/// throwaway database instead of the owner's.
+/// They only change how Atrium looks. They never touch data: `-AtriumEncryption` and `-AtriumSync` use made-up keys in
+/// memory and throwaway databases instead of the owner's.
 public struct LaunchOptions: Equatable, Sendable {
     /// Pins the time of day, as if the clock said so.
     public var dayPhase: DayPhase?
@@ -21,6 +21,9 @@ public struct LaunchOptions: Equatable, Sendable {
     /// A made-up state for the encryption screens, such as `ready` or `code` (`EncryptionDemo`). With it, Atrium
     /// never touches the keychain or the owner's database.
     public var encryption: String?
+    /// A made-up state of sync, such as `ready` or `paused` (`SyncDemo`). With it, Atrium never touches the keychain, the
+    /// owner's database or the sync service.
+    public var sync: String?
     /// Runs the smoothness tour (`SmoothnessTour`), which `make hitches` records.
     public var runsTour: Bool
 
@@ -34,6 +37,7 @@ public struct LaunchOptions: Equatable, Sendable {
         opensPalette: Bool = false,
         usesGenericOwner: Bool = false,
         encryption: String? = nil,
+        sync: String? = nil,
         runsTour: Bool = false
     ) {
         self.dayPhase = dayPhase
@@ -45,6 +49,7 @@ public struct LaunchOptions: Equatable, Sendable {
         self.opensPalette = opensPalette
         self.usesGenericOwner = usesGenericOwner
         self.encryption = encryption
+        self.sync = sync
         self.runsTour = runsTour
     }
 
@@ -60,6 +65,7 @@ public struct LaunchOptions: Equatable, Sendable {
             opensPalette: defaults.bool(forKey: "AtriumOpenPalette"),
             usesGenericOwner: defaults.bool(forKey: "AtriumGenericOwner"),
             encryption: defaults.string(forKey: "AtriumEncryption")?.lowercased(),
+            sync: defaults.string(forKey: "AtriumSync")?.lowercased(),
             runsTour: defaults.bool(forKey: "AtriumTour")
         )
     }

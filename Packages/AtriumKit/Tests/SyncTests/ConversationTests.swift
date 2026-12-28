@@ -161,6 +161,36 @@ struct ConversationTests {
         #expect(kinds.withLock { $0 } == [.edits, .page, .erases, .page])
     }
 
+    @Test("A check that finds nothing writes nothing to disk, except that it saves when it was made now and then")
+    func idleCheck() async throws {
+        let answer = try page(["items": "[]", "cursor": "0"])
+        device.onRequest { _, _ in answer }
+        // What a database writes goes in its log first.
+        let log = device.database.path + "-wal"
+        func written() throws -> Data { try Data(contentsOf: URL(filePath: log)) }
+        #expect(await device.sync() == .done)
+        let (firstCheck, afterFirst) = (world.time, try written())
+        for _ in 0..<5 {
+            world.wait(5)
+            // The service's clock goes on too.
+            let answer = try page(["items": "[]", "cursor": "0"])
+            device.onRequest { _, _ in answer }
+            #expect(await device.sync() == .done)
+        }
+        #expect(try written() == afterFirst)
+        #expect(try await device.database.read(SyncState.read).lastSynced == firstCheck)
+
+        world.wait(5 * minute)
+        #expect(await device.sync() == .done)
+        #expect(try await device.database.read(SyncState.read).lastSynced == world.time)
+        // A clock that was ahead and is right again saves the right time at once.
+        world.wait(-2 * hour)
+        let earlier = try page(["items": "[]", "cursor": "0"])
+        device.onRequest { _, _ in earlier }
+        #expect(await device.sync() == .done)
+        #expect(try await device.database.read(SyncState.read).lastSynced == world.time)
+    }
+
     @Test("One sync runs at a time, and everyone who asks during one shares the next")
     func oneAtATime() async throws {
         let answer = try page(["items": "[]", "cursor": "0"])
@@ -208,8 +238,9 @@ struct ConversationTests {
         let reference = try world.signed("listID", UUID().lowercased, of: note)
         let nothing = try world.signed("body", nil, of: note)
         let all = try [
-            world.signedField("title", "mine", of: note), world.signedField("deletedAt", "2026-12-26", of: note),
-            world.signedField("mood", "from a newer Atrium", of: note),
+            world.signedField("title", "mine", of: note), world.signedField("title", " \n", of: note),
+            world.signedField("deletedAt", "2026-12-26", of: note),
+            world.signedField("mood", "from a newer Atrium", of: note), world.signedField("color", "green", of: note),
             world.signedField("title", "a stranger's", of: note, by: .generate()), moved, datedAgain, newerTable,
             reference, nothing,
         ]

@@ -83,6 +83,7 @@ extension Theme {
             success: RGBA(hex: 0x4ADE80),
             warning: RGBA(hex: 0xFBBF24),
             danger: RGBA(hex: 0xFF6B6B),
+            dangerText: RGBA(hex: 0xFF9E9E),
             info: RGBA(hex: 0x60A5FA)
         ),
         accents: [

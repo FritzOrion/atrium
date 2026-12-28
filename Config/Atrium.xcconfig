@@ -11,6 +11,9 @@ ATRIUM_BUNDLE_ID_SUFFIX =
 // The scheme of Atrium's links (`atrium://`), which `Route` reads.
 ATRIUM_URL_SCHEME = atrium
 
+// The address of the owner's sync service. While it's empty, Atrium never asks for anything and shows nothing about sync.
+ATRIUM_SYNC_URL =
+
 // Signing. "Sign to Run Locally" works without an Apple Developer account.
 // After enrolling, set these four in Private.xcconfig.
 ATRIUM_CODE_SIGN_STYLE = Manual

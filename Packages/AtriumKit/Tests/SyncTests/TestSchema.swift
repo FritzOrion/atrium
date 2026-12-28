@@ -8,16 +8,30 @@ import Persistence
 /// - `notes`, which only the newer app has. Each refers to a list or none, but isn't in it.
 enum TestSchema {
     static let older = SealedMirror([
-        SyncedTable("lists", sealing: ["title"]),
-        SyncedTable("tasks", sealing: ["title", "isDone"], belongsTo: ["listID": "lists"]),
-        SyncedTable("steps", sealing: ["title"], belongsTo: ["taskID": "tasks"]),
+        lists,
+        SyncedTable(
+            "tasks", item: "task", sealing: [.name("title", label: "Task title"), .other("isDone")],
+            belongsTo: ["listID": "lists"]),
+        steps,
     ])
     static let newer = SealedMirror([
-        SyncedTable("lists", sealing: ["title"]),
-        SyncedTable("tasks", sealing: ["title", "isDone", "detail"], belongsTo: ["listID": "lists"]),
-        SyncedTable("steps", sealing: ["title"], belongsTo: ["taskID": "tasks"]),
-        SyncedTable("notes", sealing: ["title", "body", "color"], refersTo: ["listID": "lists"]),
+        lists,
+        SyncedTable(
+            "tasks", item: "task",
+            sealing: [
+                .name("title", label: "Task title"), .other("isDone"), .text("detail", label: "Task details"),
+            ],
+            belongsTo: ["listID": "lists"]),
+        steps,
+        SyncedTable(
+            "notes", item: "note",
+            sealing: [.name("title", label: "Note title"), .text("body", label: "Note"), .other("color")],
+            refersTo: ["listID": "lists"]),
     ])
+    private static let lists = SyncedTable(
+        "lists", item: "list", sealing: [.name("title", label: "List title")])
+    private static let steps = SyncedTable(
+        "steps", item: "step", sealing: [.name("title", label: "Step title")], belongsTo: ["taskID": "tasks"])
 
     static func migrator(for mirror: SealedMirror) -> DatabaseMigrator {
         var migrator = DatabaseMigrator()

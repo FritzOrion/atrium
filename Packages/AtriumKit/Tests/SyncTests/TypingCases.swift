@@ -23,7 +23,7 @@ struct TypingCases {
         let kept = try await pad.keptTexts()
         #expect(kept.map(\.text) == ["from the Mac"])
         #expect(kept.map(\.item) == [note])
-        #expect(kept.map(\.column) == ["body"])
+        #expect(kept.map(\.label) == ["Note"])
         #expect(kept.map(\.writtenAt) == [typedAt])
         try await mac.remove(try #require(kept.first))
         #expect(try await pad.keptTexts() == [])

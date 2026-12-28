@@ -131,12 +131,14 @@ final class Device: Sendable {
 
     /// Another one for the same database, as if Atrium had started again.
     func makeSynchronizer(pageLimit: Int = 200) -> Synchronizer {
-        let service = SyncService { [unowned self] path, body async throws(SyncProblem) in
-            try await send(Request(path: path, body: body))
+        // A test may end, and its device with it, while a model is still syncing.
+        let service = SyncService { [weak self] path, body async throws(SyncProblem) in
+            guard let self else { throw .cantConnect }
+            return try await send(Request(path: path, body: body))
         }
         return Synchronizer(
             database: database, keys: keys, mirror: mirror, service: service, pageLimit: pageLimit,
-            now: { [unowned self] in time })
+            now: { [weak self] in self?.time ?? .distantPast })
     }
 
     /// The real client sends each request to the real service. The time goes in the address.

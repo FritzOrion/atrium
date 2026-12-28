@@ -22,7 +22,7 @@ let appleTargets: [Target] = [
     // Platform
     .target(name: "DesignSystem", dependencies: ["Core"]),
     .target(name: "ModuleKit", dependencies: ["Core", "DesignSystem"]),
-    .target(name: "Shell", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit"]),
+    .target(name: "Shell", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Sync"]),
     // Atrium's database: SQLiteData, with the SQL functions that seal and open synced values (ADR 0003, 0017).
     .target(
         name: "Persistence",
@@ -32,19 +32,14 @@ let appleTargets: [Target] = [
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]
     ),
-    // The sync engine: it passes sealed changes between this device and the sync service (ADR 0024).
+    // Sync (ADR 0024): the engine that passes sealed changes between this device and the sync service, when it runs, and
+    // what Settings and Today show about it.
     .target(
         name: "Sync",
-        dependencies: ["Core", "Persistence", "Sealing", .product(name: "GRDB", package: "GRDB.swift")]
+        dependencies: ["Core", "DesignSystem", "Persistence", "Sealing", .product(name: "GRDB", package: "GRDB.swift")]
     ),
     // The key and the recovery code: setting them up, recovering, and what Settings and Today show (ADR 0018).
-    .target(
-        name: "Encryption",
-        dependencies: [
-            "Core", "DesignSystem", "Persistence", "Sealing",
-            .product(name: "GRDB", package: "GRDB.swift"),
-        ]
-    ),
+    .target(name: "Encryption", dependencies: ["Core", "DesignSystem", "Persistence", "Sealing"]),
     // Websites in tabs, such as ChatGPT, through WebKit: each with its own saved sign-in, and never scripted
     // (spike C1).
     .target(name: "WebEmbedding", dependencies: ["Core", "EmbeddedSites"]),
@@ -75,7 +70,8 @@ let appleTargets: [Target] = [
     // Tests
     .testTarget(name: "DesignSystemTests", dependencies: ["Core", "DesignSystem"]),
     .testTarget(name: "ModuleKitTests", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
-    .testTarget(name: "ShellTests", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Shell"]),
+    .testTarget(
+        name: "ShellTests", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Shell", "Sync"]),
     .testTarget(
         name: "PersistenceTests",
         dependencies: [
@@ -87,7 +83,7 @@ let appleTargets: [Target] = [
     .testTarget(
         name: "SyncTests",
         dependencies: [
-            "Persistence", "Sealing", "Sync",
+            "DesignSystem", "Persistence", "Sealing", "Sync",
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]
@@ -109,7 +105,7 @@ let appleTargets: [Target] = [
         name: "SnapshotTests",
         dependencies: [
             "Core", "DesignSystem", "EmbeddedSites", "ModuleKit", "AIHub", "Dashboard", "DesignGallery", "Encryption",
-            "Placeholders", "Sealing", "WebEmbedding",
+            "Persistence", "Placeholders", "Sealing", "Sync", "WebEmbedding",
             .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
         ],
         exclude: ["__Snapshots__"]

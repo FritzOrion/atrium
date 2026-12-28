@@ -32,6 +32,7 @@ struct LaunchOptionsTests {
             defaults.set(true, forKey: "AtriumOpenPalette")
             defaults.set(true, forKey: "AtriumGenericOwner")
             defaults.set("Code", forKey: "AtriumEncryption")
+            defaults.set("Paused", forKey: "AtriumSync")
             defaults.set("YES", forKey: "AtriumTour")
 
             let options = LaunchOptions(defaults: defaults)
@@ -44,6 +45,7 @@ struct LaunchOptionsTests {
             #expect(options.opensPalette)
             #expect(options.usesGenericOwner)
             #expect(options.encryption == "code")
+            #expect(options.sync == "paused")
             #expect(options.runsTour)
         }
     }

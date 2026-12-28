@@ -9,7 +9,6 @@ import SwiftUI
 public struct EncryptionSettingsView: View {
     private let model: EncryptionModel
     @State private var isCheckingCode = false
-    @Environment(\.atriumStyle) private var style
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
@@ -21,7 +20,8 @@ public struct EncryptionSettingsView: View {
     public var body: some View {
         Form {
             Section {
-                summary
+                AtriumSummary(
+                    "Encryption", systemImage: "lock", status: Self.statusLabel(for: model), message: Text(explanation))
                 if case .failed = model.status {
                     Button("Try again") {
                         Task { await model.retry() }
@@ -58,42 +58,6 @@ public struct EncryptionSettingsView: View {
         .encryptionScreens(model, in: .settings)
     }
 
-    /// Whether Atrium encrypts, in a sentence.
-    private var summary: some View {
-        let spacing = style.theme.spacing
-        return HStack(alignment: .top, spacing: spacing.medium) {
-            AtriumModuleGlyph(systemImage: "lock", accent: .today, size: 36)
-            VStack(alignment: .leading, spacing: spacing.xSmall) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: spacing.small) {
-                        title
-                        status
-                    }
-                    VStack(alignment: .leading, spacing: spacing.xxSmall) {
-                        title
-                        status
-                    }
-                }
-                Text(explanation)
-                    .font(.atrium(.callout))
-                    .foregroundStyle(style.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, spacing.xxSmall)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: some View {
-        Text("Encryption")
-            .font(.atrium(.cardTitle))
-            .foregroundStyle(style.textPrimary)
-    }
-
-    private var status: some View {
-        EncryptionStatusLabel(model: model)
-    }
-
     private var explanation: String {
         switch model.status {
         case .loading:
@@ -125,7 +89,13 @@ public struct EncryptionSettingsView: View {
         return model.hasRecoveryCode ? "A new code replaces the old one, which stops working. \(check)" : check
     }
 
-    /// The status beside "Encryption", and what kind it is.
+    /// The status beside "Encryption".
+    static func statusLabel(for model: EncryptionModel) -> AtriumStatusLabel {
+        let (text, kind) = status(model.status, expectsExistingKey: model.expectsExistingKey)
+        return AtriumStatusLabel(text, kind: kind)
+    }
+
+    /// The words of the status beside "Encryption", and what kind it is.
     static func status(_ status: EncryptionModel.Status, expectsExistingKey: Bool) -> (String, AtriumStatusKind) {
         switch status {
         case .loading: ("Checking", .info)
@@ -223,7 +193,6 @@ public struct EncryptionStatusLabel: View {
     }
 
     public var body: some View {
-        let (text, kind) = EncryptionSettingsView.status(model.status, expectsExistingKey: model.expectsExistingKey)
-        AtriumStatusLabel(text, kind: kind)
+        EncryptionSettingsView.statusLabel(for: model)
     }
 }

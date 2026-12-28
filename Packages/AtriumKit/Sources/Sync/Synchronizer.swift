@@ -93,7 +93,7 @@ public actor Synchronizer {
     // MARK: - Kept texts
 
     /// Every text the service kept for the owner, in no useful order.
-    public func keptTexts() async throws(SyncProblem) -> [KeptText] {
+    func keptTexts() async throws(SyncProblem) -> [KeptText] {
         guard let keyring = keys.keyring else { throw .noKey }
         var texts: [KeptText] = []
         var pages = 0
@@ -114,7 +114,7 @@ public actor Synchronizer {
     }
 
     /// Removes a kept text from the service for good.
-    public func remove(_ text: KeptText) async throws(SyncProblem) {
+    func remove(_ text: KeptText) async throws(SyncProblem) {
         _ = try await ask(.remove(text.key))
     }
 

@@ -358,3 +358,13 @@ extension String {
         quotedDatabaseIdentifier
     }
 }
+
+extension SyncedTable {
+    /// A description without the owner's words, which only the screens need.
+    init(
+        _ name: String, sealing columns: [String], belongsTo: KeyValuePairs<String, String> = [:],
+        refersTo: KeyValuePairs<String, String> = [:]
+    ) {
+        self.init(name, item: name, sealing: columns.map { .other($0) }, belongsTo: belongsTo, refersTo: refersTo)
+    }
+}

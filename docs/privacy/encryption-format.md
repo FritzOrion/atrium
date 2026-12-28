@@ -250,7 +250,8 @@ The tables come in this order, and a reader saves them in it:
 | `syncState` | `id` | 1 |
 | | `epoch`, `mark`, `cursor` | what the device sends back to the sync service ([its contract](../../server/sync/README.md)) |
 | | `shape` | the keys, formats, tables and columns that the device could read |
-| | `lastSynced` | when a sync last finished, in UTC, or `null` |
+| | `lastSynced` | when a sync last finished, or up to five minutes before that, in UTC, or `null` |
+| | `seenKept` | the service's names for the kept texts that the owner has seen on this device, as JSON, or empty text |
 
 ### Opening a backup
 1. **Read the header.** If the file starts with another version, such as `ab2.`, a newer Atrium made it. If it doesn't start with `ab1.`, it isn't a backup.

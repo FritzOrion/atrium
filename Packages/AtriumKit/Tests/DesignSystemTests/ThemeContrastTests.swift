@@ -178,6 +178,17 @@ struct ThemeContrastTests {
         }
     }
 
+    /// The last two are the system's, measured in screenshots: a form's row in a sheet under Increase Contrast, and the
+    /// Mac's button with the destructive role.
+    @Test("The label of a button that destroys something is at least 4.5:1", arguments: themes)
+    func dangerText(theme: Theme) {
+        let raised = theme.brightestComposite(of: .raised)
+        for background in [raised, RGBA(hex: 0x363638), RGBA(hex: 0x533837)] {
+            let ratio = contrast(theme.status.dangerText, on: background)
+            #expect(ratio >= 4.5, "on \(background): \(ratio)")
+        }
+    }
+
     @Test("Strong strokes mark boundaries at 3:1 under Increase Contrast", arguments: themes)
     func strongStroke(theme: Theme) {
         for kind in Self.contentSurfaces {

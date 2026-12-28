@@ -17,5 +17,15 @@
 	</array>
 	<key>AtriumOwnerDisplayName</key>
 	<string>$(ATRIUM_OWNER_DISPLAY_NAME)</string>
+	<key>AtriumSyncURL</key>
+	<string>$(ATRIUM_SYNC_URL)</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).sync</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>

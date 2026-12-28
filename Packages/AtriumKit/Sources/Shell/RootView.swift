@@ -30,7 +30,7 @@ public struct RootView: View {
             }
             .task {
                 app.startClock()
-                await app.encryption?.start()
+                await app.startData()
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }

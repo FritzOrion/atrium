@@ -24,6 +24,9 @@
 /// App code lists items from the table's view (`visibleName`, such as `visibleTasks`), which leaves out what's in
 /// the trash.
 ///
+/// The description also has the owner's words for an item and its texts. A text can lose to another device's edit in any
+/// synced table, and Settings then shows it with those words.
+///
 /// `SealedMirror` checks each description against the database when Atrium opens it.
 public struct SyncedTable: Hashable, Sendable {
     /// The plaintext table, such as `tasks`.
@@ -31,6 +34,10 @@ public struct SyncedTable: Hashable, Sendable {
     /// The columns whose values are sealed before they sync: every column except `id` and the references. The last
     /// is `deletedAt`.
     public let sealedColumns: [String]
+    /// The owner's word for one item, such as "task", as it's written inside a sentence.
+    public let item: String
+    /// The sealed columns with what each holds, except `deletedAt`.
+    private let columns: [Column]
     /// The columns that name an item this one belongs to, such as a task's `listID`.
     public let belongsTo: [Reference]
     /// The columns that name an item this one only refers to, such as a set's `exerciseID`.
@@ -41,18 +48,23 @@ public struct SyncedTable: Hashable, Sendable {
     ///
     /// - Parameters:
     ///   - name: The plaintext table, such as `tasks`.
-    ///   - sealedColumns: Every other column except `id` and `deletedAt`, such as `["title", "isDone"]`.
+    ///   - item: The owner's word for one item, such as "task", as it's written inside a sentence.
+    ///   - columns: Every other column except `id` and `deletedAt`, such as
+    ///     `[.name("title", label: "Task title"), .other("isDone")]`.
     ///   - belongsTo: The references to an item this one is part of, such as `["listID": "lists"]`. There can be
     ///     more than one.
     ///   - refersTo: The references to an item this one only names, such as `["exerciseID": "exercises"]`.
     public init(
         _ name: String,
-        sealing sealedColumns: [String],
+        item: String,
+        sealing columns: [Column],
         belongsTo: KeyValuePairs<String, String> = [:],
         refersTo: KeyValuePairs<String, String> = [:]
     ) {
         self.name = name
-        self.sealedColumns = sealedColumns + [Self.deletedAt]
+        self.item = item
+        self.columns = columns
+        sealedColumns = columns.map(\.column) + [Self.deletedAt]
         self.belongsTo = belongsTo.map { Reference(column: $0.key, parent: $0.value) }
         self.refersTo = refersTo.map { Reference(column: $0.key, parent: $0.value) }
     }
@@ -69,7 +81,7 @@ public struct SyncedTable: Hashable, Sendable {
     }
 
     /// The sealed table of the plaintext table `name`.
-    static func sealedName(of name: String) -> String {
+    package static func sealedName(of name: String) -> String {
         prefixed("sealed", name)
     }
 
@@ -88,6 +100,16 @@ public struct SyncedTable: Hashable, Sendable {
         prefix + name.prefix(1).uppercased() + name.dropFirst()
     }
 
+    /// The column with an item's name, if its items have names.
+    package var nameColumn: String? {
+        columns.first(where: \.isItemName)?.column
+    }
+
+    /// The owner's words for the text in `column`, such as "Task title", or `nil` if the owner writes no text there.
+    package func label(for column: String) -> String? {
+        columns.first { $0.column == column }?.label
+    }
+
     /// The columns that hold the ID of a row in another synced table.
     var references: [Reference] {
         belongsTo + refersTo
@@ -100,6 +122,34 @@ public struct SyncedTable: Hashable, Sendable {
 }
 
 extension SyncedTable {
+    /// A sealed column and what it holds. A text comes with the owner's words for it (`label`).
+    public enum Column: Hashable, Sendable {
+        /// The item's name, such as `title` with "Task title".
+        case name(String, label: String)
+        /// Any other text the owner writes, such as `detail` with "Task details". For the text that's the item itself, such
+        /// as a note's body, the item's word is enough: "Note".
+        case text(String, label: String)
+        /// Something else, such as a flag, a date or a color.
+        case other(String)
+
+        fileprivate var column: String {
+            switch self {
+            case .name(let column, _), .text(let column, _), .other(let column): column
+            }
+        }
+
+        fileprivate var label: String? {
+            switch self {
+            case .name(_, let label), .text(_, let label): label
+            case .other: nil
+            }
+        }
+
+        fileprivate var isItemName: Bool {
+            if case .name = self { true } else { false }
+        }
+    }
+
     /// A column that holds the ID of a row in another synced table, such as a task's `listID`.
     public struct Reference: Hashable, Sendable {
         /// The column, such as `listID`.

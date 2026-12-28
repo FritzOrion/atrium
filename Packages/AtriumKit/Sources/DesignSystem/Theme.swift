@@ -315,12 +315,15 @@ public struct StatusTokens: Equatable, Sendable {
     public var success: RGBA
     public var warning: RGBA
     public var danger: RGBA
+    /// The label of a button that destroys something, such as "Remove". The system draws those on brighter fills than a card.
+    public var dangerText: RGBA
     public var info: RGBA
 
-    public init(success: RGBA, warning: RGBA, danger: RGBA, info: RGBA) {
+    public init(success: RGBA, warning: RGBA, danger: RGBA, dangerText: RGBA, info: RGBA) {
         self.success = success
         self.warning = warning
         self.danger = danger
+        self.dangerText = dangerText
         self.info = info
     }
 }

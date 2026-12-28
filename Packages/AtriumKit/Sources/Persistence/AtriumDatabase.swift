@@ -162,6 +162,10 @@ public enum AtriumDatabase {
                     """
             )
         }
+        // The kept texts that the owner has seen here, so Today doesn't tell them again.
+        migrator.registerMigration("Persistence: add seenKept to syncState") { db in
+            try db.execute(sql: #"ALTER TABLE "syncState" ADD COLUMN "seenKept" TEXT NOT NULL DEFAULT ''"#)
+        }
         return migrator
     }
 }

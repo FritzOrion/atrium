@@ -12,3 +12,6 @@
 // ATRIUM_CODE_SIGN_IDENTITY = Apple Development
 // ATRIUM_DEVELOPMENT_TEAM = ABCDE12345
 // ATRIUM_ENTITLEMENTS = App/Atrium/Support/Atrium.entitlements
+
+// The sync service's address, which must be https. "//" starts a comment in this file, so write it with $() in between.
+// ATRIUM_SYNC_URL = https:/$()/sync.example.com

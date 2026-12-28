@@ -22,8 +22,24 @@ struct OwnerConfigTests {
         #expect(OwnerConfig(appDisplayName: "Atrium", ownerDisplayName: value).ownerDisplayName == nil)
     }
 
-    @Test("The generic config has no owner name")
+    @Test(
+        "Nothing syncs without a whole https address",
+        arguments: [
+            nil, "", " ", "$(ATRIUM_SYNC_URL)", "https:", "https://", "http://sync.example.com", "sync.example.com",
+        ])
+    func noSyncAddress(value: String?) {
+        #expect(OwnerConfig(syncAddress: value).syncURL == nil)
+    }
+
+    @Test("The sync service's address is read")
+    func syncAddress() {
+        #expect(
+            OwnerConfig(syncAddress: " https://sync.example.com\n").syncURL == URL(string: "https://sync.example.com"))
+    }
+
+    @Test("The generic config has no owner name, and nothing syncs with it")
     func generic() {
+        #expect(OwnerConfig.generic.syncURL == nil)
         #expect(OwnerConfig.generic == OwnerConfig(appDisplayName: "Atrium", ownerDisplayName: nil))
     }
 
@@ -37,6 +53,7 @@ struct OwnerConfigTests {
             "CFBundleIdentifier": "com.example.owner-config-tests",
             "CFBundleDisplayName": "Test Atrium",
             "AtriumOwnerDisplayName": "Sam",
+            "AtriumSyncURL": "https://sync.example.com",
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try data.write(to: folder.appendingPathComponent("Info.plist"))
@@ -45,5 +62,6 @@ struct OwnerConfigTests {
         let config = OwnerConfig(bundle: bundle)
         #expect(config.appDisplayName == "Test Atrium")
         #expect(config.ownerDisplayName == "Sam")
+        #expect(config.syncURL?.host() == "sync.example.com")
     }
 }
