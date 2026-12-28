@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Persistence
@@ -27,6 +28,43 @@ struct TypingCases {
         #expect(kept.map(\.writtenAt) == [typedAt])
         try await mac.remove(try #require(kept.first))
         #expect(try await pad.keptTexts() == [])
+    }
+
+    @Test("A device that has read everything hears of a text that lost, though it reached the service last")
+    @MainActor func keptLate() async throws {
+        let (mac, pad) = (try world.device(), try world.device())
+        let note = try await mac.add("notes", ["body": "start"])
+        try await settle(mac, pad)
+        try await mac.type("from the Mac", in: "body", of: note)
+        world.wait(minute)
+        try await pad.type("from the iPad", in: "body", of: note)
+        let model = SyncModel(clock: MadeUpTime().clock { [world] in world.time }) {
+            (SharedDatabase.Opened(database: pad.database, keys: pad.keys, mirror: pad.mirror), pad.synchronizer)
+        }
+        model.enter(.front)
+        await model.syncInBackground()
+        try await until("the iPad reads the kept texts") { model.keptTexts == [] }
+        // The iPad's text stays, so nothing that it shows changes.
+        await mac.sync()
+        await model.syncToTheEnd()
+        try await until("the iPad lists the Mac's text") { model.keptTexts == ["from the Mac"] }
+
+        // Each hears of it once. From then on a sync is one request, for a page without items.
+        await mac.sync()
+        let requests = Mutex<[String]>([])
+        for device in [mac, pad] {
+            device.onRequest { request, send in
+                let answer = try await send()
+                let items = (try JSONSerialization.jsonObject(with: answer) as? [String: Any])?["items"] as? [Any]
+                requests.withLock { $0.append("\(request.kind?.rawValue ?? "") \(items?.count ?? -1)") }
+                return answer
+            }
+        }
+        for _ in 1...3 {
+            await mac.sync()
+            await model.syncToTheEnd()
+        }
+        #expect(requests.withLock { $0 } == Array(repeating: "since 0", count: 6))
     }
 
     @Test("Kept texts come in pages, and only texts do")

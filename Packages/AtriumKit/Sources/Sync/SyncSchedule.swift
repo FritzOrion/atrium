@@ -3,7 +3,14 @@
 ///   a button.
 /// - **A second after the owner's last edit.** More typing postpones it, but never past five seconds from the first edit.
 /// - **Every few seconds,** to hear what the other devices changed: 5 in front, 30 while another app is in front, and never
-///   in the background. After a failure it waits twice as long, then twice that, up to a minute.
+///   in the background.
+/// - **Without a connection, every 2 seconds in front,** so that two devices in front match within 10 seconds after it
+///   returns. At worst, the first tries again after 2 seconds, and the other hears of its changes 5 seconds later. Most such
+///   tries reach nobody. Some do reach the service, which answered with an error of its own (500 or more), but an owner has
+///   too few devices for that to be a burden.
+///
+/// While something needs fixing (`SyncProblem.failed`), it waits twice as long as usual, then twice that, up to a minute,
+/// because each try may cost the service work.
 ///
 /// It holds no clock and no timer. `SyncModel` tells it what happens, and wakes when `next` says.
 ///
@@ -18,8 +25,10 @@ struct SyncSchedule {
     /// The owner's edits since the last sync began.
     private var edits: (first: Instant, last: Instant)?
     private var endedAt: Instant?
-    /// How many syncs have failed in a row.
+    /// How many syncs in a row found something that needs fixing.
     private var failures = 0
+    /// Whether the last sync couldn't connect.
+    private var isOffline = false
 
     /// When to sync next, or `nil` while there's nothing to wait for. If it has passed, sync now.
     var next: Instant? {
@@ -36,7 +45,7 @@ struct SyncSchedule {
     private var wait: Duration? {
         let usual: Duration
         switch presence {
-        case .front: usual = .seconds(5)
+        case .front: usual = isOffline ? .seconds(2) : .seconds(5)
         case .behind: usual = .seconds(30)
         case .away: return nil
         }
@@ -44,7 +53,7 @@ struct SyncSchedule {
         return failures == 0 ? usual : min(usual * (1 << min(failures, 6)), .seconds(60))
     }
 
-    /// Someone asks for a sync, so what failed before no longer counts.
+    /// Someone asks for a sync, so earlier failures no longer count.
     mutating func ask(at now: Instant) {
         failures = 0
         askedAt = askedAt ?? now
@@ -73,8 +82,9 @@ struct SyncSchedule {
         edits = nil
     }
 
-    mutating func end(at now: Instant, failed: Bool) {
+    mutating func end(at now: Instant, with outcome: SyncOutcome) {
         endedAt = now
-        failures = failed ? failures + 1 : 0
+        failures = outcome == .stopped(.failed) ? failures + 1 : 0
+        isOffline = outcome == .stopped(.cantConnect)
     }
 }

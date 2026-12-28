@@ -48,8 +48,9 @@ const EDIT = [
   // Keep an edit that a later one has already beaten.
   `${EDITS} INSERT INTO kept SELECT ${COPIED('e')} FROM edits e CROSS JOIN fields f ON ${SAME_FIELD('f', 'e')}
     WHERE e.time < f.time ON CONFLICT DO NOTHING`,
+  // An edit that lost moves its item up too, because that's how the other devices hear that a text was kept.
   `${EDITS} ${MOVE_UP(`SELECT DISTINCT e.tableName, e.id FROM edits e LEFT JOIN fields f ON ${SAME_FIELD('f', 'e')}
-    WHERE (f.time IS NULL OR e.time > f.time) AND ${ITEM_IS_OPEN}`)}`,
+    WHERE f.time IS NOT e.time AND ${ITEM_IS_OPEN}`)}`,
   `${EDITS} INSERT INTO fields SELECT ${COPIED('e')} FROM edits e WHERE ${ITEM_IS_OPEN}
     ON CONFLICT DO UPDATE SET time = excluded.time, value = excluded.value, signature = excluded.signature WHERE excluded.time > fields.time`,
 ]

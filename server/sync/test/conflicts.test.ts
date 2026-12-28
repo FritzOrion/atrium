@@ -52,6 +52,18 @@ for (const macFirst of [true, false]) {
   })
 }
 
+test('a device that has read everything hears of a text that was kept since', async () => {
+  await mac.edit(edit(id, at(1), { title: 'start' }))
+  await pad.edit(edit(id, at(3, 'b'), { title: 'iPad' }, at(1)))
+  await pad.read()
+  // It was typed first, but it arrives last. Nothing that shows changes, so only the item's new place tells the iPad.
+  await mac.edit(edit(id, at(2), { title: 'Mac' }, at(1)))
+  assert.deepEqual(await service.kept(), ['Mac'])
+  assert.deepEqual((await pad.read()).map((item) => item.id), [id])
+  await mac.read()
+  for (const device of [mac, pad]) assert.deepEqual(await device.read(), [], 'each hears of it once')
+})
+
 test('nothing is kept of a text whose replacement had seen it', async () => {
   await mac.edit(edit(id, at(1), { title: 'start' }))
   await pad.edit(edit(id, at(2, 'b'), { title: 'iPad' }, at(1)))

@@ -48,6 +48,8 @@ BREAKS = [
      (SERVICE, "const ITEM_IS_OPEN = `(", "const ITEM_IS_OPEN = `(1 OR ")),
     ("the service keeps no text that lost a conflict", (SERVICE, "WHERE e.time < f.time ON CONFLICT", "WHERE 0 ON CONFLICT")),
     ("the service keeps no text that was replaced unseen", (SERVICE, "WHERE e.time > f.time AND e.base <> f.time", "WHERE 0")),
+    ("nobody hears of a text that was kept when its edit came late",
+     (SERVICE, "WHERE f.time IS NOT e.time AND ${ITEM_IS_OPEN}", "WHERE (f.time IS NULL OR e.time > f.time) AND ${ITEM_IS_OPEN}")),
     ("the service drops values the eraser never had", (SERVICE, "WHERE f.time IS NOT (", "WHERE 0 AND f.time IS NOT (")),
     ("every unsent edit undoes an erase, as in the prototype",
      (RECEIVING, "return edit.time == seen", "return edit.state == .offeredAgain && edit.time == seen")),

@@ -61,16 +61,39 @@ struct SyncTimingTests {
         try await fixture.sleeps(1)
     }
 
-    @Test("Without a connection it waits longer each time. An edit, coming back or a button starts afresh.")
+    @Test("Without a connection it tries every 2 seconds in front, so changes leave soon after it returns")
     func offline() async throws {
         try await fixture.start()
         fixture.service.set { $0.problem = .cantConnect }
+        try await fixture.wait(5)
+        for _ in 1...20 {
+            try await fixture.sleeps(2)
+            try await fixture.wait(2)
+        }
+        #expect(model.failedConnections == 21)
+        try await fixture.addNote("typed in the tunnel")
+        try await fixture.sleeps(1)
+        try await fixture.wait(1)
+        try await fixture.sleeps(2)
+        #expect(model.status == .cantConnect)
+
+        fixture.service.set { $0.problem = nil }
+        try await fixture.wait(2)
+        try await until("the note left") { model.unsentCount == 0 }
+        try await fixture.sleeps(5)
+        #expect(model.status == .upToDate)
+    }
+
+    @Test("While something needs fixing it waits longer each time. An edit, coming back or a button starts afresh.")
+    func broken() async throws {
+        try await fixture.start()
+        fixture.service.set { $0.problem = .failed }
         for wait in [5.0, 10, 20, 40, 60, 60] {
             try await fixture.sleeps(wait)
             try await fixture.wait(wait)
         }
         let failed = fixture.syncs.count
-        try await fixture.addNote("typed in the tunnel")
+        try await fixture.addNote("typed meanwhile")
         try await fixture.sleeps(1)
         try await fixture.wait(1)
         #expect(fixture.count(of: .edits) == 1)
@@ -92,7 +115,7 @@ struct SyncTimingTests {
     }
 
     @Test(
-        "What a sync writes itself isn't taken for the owner's edit, or a service that fails would be asked every second"
+        "What a sync writes itself isn't taken for the owner's edit, or a service that's down would be asked every second"
     )
     func ownWrites() async throws {
         try await fixture.start()
@@ -109,7 +132,7 @@ struct SyncTimingTests {
         }
         try await fixture.wait(5)
         try await until("the model knows that both are to go again") { model.unsentCount == 2 }
-        try await fixture.sleeps(10)
+        try await fixture.sleeps(2)
         #expect(requests.value == 2)
     }
 

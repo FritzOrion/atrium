@@ -47,7 +47,7 @@ Every request has an `epoch` and a `mark`, both `""` on a new device. It also ha
 ```
 - `seen` is the exact text the device signed: a JSON object from column to edit time, or to `""` for a value the device couldn't show.
 
-**A page** holds the items that changed after a cursor. Start at 0. `limit` is 1 to 1,000 items, or 200 if you leave it out.
+**A page** holds the items that changed after a cursor. An item also counts as changed when an edit to it lost, so every device hears that a text was kept. Start at 0. `limit` is 1 to 1,000 items, or 200 if you leave it out.
 ```json
 { "epoch": "…", "mark": "…", "since": 0, "limit": 200 }
 ```

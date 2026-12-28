@@ -154,7 +154,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - **When it syncs:** `SyncSchedule` alone decides, from what happened and when. It's a value, so its tests need no clock.
       - At once: when Atrium opens or comes to the front, when a key arrives, for a button, and as iOS lets it run in the background.
       - A second after an edit, or five seconds after the first of a run of edits.
-      - Every 5 seconds in front, every 30 while the Mac's window is behind another app, and never while Atrium is away. After failures it waits longer, up to a minute.
+      - Every 5 seconds in front, every 30 while the Mac's window is behind another app, and never while Atrium is away. Without a connection, every 2 seconds in front, so that devices match within 10 seconds after it returns. While something needs fixing it waits longer, up to a minute.
       - `SyncModel` runs it, and holds what the screens show as one `Status`. `AppModel.scenePhaseChanged(to:)` tells it where Atrium is on the screen, and `BackgroundSync.swift` has the two moments in iOS's background.
       - An idle check writes nothing. `lastSynced` lives in memory, and `SyncState` saves it every five minutes at most.
     - **`SharedDatabase`** opens the database once and hands encryption and sync the same database, keys and mirror. Neither knows the other.

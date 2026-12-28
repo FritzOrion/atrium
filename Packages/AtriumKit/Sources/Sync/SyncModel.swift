@@ -67,6 +67,9 @@ public final class SyncModel {
     /// The kept texts removed here. A reading that began before a removal would bring one back.
     @ObservationIgnored private var removed: Set<KeptKey> = []
 
+    /// How many syncs couldn't reach the service since Atrium opened. Only the sync test app's script asks.
+    @ObservationIgnored package private(set) var failedConnections = 0
+
     /// What a demo does once the model has started (`demo(_:timeZone:)`).
     @ObservationIgnored var demoSteps: (@MainActor (SyncModel) async -> Void)?
 
@@ -113,6 +116,9 @@ public final class SyncModel {
 
     /// The changes that Atrium refused, until the owner has seen that.
     var refused: RefusedChanges? { changes.refused }
+
+    /// The kept texts themselves, or `nil` until Atrium has read them. Only the sync test app's script asks.
+    package var keptTexts: [String]? { kept?.map(\.text.text) }
 
     /// The kept texts that the owner hasn't seen on this device.
     var unseenKept: [KeptEntry] {
@@ -256,9 +262,10 @@ public final class SyncModel {
     private func sync(with synchronizer: Synchronizer) async {
         let outcome = await synchronizer.sync()
         isSyncing = false
-        schedule.end(at: clock.uptime(), failed: outcome != .done)
+        schedule.end(at: clock.uptime(), with: outcome)
         self.outcome = outcome
         if outcome == .done { lastSynced = clock.now() }
+        if outcome == .stopped(.cantConnect) { failedConnections += 1 }
         plan()
         if !schedule.isAsked {
             waiting.forEach { $0.finish() }
