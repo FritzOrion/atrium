@@ -37,6 +37,11 @@ public struct Backup: Sendable {
     /// Parents come before what refers to them. Every column must be text or an integer: SQLite's JSON rounds a real,
     /// and turns a blob into NULL.
     var tables: [String] {
+        syncedRows + [SyncState.table]
+    }
+
+    /// The tables that must be empty before a restore.
+    private var syncedRows: [String] {
         [SealedMirror.erasedRows] + mirror.tables.map(\.sealedName) + [ChangeLog.versions]
     }
 
@@ -125,11 +130,12 @@ public struct Backup: Sendable {
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
         let header = try BackupHeader(startOf: input)
-        for table in tables + [SealedMirror.unopenedRows] {
+        for table in syncedRows + [SealedMirror.unopenedRows] {
             let hasRows = try Bool.fetchOne(
                 db, sql: "SELECT EXISTS (SELECT 1 FROM \(table.quotedDatabaseIdentifier))")
             guard hasRows == false else { throw BackupError.notEmpty }
         }
+        try SyncState.delete(in: db)
 
         var opener = try BackupOpener(header, keyring: keys.keyring)
         try input.seek(toOffset: UInt64(header.bytes.count))
@@ -164,6 +170,7 @@ public struct Backup: Sendable {
             let current = try KeyBackup.read(from: db)
             if current.map({ $0.madeAt <= lockedCopy.madeAt }) ?? true { try lockedCopy.save(in: db) }
         }
+        try SyncState.createIfMissing(in: db)
     }
 
     /// The statement that inserts a row of `table`, given as its line of JSON. A column that isn't in the backup, because

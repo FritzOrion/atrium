@@ -67,7 +67,7 @@ public struct SealedMirror: Sendable {
     /// Opens the rows that wait, table by table in the order of `tables`, so parents open first, all in
     /// `db`'s transaction.
     ///
-    /// Run it whenever a waiting row might now open: when the key arrives, and after each page of changes
+    /// Run it whenever a waiting row might now open: when the key arrives, and after a sync brought changes
     /// from other devices. A row that opens leaves the list, and one that still can't stays. Opening isn't an
     /// edit, so nothing is sealed again or sent back.
     ///

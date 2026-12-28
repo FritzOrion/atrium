@@ -52,6 +52,11 @@ public struct EditTime: Comparable, Sendable {
         return "\(digits.prefix(13))-\(digits.suffix(6))-\(Self.padded(String(random, radix: 16), to: 16))"
     }
 
+    /// The clock's time when the change was made. If the counter carried into the milliseconds, it's a little later.
+    public var date: Date {
+        Date(timeIntervalSince1970: Double(ticks / 1_000_000) / 1000)
+    }
+
     public static func < (lhs: EditTime, rhs: EditTime) -> Bool {
         (lhs.ticks, lhs.random) < (rhs.ticks, rhs.random)
     }

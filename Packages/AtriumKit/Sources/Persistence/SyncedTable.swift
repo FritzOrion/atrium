@@ -58,7 +58,7 @@ public struct SyncedTable: Hashable, Sendable {
     }
 
     /// The column that holds when the owner moved an item to the trash.
-    static let deletedAt = "deletedAt"
+    package static let deletedAt = "deletedAt"
 
     /// The sealed table: `sealed` followed by `name` with its first letter capitalized, such as
     /// `sealedTasks`.

@@ -17,14 +17,18 @@ type LogLine = { route: string; status: number; code: string; items: number; rea
 export type Reply = { status: string; epoch: string; now: number; mark: string; items: Item[]; cursor: number; more: boolean }
 export type KeptPage = { kept: StoredField[]; cursor: KeptKey | null; more: boolean }
 
+export async function createTables(db: D1Database) {
+  const schema = readFileSync(join(FOLDER, 'schema.sql'), 'utf8').replaceAll(/^--.*$/gm, '')
+  const statements = schema.split(';').filter((sql) => sql.trim() !== '')
+  await db.batch(statements.map((sql) => db.prepare(sql)))
+}
+
 export class Service {
   static async start(vars: Record<string, string> = { ATRIUM_LOCAL_ONLY: 'yes' }): Promise<Service> {
     const harness = createTestHarness({ workers: [{ configPath: join(FOLDER, 'wrangler.toml'), vars }] })
     const { url } = await harness.listen()
     const { DB } = await harness.getWorker<Env>().getEnv()
-    const schema = readFileSync(join(FOLDER, 'schema.sql'), 'utf8').replaceAll(/^--.*$/gm, '')
-    const statements = schema.split(';').filter((sql) => sql.trim() !== '')
-    await DB.batch(statements.map((sql) => DB.prepare(sql)))
+    await createTables(DB)
     return new Service(harness, url, DB)
   }
 

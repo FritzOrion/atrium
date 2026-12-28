@@ -18,6 +18,12 @@ public struct Keyring: Sendable {
         keysByID = Dictionary(grouping: [current] + previous, by: \.id)
     }
 
+    /// What decides whether this device can open a value or check a signature: the IDs of its keys, and the formats this
+    /// version of Atrium reads.
+    package var reads: [String] {
+        keysByID.keys.map(\.rawValue).sorted() + [SealedFormat.version, FieldSignature.version]
+    }
+
     /// The keys with this ID. There's more than one only by chance.
     package func keys(withID id: KeyID) -> [ContentKey] {
         keysByID[id] ?? []

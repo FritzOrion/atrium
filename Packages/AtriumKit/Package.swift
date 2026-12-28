@@ -32,6 +32,11 @@ let appleTargets: [Target] = [
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]
     ),
+    // The sync engine: it passes sealed changes between this device and the sync service (ADR 0024).
+    .target(
+        name: "Sync",
+        dependencies: ["Core", "Persistence", "Sealing", .product(name: "GRDB", package: "GRDB.swift")]
+    ),
     // The key and the recovery code: setting them up, recovering, and what Settings and Today show (ADR 0018).
     .target(
         name: "Encryption",
@@ -80,6 +85,14 @@ let appleTargets: [Target] = [
         ]
     ),
     .testTarget(
+        name: "SyncTests",
+        dependencies: [
+            "Persistence", "Sealing", "Sync",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+    .testTarget(
         name: "EncryptionTests",
         dependencies: [
             "Core", "DesignSystem", "Encryption", "Persistence", "Sealing",
@@ -118,8 +131,8 @@ let package = Package(
         .library(
             name: "AtriumKit",
             targets: [
-                "Core", "Sealing", "EmbeddedSites", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Encryption",
-                "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "AppModules",
+                "Core", "Sealing", "EmbeddedSites", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Sync",
+                "Encryption", "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "AppModules",
             ]
         )
     ],

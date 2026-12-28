@@ -3,7 +3,7 @@ import GRDB
 import Sealing
 
 /// Atrium's record of when each synced field was last edited, what that edit replaced on screen, and whether it was sent
-/// (ADR 0024). The sync engine will send what it says is unsent.
+/// (ADR 0024). Atrium's sync engine sends what it says is unsent (`Sending.swift`).
 ///
 /// The triggers record the owner's edits as they seal them (`MirroredTable+SQL.swift`), so no edit is saved without its
 /// record:
@@ -11,7 +11,8 @@ import Sealing
 /// - **An erase** writes its time, and the edits its author had seen, in `SealedMirror.erasedRows`. The item's rows in
 ///   `versions` go.
 ///
-/// They record nothing for a change from another device. The sync engine will write the times that came with it.
+/// They record nothing for a change from another device. The engine writes the times that came with it
+/// (`Receiving.swift`).
 ///
 /// Empty text means "no edit time" throughout, as it does to the sync service (`server/sync/README.md`).
 enum ChangeLog {
@@ -29,6 +30,9 @@ enum ChangeLog {
         case sent = 0
         /// The owner made it here, and it hasn't been sent.
         case unsent = 1
+        /// It was sent once, and is to be offered again: the service went back in time or holds something older, or the
+        /// item was erased and must come back whole. If it's to undo an erase, `base` is that erase's time.
+        case offeredAgain = 2
     }
 
     /// The device's clock, which tests set.

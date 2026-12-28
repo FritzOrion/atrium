@@ -134,6 +134,34 @@ public enum AtriumDatabase {
                     """
             )
         }
+        // What this device knows about the sync service (`SyncState`), in one row, and the changes from it that Atrium
+        // refused (`RefusedChanges`). Neither syncs. The index is for finding the erases to
+        // send, as `versions` has one for the edits.
+        migrator.registerMigration("Persistence: create syncState and refusedChanges") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE "syncState" (
+                        "id" INTEGER PRIMARY KEY NOT NULL,
+                        "epoch" TEXT NOT NULL DEFAULT '',
+                        "mark" TEXT NOT NULL DEFAULT '',
+                        "cursor" INTEGER NOT NULL DEFAULT 0,
+                        "shape" TEXT NOT NULL DEFAULT '',
+                        "lastSynced" TEXT
+                    ) STRICT;
+                    INSERT INTO "syncState" ("id") VALUES (1);
+                    CREATE TABLE "refusedChanges" (
+                        "tableName" TEXT NOT NULL,
+                        "id" TEXT NOT NULL,
+                        "columnName" TEXT NOT NULL,
+                        "time" TEXT NOT NULL,
+                        "refusedAt" TEXT NOT NULL,
+                        "isAcknowledged" INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY ("tableName", "id", "columnName", "time")
+                    ) STRICT, WITHOUT ROWID;
+                    CREATE INDEX "erasedRows_unsent" ON "erasedRows"("tableName", "id") WHERE "state" <> 0;
+                    """
+            )
+        }
         return migrator
     }
 }

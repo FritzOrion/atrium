@@ -172,7 +172,7 @@ extension SyncedTable {
 
 extension UUID {
     /// The ID as synced tables hold it, and as SQLiteData writes it: lowercase text.
-    fileprivate var text: String {
+    var text: String {
         uuidString.lowercased()
     }
 }

@@ -61,6 +61,9 @@ const EDITS_NOT_TAKEN = `${EDITS} SELECT ${STORED_FIELD('f')} FROM
 /** Whether the eraser had seen everything an item holds, or something later. An erase's value is the list of what it had seen. */
 const ALL_SEEN = `NOT EXISTS (SELECT 1 FROM fields unseen WHERE ${SAME_ITEM('unseen', 'e')} AND unseen.columnName <> ''
   AND unseen.time > coalesce((SELECT seen.value FROM json_each(e.value) seen WHERE seen.key = unseen.columnName), ''))`
+/** Whether the author of one erase had seen something that the other's hadn't. */
+const HAD_SEEN_MORE = (one: string, other: string) => `EXISTS (SELECT 1 FROM json_each(${one}.value) a
+  WHERE a.value > coalesce((SELECT b.value FROM json_each(${other}.value) b WHERE b.key = a.key), ''))`
 /** The erases that count, once ERASE has stored them. One that's sent again is judged again, because its item may be back. */
 const COUNTED = `${ERASES}, counted AS (
   SELECT e.* FROM erases e CROSS JOIN fields erase ON ${SAME_FIELD('erase', 'e')} AND erase.time = e.time WHERE ${ALL_SEEN})`
@@ -69,20 +72,20 @@ const ERASE = [
   // Of two erases, one whose author had seen everything the other's had replaces it.
   `${ERASES} INSERT INTO fields SELECT ${COPIED('e')} FROM erases e WHERE ${ALL_SEEN}
     ON CONFLICT DO UPDATE SET time = excluded.time, value = excluded.value, signature = excluded.signature
-    WHERE ${IS_LIVE('excluded')} OR NOT EXISTS (SELECT 1 FROM json_each(fields.value) old
-      WHERE old.value > coalesce((SELECT new.value FROM json_each(excluded.value) new WHERE new.key = old.key), ''))`,
+    WHERE ${IS_LIVE('excluded')} OR NOT ${HAD_SEEN_MORE('fields', 'excluded')}`,
   `${COUNTED} ${MOVE_UP('SELECT tableName, id FROM counted')}`,
   // Keep a value the eraser never had, though it had seen a later one.
   `${COUNTED} INSERT INTO kept SELECT ${COPIED('f')} FROM counted c CROSS JOIN fields f ON ${SAME_ITEM('f', 'c')} AND f.columnName <> ''
     WHERE f.time IS NOT (SELECT seen.value FROM json_each(c.value) seen WHERE seen.key = f.columnName) ON CONFLICT DO NOTHING`,
   `${COUNTED} DELETE FROM fields WHERE columnName <> '' AND (tableName, id) IN (SELECT tableName, id FROM counted)`,
 ]
-/** The whole of each item that a refused erase would have destroyed. */
-const ERASES_REFUSED = `${ERASES} SELECT ${STORED_FIELD('f')} FROM erases e CROSS JOIN fields f ON ${SAME_ITEM('f', 'e')} WHERE ${IS_LIVE('e')}`
+/** The whole of each item that a refused erase would have destroyed, and the erase that stays though the other had seen more. */
+const ERASES_NOT_TAKEN = `${ERASES} SELECT ${STORED_FIELD('f')} FROM erases e CROSS JOIN fields f ON ${SAME_ITEM('f', 'e')}
+  WHERE ${IS_LIVE('e')} OR (f.time <> e.time AND ${HAD_SEEN_MORE('e', 'f')})`
 
 const PUSH = {
   edits: { writes: EDIT, decidedDifferently: EDITS_NOT_TAKEN },
-  erases: { writes: ERASE, decidedDifferently: ERASES_REFUSED },
+  erases: { writes: ERASE, decidedDifferently: ERASES_NOT_TAKEN },
 }
 
 /** Whole items in the order they last changed. The mark is that of the push that brought the last of them. */

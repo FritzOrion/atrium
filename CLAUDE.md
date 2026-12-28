@@ -66,8 +66,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - the decision to sync through Cloudflare D1 instead of iCloud ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)), after a prototype whose random tests lost nothing typed
   - step S2 of the sync plan: the data layer no longer depends on iCloud sync. Erasing a list leaves its items with no list, and they return if it does.
   - step S3 of the sync plan: the trash in the data layer. Deleted items wait there until the owner erases them. The Trash screen comes with the first module that has items.
-  - step S4 of the sync plan: edit times and signatures ([spec](docs/privacy/encryption-format.md)), and the change log (`ChangeLog`), which records what each device has to send. Nothing sends it yet.
+  - step S4 of the sync plan: edit times and signatures ([spec](docs/privacy/encryption-format.md)), and the change log (`ChangeLog`), which records what each device has to send
   - step S5 of the sync plan: the sync service, in `server/sync/`. It runs only on a Mac and has no login yet, so it can't go online.
+  - the first half of step S6: the sync engine (`Synchronizer`), tested against the real service on a Mac with random histories (`make test-sync`). Nothing in the app starts a sync yet.
   - step S7 of the sync plan: the backup file and restore (`Backup`, [spec](docs/privacy/encryption-format.md)). With only the file and the recovery code, an empty Atrium gets everything back. Nothing in the app makes backups yet.
   - spike B2 on paper ([ADR 0019](docs/decisions/0019-google-rules-for-ai-tools.md), approved): Google's rules for AI tools apply to Atrium from Phase 3. The answer is go, with Google access split by purpose (rule 11). The live check comes in Phase 3.
   - spike C1, built ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)): the Assistant shows ChatGPT and Claude in tabs, each with its own saved sign-in on the device (`EmbeddedSites`, `WebEmbedding`, `AIHub`). The tabs handle uploads, the microphone and sign-in windows such as Apple's, which the owner's test tries on the real sites. Atrium never scripts the pages. A sign-in record of dates only feeds More › Sign-in Test, and `make signin-test-app` builds the Mac copy that runs the 30-day test.
@@ -77,7 +78,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Next:**
   1. The owner's setup steps in PLAN.md §18.
   2. **Data-layer step 4, sync,** in the steps of `private/plans/sync-d1/PLAN.md`, which the owner approved on 2026-12-25. Steps S0 (signing), S1 (ADR 0024), S2 to S5, and S7 are done.
-     - S6: the sync engine. Waiting rows also open after each page it reads. Its Settings › Sync screens and Today notices follow the mockup the owner approved on 2026-12-26 (`docs/design/sync-mockup.html`).
+     - S6, the second half: when to sync, and a test app. Its Settings › Sync screens and Today notices follow the mockup the owner approved on 2026-12-26 (`docs/design/sync-mockup.html`).
      - S8: sign-in and the first deploy. The `keyBackup` row syncs, so the recovery code works on another device, and a device detects whether Atrium was set up before (ADR 0018, Consequences).
      - S9: daily backups, a week on three devices with made-up data (spike C5), then real data once the owner says go
   3. The rest of Phase 0:
@@ -120,7 +121,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Code layout:**
     - One local SwiftPM package, `Packages/AtriumKit`, with platform targets: `Core`, `Sealing`, `ModuleKit`, `DesignSystem`, `Persistence`, `Encryption`, `Sync`, `Integrations`, `AI`, `EmbeddedSites`, `WebEmbedding`, `Editor` and `Voice`.
     - Feature targets live under `Features/` (Dashboard, AIHub, Journal, TasksNotes, Planner, Calendar, Booking, Email, News, NotificationCenter, Gym, BrainTraining, Settings).
-    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, dates and signs edits, and holds the recovery code's format. `Persistence` opens Atrium's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, and looks after the keys. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites Atrium shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
+    - **Built so far:** `Core`, `DesignSystem`, `ModuleKit` and `Shell` (the app chrome: sidebar, tabs, ⌘K, Settings). `Sealing` seals and opens synced values, dates and signs edits, and holds the recovery code's format. `Persistence` opens Atrium's SQLiteData database, adds the sealing SQL functions to it, keeps each synced table's sealed copy in step, looks after the keys, and holds every step of a sync that touches the database. `Sync` is the conversation with the sync service. `Encryption` is the model and screens for the key and the recovery code, which the shell shows over every window, in Settings and as notices on Today. `EmbeddedSites` describes the websites Atrium shows in tabs: where each navigation goes, which pages are sign-ins, and the sign-in record. `WebEmbedding` runs a site in a `WKWebView` by those rules (`WebTab`). The features are `Dashboard`, `AIHub` (the Assistant, with the ChatGPT and Claude tabs), `DesignGallery`, and `Placeholders` (the "arrives in Phase N" screens). `AppModules` lists the modules the app registers (`AppModules.all`), so tests check the real list.
     - **Portable targets** (today `Core`, `Sealing` and `EmbeddedSites`) import only Foundation, so they're also tested on Linux in Docker ([ADR 0014](docs/decisions/0014-tests-in-docker-where-they-fit.md)). Apple-only APIs go behind `#if canImport(...)`, as in `Log.swift`. Linux's Foundation lacks some newer shortcuts, such as `URL.applicationSupportDirectory`, so portable code uses the `FileManager` forms. `Sealing`'s encryption needs CryptoKit, so its key tests run only on the Mac. On Linux, `Package.swift` declares only the portable targets. New logic that needs no Apple framework goes in a portable target.
     - Thin app targets: Atrium, AtriumWidgets, AtriumShare (AtriumWatch later).
   - **Module contract:**
@@ -133,7 +134,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
   - **Navigation:** NavigationSplitView on Mac and iPad; `TabView` with `.sidebarAdaptable` on iPhone.
   - **Mac extras:** a `MenuBarExtra`, a ⌘K panel, and a global hotkey (sindresorhus/KeyboardShortcuts).
 - **Persistence and sync** ([ADR 0024](docs/decisions/0024-sync-through-cloudflare-d1.md)):
-  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. The service is built in `server/sync/`, whose README holds the contract between it and the devices. The engine isn't built yet.
+  - **Personal data** lives in SQLite on each device, through Point-Free's **SQLiteData** and GRDB. Atrium's own engine syncs it through a Cloudflare Worker with a D1 database, in the owner's account. SQLiteData's CloudKit sync goes unused. The service is built in `server/sync/`, whose README holds the contract between it and the devices.
   - **Nothing destroys work it hadn't seen.** The service decides every conflict, field by field, and the latest edit shows. Text that loses is kept. Deleted items wait in a trash that only the owner empties.
   - **Encryption** ([ADR 0017](docs/decisions/0017-encrypting-synced-data.md)): the app reads and writes plaintext tables that never leave the device. A sealed copy of each table syncs, which triggers keep in step. The triggers are generated from one description of each table.
     - Each value is sealed in the `hq1` format ([spec](docs/privacy/encryption-format.md)) by the SQL functions `atrium_seal`, `atrium_open` and `atrium_opens`, which `AtriumDatabase` adds to every connection.
@@ -145,12 +146,17 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
       - An edit is always later than what it replaces, even if the clock was set back (`EditTime`).
       - To find what to send, write `"state" <> 0` word for word, or SQLite reads the whole table.
       - Signing happens when a change is sent, not in the database, so erasing works without the key. `Keyring.sign` and `check` take a `SignedChange`. `.cannotTellYet` means the key or an update may still arrive.
+    - **The sync engine** has two layers:
+      - `Persistence` reads and writes, one transaction at a time, and never touches the network. `Sending.swift` finds what to send, `Receiving.swift` takes answers and pages, and `SyncState` is what the device knows about the service. `ServiceItem` checks everything in a reply as it's read.
+      - `Sync` talks to the service and holds no SQL. `Synchronizer` runs one sync at a time and returns a `SyncOutcome`. `Conversation` is one sync: send edits, read pages, send erases, and again while anything is unsent.
+      - `ChangeLog.State.offeredAgain` marks a value that was sent once and must be offered again, after a rewind, an erase to undo, or when the service holds something older.
+      - `RefusedChanges` counts the changes that the owner never signed, once each, until the owner acknowledges them.
     - `SealingKeys` holds the keys. They may arrive after the database opens: until then, saving fails with `KeyUnavailableError` and values wait.
     - **Keys** ([ADR 0018](docs/decisions/0018-encryption-keys-and-recovery-code.md)): `KeyManager`, an actor, reads them from a `KeyStore` (`KeychainKeyStore` in the app, `InMemoryKeyStore` in tests and demos) and gives them to `SealingKeys`. The oldest key seals; the others only open.
       - When keys arrive, it opens the waiting rows in the background.
       - It makes the first key, and locks a copy of every key with the recovery code into the one-row `keyBackup` table.
       - It never deletes a key.
-    - **A backup** (`Backup`) is one encrypted file, in the `ab1` format, that the recovery code alone can open. It copies the sealed tables, `versions` and `erasedRows`, so a restored device acts like one that was offline since the backup was made.
+    - **A backup** (`Backup`) is one encrypted file, in the `ab1` format, that the recovery code alone can open. It copies the sealed tables, `versions`, `erasedRows` and `syncState`, so a restored device acts like one that was offline since the backup was made.
       - It restores only into an empty Atrium, all of it or none.
       - A new table that syncing needs joins `Backup.tables`. Its columns are text or integers, because SQLite's JSON rounds a real and turns a blob into NULL.
     - **The database file** is `AtriumDatabase.defaultURL()`: `Application Support/Atrium/Atrium.sqlite`. Its folder, `DeviceFolder.url()`, is excluded from device backups on iPhone and iPad, so plaintext never reaches iCloud Backup. Other files that must stay on the device go there too, such as the Assistant's sign-in record.
@@ -266,7 +272,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
     - A table that doesn't sync may refer to a synced row only with `ON DELETE CASCADE`, or `SET NULL` on a column that can be NULL. Anything else would stop an erase.
     - To add a synced table, a migration creates both `x` and `sealedX`, and a `SyncedTable` joins the mirror's list after its parents.
   - **Only `AtriumDatabase.open` may open Atrium's database for writing.** The triggers are temporary and live on its writer, so edits from another connection would never sync. The one other connection only copies SQLite's log back into the file, in the background (`LogCopier`), and can't write rows. Don't set `wal_autocheckpoint` or a WAL hook on the writer, which would turn that off.
-  - **Nothing that runs while Atrium saves a synced change may fail.** The engine will save a page of changes in one transaction, so one failure would block the page.
+  - **Nothing that runs while Atrium saves a synced change may fail.** The engine saves a page of changes in one transaction, so one failure would block the page.
     - Inside a trigger, SQLite swaps `OR IGNORE` and `OR REPLACE` for the policy of the statement that fired it, and an upsert's update makes that `ABORT`.
     - So triggers use upsert clauses (`ON CONFLICT … DO …`) and `WHERE` conditions instead.
   - **Delete an item with `moveToTrash`.** A plain `DELETE` of a synced row fails.
@@ -321,6 +327,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **URLs:** `URLComponents` leaves `&`, `=` and `+` unencoded in query values. `Route` encodes them itself.
 - **Swift Testing:** a closure whose only `try` is inside `#expect(try …)` isn't inferred as throwing. Write `{ db throws in`.
 - **A test stand-in that waits for the test** (as `StubOwnerCheck` does while it holds) gives up after ten seconds and records an issue, so a bug fails the tests instead of hanging them.
+- **Never keep a bare closure in a `Mutex`.** Swift wraps it again each time `withLock` runs, so it gets slower, and freeing it after some thousands of reads overflows the stack. Put it in a struct.
 - **Typed throws in closures:** inside a closure, a `catch` sees `any Error` even when the `do` calls only functions with typed throws. Write `do throws(KeyManagerError) { … }` to keep the type.
 - **The keychain without entitlements** doesn't fail a read: it finds nothing, as if there were no key. Only writes fail (`errSecMissingEntitlement`). `KeychainKeyStore` checks whether it could write before it reports "no key", so the app never offers setup when it couldn't keep the key. Xcode gives simulator builds a stand-in `application-identifier` entitlement, so the simulator's keychain works. A Mac build has a keychain only when a team signs it, and shows "Not available in this build" otherwise.
 - **Presented sheets and covers** don't reliably inherit Atrium's design environment, so they apply `atriumDesignRoot` again (as `encryptionScreens(_:in:)` does).
@@ -328,7 +335,11 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 - **Inside a `Form`, a `Label` puts its icon in the form's icon column,** far from its title. A component that must look the same everywhere sets its own `LabelStyle`, as `AtriumStatusLabel` does.
 - **A text field on glass sets its prompt's color** (`TextField(_:text:prompt:)` with a styled `Text`). The system's placeholder gray measured 2.4:1 on the ⌘K palette.
 - **`NSApp` is nil in `swift test`,** so Mac code that tests reach writes `NSApp?`.
-- **Tests of synced tables** use `MirrorFixture`. `edit` writes as the owner does. `fromSync` writes as the sync engine will, by setting `WriteOrigin.isSyncing`. `eraseFromSync` also lists the erase, because a device can hear of one for a row it never had. `ChangeLog.$clock` sets the clock that dates edits.
+- **Tests of synced tables** use `MirrorFixture`. `edit` writes as the owner does. `fromSync` writes as the sync engine does, by setting `WriteOrigin.isSyncing`. `eraseFromSync` also lists the erase, because a device can hear of one for a row it never had. `ChangeLog.$clock` sets the clock that dates edits.
+- **Tests of a whole sync** (`Tests/SyncTests`) use `World` and `Device`, which are real databases with real triggers and the real service. `make test` skips the ones that need the service.
+  - `device.onRequest` puts something in the way of a request: a lost answer, or the owner typing meanwhile.
+  - A random history that fails names its seed. `make test-sync SEEDS=37` runs it again, and `ATRIUM_SYNC_WATCH=<item ID>` prints what every device knew about that item, turn by turn. Explain a failure before touching the checker (`History.problems`). Only the two limits around a rewind in ADR 0024 excuse one.
+  - Changing a line that `scripts/sync-breaks.py` looks for makes it fail. Update its list in the same change.
 - **The sync service** (`server/sync/`):
   - Run Wrangler, Cloudflare's developer tool, only through its `pnpm` scripts. They read `local.env`, which stops usage figures and a request that asks Cloudflare where the Mac is. Don't use Cloudflare's `cf` CLI, which Wrangler suggests to agents.
   - The local D1 doesn't enforce D1's limit of 2,000,000 bytes in a value, so a passing test doesn't prove that a push fits.
@@ -374,6 +385,9 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make test-docker` | Runs the portable Swift tests and the script tests in a Linux container (`swift:6.4.4-noble`, read-only source, no network). Needs Docker running. |
 | `make test-sync-service` | Installs the sync service's packages from the lockfile, checks its types and runs its tests on Cloudflare's local runtime. Needs Node 24 and pnpm, and no account. |
 | `make restore-drill` | Backs up 50,000 made-up items, deletes them, and restores them with only the file and the recovery code. The files stay in `build/restore-drill/`. The first Release build takes about four minutes. |
+| `make test-sync` | Runs the sync engine's tests against the real sync service on this Mac: the written cases and 40 random histories, half with a rewind. `SEEDS=1-400` runs 800, and `SEEDS=37` replays one seed. |
+| `make test-sync-breaks` | Takes each safeguard of the sync engine and service out, one at a time in a copy, and fails if no test notices. It takes about 40 minutes, so it isn't in `make check`. Run it when either changes. |
+| `make sync-speed` | Times 5,000 made-up notes leaving and arriving in a Release build, with the longest wait of a save, and counts the rows D1 reads and writes. |
 | `make snapshots` | Runs the snapshot tests on the iPhone 18 Pro simulator. `make snapshots RECORD=all` re-records them; review every image before committing. |
 | `make shot` | Builds, then screenshots one screen on the iPhone simulator into `build/shots/`, e.g. `make shot SHOT=controls ARGS="-AtriumLink atrium://gallery/controls"`. `ATRIUM_SHOT_DEVICE` and `ATRIUM_SHOT_PHASE` pick another simulator or time of day. |
 | `make shots` | Builds, then screenshots each time of day, the palette, the gallery, the encryption screens, Reduce Transparency, Increase Contrast, a large text size and both ends of the Liquid Glass slider on iPhone and iPad, into `build/shots/`. |
@@ -382,12 +396,12 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 | `make iphone` | Builds Atrium (Release) and installs it on the paired iPhone, keeping its data. Needs the owner's team in `Config/Private.xcconfig`. |
 | `make signin-test-app` | Builds the Mac copy that runs spike C1's 30-day sign-in test, "Atrium Sign-in Test", into `~/Applications`. Its sign-ins live apart from Atrium's. Rebuild it only to fix the test ([ADR 0020](docs/decisions/0020-chatgpt-and-claude-tabs.md)). |
 | `make lint` / `make format` | Checks or applies swift-format. `make lint` also refuses the `.shadow` modifier ([ADR 0022](docs/decisions/0022-legible-and-smooth-glass.md)). |
-| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, the sync service's tests, iOS tests, snapshots and the three builds. Run it before a commit. |
+| `make check` | Runs every automated check: lint, Mac tests, script tests, Docker tests, the sync service's and engine's tests, iOS tests, snapshots and the three builds. Run it before a commit. |
 
 Planned: `release`. **When a command starts working, add it here with a one-line description.**
 
 ## Environment
-- **Requirements:** macOS 27, Xcode 27.3+ (Swift 6.4), iOS 27 simulators. Node 24 LTS + pnpm for the sync service, and later the companion server. Install a watchOS runtime before any Watch work. The owner's machine specifics are in `private/OWNER.md`.
+- **Requirements:** macOS 27, Xcode 27.3+ (Swift 6.4), iOS 27 simulators. Node 24 LTS + pnpm for the sync service and the engine's tests, and later the companion server. Install a watchOS runtime before any Watch work. The owner's machine specifics are in `private/OWNER.md`.
 - ⚠️ **If `xcodebuild` complains that it needs Xcode,** `xcode-select` points at the Command Line Tools. Either run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, or prefix the command with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, which needs no sudo.
 - **Sudo:** ask for the owner's password through a secure prompt, never in chat.
 
@@ -395,7 +409,7 @@ Planned: `release`. **When a command starts working, add it here with a one-line
 1. **Confirm scope** against PLAN.md and the current phase. If scope changes, update PLAN.md (with the owner's OK).
 2. **Implement** in small vertical slices inside module boundaries.
 3. **Verify before saying "done":**
-   - Run `make check`: lint, the Mac, script, Docker, sync service and iOS tests, the snapshots and the builds for Mac, iPhone and iPad.
+   - Run `make check`: lint, the Mac, script, Docker, sync and iOS tests, the snapshots and the builds for Mac, iPhone and iPad.
    - Look at real screenshots (`make shots`) in dark mode, Increase Contrast, Reduce Transparency and a large text size.
    - Check the performance budgets in PLAN.md §13.
 4. **Keep it public-safe.** The hooks must pass. Review any new image for personal data.

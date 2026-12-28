@@ -172,7 +172,7 @@ as1.<key ID>.<base64 of the code>
   5. the edit time
   6. the value: the letter `v` and then the value, or only the letter `n` for NULL
 - **An edit's value** is exactly what the sync service gets: a sealed value, another item's ID, or NULL.
-- **An erase's value** is the exact text that lists what its author had seen, which the service calls `seen`. It's a JSON object from each column to its edit time, or to `""` for a value the device couldn't show.
+- **An erase's value** is the exact text that lists what its author had seen, which the service calls `seen`. It's a JSON object from each column to its edit time, or to `""` for a value the device couldn't show. If the owner erased the item on two devices, it can list what either had seen.
 - **No two changes give the same bytes.** The first five parts can't contain the zero byte, so the value begins after the fifth one, whatever it holds. No column's name is empty, so an edit never looks like an erase.
 - **Base64** is written as for sealed values, and a reader accepts only the exact text a writer makes.
 
@@ -235,17 +235,22 @@ The tables come in this order, and a reader saves them in it:
 1. **`erasedRows`:** the items erased for good. It comes first because an item whose list was erased opens with no list, but one whose list is only missing waits for it.
 2. **Each sealed table,** after the tables its items refer to. A sealed value is its `hq1` text, a reference to another item is that item's ID, and `id` is the item's own.
 3. **`versions`:** the last edit of each field.
+4. **`syncState`:** what the device knew about the sync service, in one row.
 
 | Table | Column | What it holds |
 |---|---|---|
 | `erasedRows` | `tableName`, `id` | the sealed table and the item |
 | | `time` | the erase's [edit time](#edit-times), or `""` if this device never learned it |
 | | `seen` | what its author had seen, as in [Signatures](#signatures) |
-| | `state` | 0 if the sync service has the erase, 1 if it hasn't been sent |
+| | `state` | 0 if the sync service has the erase, 1 if it hasn't been sent, 2 if it was sent once and is to be offered again |
 | `versions` | `tableName`, `id`, `columnName` | the field |
 | | `time` | the time of its last edit |
-| | `base` | the time of what an unsent edit replaced on screen, or `""` |
-| | `state` | 0 if the sync service has the edit, 1 if it hasn't been sent |
+| | `base` | the time of what an unsent edit replaced on screen or of the erase it undoes, or `""` |
+| | `state` | 0 if the sync service has the edit, 1 if it hasn't been sent, 2 if it was sent once and is to be offered again |
+| `syncState` | `id` | 1 |
+| | `epoch`, `mark`, `cursor` | what the device sends back to the sync service ([its contract](../../server/sync/README.md)) |
+| | `shape` | the keys, formats, tables and columns that the device could read |
+| | `lastSynced` | when a sync last finished, in UTC, or `null` |
 
 ### Opening a backup
 1. **Read the header.** If the file starts with another version, such as `ab2.`, a newer Atrium made it. If it doesn't start with `ab1.`, it isn't a backup.

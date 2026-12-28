@@ -13,6 +13,9 @@ public enum Log {
     public static let navigation = Logger(subsystem: subsystem, category: "navigation")
     /// Atrium's database and its keys. Never the values in it.
     public static let data = Logger(subsystem: subsystem, category: "data")
+    /// Sync between the owner's devices. Counts and codes only: never an ID, a value, an address, or an error's text that
+    /// can quote one.
+    public static let sync = Logger(subsystem: subsystem, category: "sync")
     /// The tabs that show websites, such as ChatGPT. Never their pages' addresses, which can name a
     /// conversation, or anything on the pages.
     public static let web = Logger(subsystem: subsystem, category: "web")

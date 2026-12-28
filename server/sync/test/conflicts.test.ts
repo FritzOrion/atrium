@@ -201,6 +201,18 @@ test('of two erases, the one that had seen more stays, whichever arrives first',
   }
 })
 
+test('of two erases that had each seen something else, the second is answered with the first, until one lists both', async () => {
+  const [first, second] = [erase(id, at(4), { title: at(2), body: at(1) }), erase(id, at(5, 'b'), { title: at(1), body: at(3) })]
+  assert.deepEqual((await mac.erase(first)).items, [])
+  const { items } = await pad.erase(second)
+  assert.deepEqual(items, [{ table: 'sealedNotes', id, erased: { time: first.time, seen: first.seen, signature: first.signature } }])
+  const both = erase(id, at(6, 'b'), { title: at(2), body: at(3) })
+  assert.deepEqual((await pad.erase(both)).items, [])
+  const [item] = await mac.read()
+  assert.ok(item && 'erased' in item)
+  assert.equal(item.erased.time, both.time)
+})
+
 test('text that is kept already can lose again', async () => {
   const text = edit(id, at(1, 'b'), { title: 'iPad' })
   await pad.edit(text)

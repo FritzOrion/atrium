@@ -1,6 +1,6 @@
 # Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	test-sync-service restore-drill snapshots shot shots contrast hitches iphone signin-test-app lint format check
+	test-sync-service test-sync test-sync-breaks sync-speed restore-drill snapshots shot shots contrast hitches iphone signin-test-app lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -10,6 +10,10 @@ IPHONE ?= iPhone 18 Pro
 IPAD ?= iPad Pro 13-inch (M5)
 # Snapshot recording: missing (default), all, failed or never.
 RECORD ?= missing
+# `make test-sync`: the random histories to run, such as 37 or 1-400. Each gives two, one with a rewind.
+SEEDS ?= 1-20
+# `make test-sync-breaks`: the numbers of the safeguards to take out. Nothing means all of them.
+BREAKS ?=
 # `make shot`: the image's name, and launch arguments (CLAUDE.md), e.g. ARGS="-AtriumLink atrium://gallery/controls".
 SHOT ?= shot
 ARGS ?=
@@ -82,6 +86,20 @@ test-docker: ## Run the portable Swift tests and the script tests in a Linux con
 test-sync-service: ## Check the sync service's types and run its tests (needs Node 24 and pnpm)
 	cd server/sync && pnpm install --frozen-lockfile && pnpm check
 
+# `pnpm with-service` starts the real service beside the tests, on a free port, and stops it when they end.
+WITH_SERVICE := cd server/sync && pnpm install --frozen-lockfile && pnpm with-service
+test-sync: ## Test the sync engine against the sync service, with 40 random histories (SEEDS=1-400 runs 800)
+	export ATRIUM_SYNC_SEEDS=$(SEEDS) && $(WITH_SERVICE) \
+		swift test --package-path "$(ATRIUMKIT)" --filter '^SyncTests\.'
+
+test-sync-breaks: ## Take each safeguard of sync out, in a copy, and check that the tests notice (BREAKS="3 7" picks)
+	cd server/sync && pnpm install --frozen-lockfile
+	python3 scripts/sync-breaks.py $(BREAKS)
+
+sync-speed: ## Time the sync of 5,000 made-up notes and count the rows D1 reads and writes, in a Release build
+	export ATRIUM_SYNC_SPEED=1 && $(WITH_SERVICE) \
+		swift test -c release -Xswiftc -enable-testing --package-path "$(ATRIUMKIT)" --filter '^SyncTests\.SpeedTests'
+
 # Each half runs in a process of its own (RestoreDrill.swift). The made-up backup, its recovery code and what it holds stay
 # in build/restore-drill. The first Release build takes about four minutes.
 RESTORE_DRILL := cd Packages/AtriumKit && ATRIUM_RESTORE_DRILL="$(CURDIR)/build/restore-drill" \
@@ -146,4 +164,4 @@ lint: ## Check formatting with swift-format, and that no view takes the .shadow 
 format: ## Reformat the Swift code with swift-format
 	xcrun swift-format format --recursive --in-place $(SWIFT_SOURCES)
 
-check: lint test test-scripts test-docker test-sync-service test-ios snapshots build ## Run every automated check (before a commit)
+check: lint test test-scripts test-docker test-sync-service test-sync test-ios snapshots build ## Run every automated check (before a commit)

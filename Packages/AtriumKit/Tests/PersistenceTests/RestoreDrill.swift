@@ -185,7 +185,7 @@ struct RestoreDrill {
         let mirror = MirrorFixture.mirror.tables
         let tables = [
             ("erasedRows", ["tableName", "id"]), ("versions", ["tableName", "id", "columnName"]),
-            ("unopenedRows", ["tableName", "id"]),
+            ("unopenedRows", ["tableName", "id"]), ("syncState", ["id"]),
         ]
         var lines = Data()
         for (table, order) in tables + mirror.flatMap({ [($0.name, ["id"]), ($0.sealedName, ["id"])] }) {

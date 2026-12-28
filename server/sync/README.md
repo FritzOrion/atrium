@@ -10,6 +10,8 @@ You need Node 24 and pnpm.
 | Command | What it does |
 |---|---|
 | `make test-sync-service` | Installs what the lockfile lists, then checks the types and runs the tests on Cloudflare's own runtime. |
+| `make test-sync` | Runs the sync engine's tests against this service. |
+| `pnpm with-service …` | Runs any command with the service beside it, on a free port, for as long as the command runs (`test/run-with-service.ts`). |
 | `pnpm dev` | Runs the service at `http://localhost:8787`, with its database in `.wrangler/`. Delete that folder to start over. |
 | `pnpm wrangler …` | Runs any other Wrangler command. Wrangler is Cloudflare's developer tool. |
 
@@ -69,7 +71,8 @@ An `ok` reply also has `mark` and `items`, and a page has `cursor` and `more`:
 ```
 - **An item is live or erased.** It has `fields` or `erased`, never both.
 - **A push is answered only with what the service decided differently,** as whole items. An empty list means everything counted. An erased item answers an edit that didn't name its erase. A live item answers an erase that was refused.
-- **An erase that loses to a fuller one isn't answered.** The item is erased either way.
+- **Of two erases, the one that had seen more stays.** The other isn't answered, because the item is erased either way.
+- **If each erase had seen something that the other hadn't,** the first one stays, and it's the answer to the second. Then send an erase that lists what either had seen. Without it, a third device could bring the item back with something that the owner had erased.
 - **Marks:** remember the one with the highest number before the colon. It can be `""` while the database is empty.
 - **Sending a push again is safe,** for when the reply never came.
 
@@ -114,11 +117,19 @@ Anything but 200 comes with `{ "error": "<code>" }`, which never quotes the requ
 - The rules above for times, `seen` and signatures are what this service accepts. A change to one starts in `src/request.ts`.
 - SQLite's `json_group_object` already writes `seen` the way it must be.
 
-## For the sync engine (S6)
-- **Made-up time:** `answer(request, env, now)` takes the time from its caller. A test Worker of a few lines can pass one from a header, so the service itself needs no test routes.
-- **Rewinds:** `test/service.ts` copies the database and puts it back through the harness.
-- **An erase that was refused:** the item in the answer is newer than what the erase had seen, so take it and drop the erase.
-- **A lost reply can leave a spare copy.** If another device replaces a text before its push is sent again, the text is kept, though the owner had seen it. The service can't tell the two apart.
+## How the sync engine is tested
+The engine (`Sources/Persistence` and `Sources/Sync` in `Packages/AtriumKit`) is tested against this service as it is, on Cloudflare's own runtime.
+
+- **`test/worker.ts` wraps the service for those tests.** The service itself has no test routes.
+  - It has 8 databases, so that tests can run side by side. The first part of a path picks one.
+  - The time comes from the path, because `answer(request, env, now)` takes it from its caller.
+  - It can empty a database, copy it and put it back in time, store forged rows, show what's stored, run the daily job, and answer with things that aren't the service's.
+  - It's in no `wrangler.toml`, so Wrangler can't deploy it, and it answers nobody unless `ATRIUM_LOCAL_ONLY` is `yes`.
+- **`make test-sync`** runs written cases and 40 random histories. Each history has four devices, lost requests and answers, and overlapping syncs, and half have a rewind. A history that fails names its seed, and `make test-sync SEEDS=37` runs that one again.
+- **`make test-sync-breaks`** takes one safeguard at a time out of the engine or this service, in a copy, and fails if no test notices. Run it when either changes. It takes about 40 minutes.
+- **`make sync-speed`** times 5,000 notes and counts the rows D1 reads and writes.
+
+**A lost reply can leave a spare copy.** If another device replaces a text before its push is sent again, the text is kept, though the owner had seen it. The service can't tell the two apart.
 
 ## Before it goes online (S8)
 - The login replaces the check for `ATRIUM_LOCAL_ONLY`.

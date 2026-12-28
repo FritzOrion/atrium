@@ -213,9 +213,10 @@ final class BackupTests {
 
     /// Checks that `device`, which is empty, refuses to restore these bytes and stays empty.
     private func expectRefused(_ contents: Data, by device: MirrorFixture, _ damage: String) async throws {
+        let empty = try device.everything()
         try contents.write(to: file)
         await #expect(throws: BackupError.self, "\(damage)") { try await device.backup.restore(from: file) }
-        #expect(try device.everything().values.allSatisfy(\.isEmpty), "\(damage)")
+        #expect(try device.everything() == empty, "\(damage)")
     }
 
     @Test("Contents that no Atrium writes are refused, and change nothing, even sealed with the right key")
@@ -234,8 +235,9 @@ final class BackupTests {
                 try await restored.backup.restore(from: file)
                 #expect(try restored.count("sealedLists") == 1)
             } else {
+                let empty = try restored.everything()
                 await #expect(throws: (any Error).self, "\(contents)") { try await restored.backup.restore(from: file) }
-                #expect(try restored.everything().values.allSatisfy(\.isEmpty), "\(contents)")
+                #expect(try restored.everything() == empty, "\(contents)")
             }
         }
     }
