@@ -108,6 +108,7 @@ Nothing personal may be committed, pushed, or written in a commit message, PR, i
 ## Key documents
 | Path | What |
 |---|---|
+| `README.md` | The public front page, which people outside the project read: what works, what's planned, the architecture, testing and how AI is used. Update it at every milestone, with its made-up screenshots in `docs/images/` (from `make shot`, shrunk to JPEG). Its claims must match what's built and measured. |
 | `docs/PLAN.md` | The plan: modules, architecture, roadmap, costs, risks, decisions |
 | `docs/decisions/` | ADRs, one per accepted decision (template in its README) |
 | `docs/design/` | The approved mockups (`dashboard-mockup.html`, `encryption-mockup.html`, `sync-mockup.html`) and `tokens.md` (design tokens and theming rules) |
