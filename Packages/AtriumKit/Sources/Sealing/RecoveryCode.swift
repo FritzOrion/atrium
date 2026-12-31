@@ -81,6 +81,14 @@ public struct RecoveryCode: Equatable, Sendable {
 
     // MARK: - Characters
 
+    /// What the owner typed, in the characters of a code: the letters and digits in it, in capitals, read with the same
+    /// forgiving rules. Atrium's other codes are written in these characters too, such as sync's setup codes.
+    ///
+    /// - Throws: `RecoveryCodeError.invalidCharacter` for a U, which no code has.
+    package static func characters(typed text: String) throws(RecoveryCodeError) -> String {
+        self.text(of: try values(typed: text)[...])
+    }
+
     /// The 32 characters of Crockford's Base32. Each stands for its position. There's no I, L, O or U.
     private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ".utf8)
 

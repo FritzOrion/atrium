@@ -52,7 +52,7 @@ struct AtriumApp: App {
             launch: launch,
             encryption: encryption.map { .demo($0) } ?? .live(database: database),
             sync: sync.map { .demo($0) }
-                ?? (encryption == nil ? owner.syncURL.map { .live(database: database, url: $0) } : nil)
+                ?? (encryption == nil ? owner.syncHost.flatMap { .live(database: database, host: $0) } : nil)
         )
     }
 }

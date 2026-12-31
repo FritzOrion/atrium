@@ -22,14 +22,8 @@ public actor Synchronizer {
     /// Whether rows that wait to be opened may open now, because of what a sync brought.
     private var mayOpenRows = false
 
-    /// - Parameters:
-    ///   - database: The database that `AtriumDatabase.open(at:keys:migrator:mirror:)` returned, opened with `keys` and
-    ///     `mirror`.
-    ///   - url: The address of the sync service, up to `v1`.
-    public init(database: any DatabaseWriter, keys: SealingKeys, mirror: SealedMirror, url: URL) {
-        self.init(database: database, keys: keys, mirror: mirror, service: SyncService(url: url))
-    }
-
+    /// - Parameter database: The database that `AtriumDatabase.open(at:keys:migrator:mirror:)` returned, opened with `keys`
+    ///   and `mirror`.
     init(
         database: any DatabaseWriter, keys: SealingKeys, mirror: SealedMirror, service: SyncService,
         pageLimit: Int = 200, now: @escaping @Sendable () -> Date = { Date() }

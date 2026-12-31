@@ -526,7 +526,7 @@ test('the log says what happened, with no ID, key, code or challenge', async () 
 })
 
 test('what runs without a sign-in answers only on this Mac, and only when it is told to', async () => {
-  const databases = { DB: service.db, LOGIN: service.login, DB0: service.db }
+  const databases = { DB: service.db, LOGIN: service.login, DB0: service.db, LOGIN0: service.login }
   const status = async (worker: object, request: Request, env: object) =>
     (await (worker as { fetch(request: Request, env: object): Promise<Response> }).fetch(request, env)).status
   for (const [host, ATRIUM_LOCAL_ONLY] of [['sync.example.com', 'yes'], ['localhost.example.com', 'yes'], ['localhost', undefined], ['localhost', 'no']] as const) {
@@ -534,6 +534,7 @@ test('what runs without a sign-in answers only on this Mac, and only when it is 
     const env = { ...databases, ...(ATRIUM_LOCAL_ONLY && { ATRIUM_LOCAL_ONLY }) }
     assert.equal(await status(local, request('/v1/devices'), env), 404)
     assert.equal(await status(engine, request(`/0/${Date.now()}/v1/devices`), env), 404)
+    assert.equal(await status(engine, request(`/0/online/${Date.now()}/v1/challenge`), env), 404)
     assert.equal(await status(engine, request('/0/test/stored'), env), 404)
   }
 })

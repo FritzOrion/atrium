@@ -23,7 +23,7 @@ public struct SyncTestCopy {
         let folder = defaults.string(forKey: "SyncTestFolder").map { URL(filePath: $0, directoryHint: .isDirectory) }
         let port = defaults.integer(forKey: "SyncTestPort")
         let database = MadeUpData.database { try Self.databaseURL(in: folder) }
-        sync = .live(database: database, url: Self.serviceURL(port: port == 0 ? Self.port : port))
+        sync = .onThisMac(database: database, port: port == 0 ? Self.port : port)
         driver = folder.map { [sync] in Driver(folder: $0, database: database, sync: sync) }
         module = SyncTestModule(database: database, sync: sync, watch: driver?.watch)
     }
@@ -38,14 +38,6 @@ public struct SyncTestCopy {
         #if os(macOS)
         NSApplication.shared.activate(ignoringOtherApps: true)
         #endif
-    }
-
-    /// `App/SyncTest/Support/Info.plist` allows plain HTTP to this name and to nothing else.
-    static func serviceURL(port: Int) -> URL {
-        var service = URLComponents()
-        (service.scheme, service.host, service.port) = ("http", "localhost", port)
-        guard let url = service.url else { preconditionFailure("\(port) isn't a port") }
-        return url
     }
 
     /// The database, in `folder` or in a folder of the test app's own.

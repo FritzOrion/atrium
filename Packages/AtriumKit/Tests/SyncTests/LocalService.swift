@@ -1,6 +1,11 @@
+import CryptoKit
 import Foundation
+import Persistence
+import Sealing
 import Synchronization
 import Testing
+
+@testable import Sync
 
 /// One database of the real sync service, on this Mac. `make test-sync` starts the service beside the tests
 /// (`server/sync/test/`). Everything it stores is made up.
@@ -16,7 +21,24 @@ struct LocalService: Sendable {
         url.appending(path: "\(time.milliseconds)")
     }
 
+    /// What a device calls the service as it is online: it answers only those who signed in.
+    func onlineURL(at time: Date) -> URL {
+        url.appending(path: "online/\(time.milliseconds)")
+    }
+
     // MARK: - What the service can't notice
+
+    /// Makes a setup code that works until then, as the owner's command will.
+    func addCode(until end: Date) async throws -> SetupCode {
+        let characters = RecoveryCode.generate().formatted.filter { $0 != "-" }.prefix(16)
+        struct Code: Encodable {
+            let hash: String
+            let until: Int
+        }
+        let hash = SHA256.hash(data: Data(characters.utf8)).hex
+        try await step("code", JSONEncoder().encode(Code(hash: hash, until: end.milliseconds)))
+        return try #require(SetupCode(typed: characters.lowercased()))
+    }
 
     func empty() async throws {
         try await step("empty")

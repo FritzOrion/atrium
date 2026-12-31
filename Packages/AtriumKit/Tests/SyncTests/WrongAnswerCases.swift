@@ -26,7 +26,7 @@ struct WrongAnswerCases {
         let url =
             what == "nobody"
             ? try #require(URL(string: "http://127.0.0.1:1")) : world.service.url.appending(path: "broken/\(what)")
-        pad.onRequest { request, _ in try await SyncService(url: url).post(request.path, request.body) }
+        pad.onRequest { request, _ in try await SyncService(onThisMac: url).post(request.path, request.body) }
         #expect(await pad.sync() == .stopped(problem))
         await #expect(throws: problem) { try await pad.keptTexts() }
         #expect(try await pad.contents() == before.0)

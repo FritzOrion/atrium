@@ -22,9 +22,7 @@ struct Conversation {
     private var hasRedated = false
     private var requestCount = 0
 
-    /// How far apart this device's clock and the service's may be. It's also how far ahead of its clock the service takes
-    /// an edit (`AHEAD` in `server/sync/src/sync.ts`).
-    private static let allowance: TimeInterval = 10 * 60
+    private static let allowance = ServiceConnection.clockAllowance
     private static let mostRounds = 6
     /// Enough for 400,000 items. A service that always has one more page would keep a sync going for ever.
     private static let mostRequests = 2_000

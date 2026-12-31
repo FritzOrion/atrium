@@ -12,6 +12,8 @@ public enum SyncOutcome: Equatable, Sendable {
 public enum SyncProblem: Error, Equatable, Sendable {
     /// This device has no key yet, so it could check and open nothing. It didn't ask the service anything.
     case noKey
+    /// This device is signed out of sync, so it asked the service nothing, or the service no longer knows it (`SignedOut`).
+    case signedOut
     /// The service didn't answer, or it's down.
     case cantConnect
     /// This device's clock and the service's are over 10 minutes apart, or an edit has a date that far ahead. The latest

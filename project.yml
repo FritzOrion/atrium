@@ -37,8 +37,9 @@ targets:
         CODE_SIGN_STYLE: $(ATRIUM_CODE_SIGN_STYLE)
         CODE_SIGN_IDENTITY: $(ATRIUM_CODE_SIGN_IDENTITY)
         DEVELOPMENT_TEAM: $(ATRIUM_DEVELOPMENT_TEAM)
-        # The keychain group, only when a team signs the app. macOS kills an app that claims one without a team.
-        CODE_SIGN_ENTITLEMENTS: $(ATRIUM_ENTITLEMENTS)
+        # The keychain group and the sync service's passkeys, only when a team signs the app. macOS kills an app that claims
+        # them without a team.
+        CODE_SIGN_ENTITLEMENTS: $(ATRIUM_CLAIMS)
         # The Mac's sandbox: web pages, the microphone and files the owner picks to upload.
         "ENABLE_APP_SANDBOX[sdk=macosx*]": YES
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]": YES

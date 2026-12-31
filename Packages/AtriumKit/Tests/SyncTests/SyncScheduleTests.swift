@@ -116,6 +116,18 @@ struct SyncScheduleTests {
         }
     }
 
+    @Test("Signed out, nothing goes out and nobody waits. What was asked and typed goes once the device is in.")
+    mutating func signedOut() {
+        schedule.enter(.front, at: at(0))
+        schedule.noteEdit(at: at(0))
+        schedule.isSignedOut = true
+        #expect(schedule.next == nil)
+        #expect(!schedule.isAsked)
+        schedule.isSignedOut = false
+        #expect(schedule.next == at(0))
+        #expect(schedule.isAsked)
+    }
+
     @Test("Whoever asks during a sync gets one after it")
     mutating func askedMeanwhile() {
         schedule.ask(at: at(0))

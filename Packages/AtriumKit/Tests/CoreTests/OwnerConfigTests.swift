@@ -23,23 +23,23 @@ struct OwnerConfigTests {
     }
 
     @Test(
-        "Nothing syncs without a whole https address",
+        "Nothing syncs with anything but a bare host, spelled as the service spells it",
         arguments: [
-            nil, "", " ", "$(ATRIUM_SYNC_URL)", "https:", "https://", "http://sync.example.com", "sync.example.com",
+            nil, "", " ", "$(ATRIUM_SYNC_HOST)", "https:", "https://sync.example.com", "sync.example.com/v1",
+            "sync.example.com:443", "Sync.example.com", "owner@example.com", "sync.example.com.", "localhost",
         ])
-    func noSyncAddress(value: String?) {
-        #expect(OwnerConfig(syncAddress: value).syncURL == nil)
+    func noSyncHost(value: String?) {
+        #expect(OwnerConfig(syncHost: value).syncHost == nil)
     }
 
-    @Test("The sync service's address is read")
-    func syncAddress() {
-        #expect(
-            OwnerConfig(syncAddress: " https://sync.example.com\n").syncURL == URL(string: "https://sync.example.com"))
+    @Test("The sync service's host is read")
+    func syncHost() {
+        #expect(OwnerConfig(syncHost: " sync.example.com\n").syncHost == "sync.example.com")
     }
 
     @Test("The generic config has no owner name, and nothing syncs with it")
     func generic() {
-        #expect(OwnerConfig.generic.syncURL == nil)
+        #expect(OwnerConfig.generic.syncHost == nil)
         #expect(OwnerConfig.generic == OwnerConfig(appDisplayName: "Atrium", ownerDisplayName: nil))
     }
 
@@ -53,7 +53,7 @@ struct OwnerConfigTests {
             "CFBundleIdentifier": "com.example.owner-config-tests",
             "CFBundleDisplayName": "Test Atrium",
             "AtriumOwnerDisplayName": "Sam",
-            "AtriumSyncURL": "https://sync.example.com",
+            "AtriumSyncHost": "sync.example.com",
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try data.write(to: folder.appendingPathComponent("Info.plist"))
@@ -62,6 +62,6 @@ struct OwnerConfigTests {
         let config = OwnerConfig(bundle: bundle)
         #expect(config.appDisplayName == "Test Atrium")
         #expect(config.ownerDisplayName == "Sam")
-        #expect(config.syncURL?.host() == "sync.example.com")
+        #expect(config.syncHost == "sync.example.com")
     }
 }

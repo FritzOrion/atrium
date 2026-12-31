@@ -18,7 +18,7 @@ import Security
 ///
 /// Without one, the keychain doesn't fail a read: it finds nothing, as if there were no key yet. Only
 /// writes fail. So when a read finds nothing, the store checks whether it could write
-/// (`checkAvailable()`).
+/// (`Keychain.checkAvailable()`).
 public struct KeychainKeyStore: KeyStore {
     /// The keychain service that Atrium's content keys are filed under.
     let service: String
@@ -41,10 +41,10 @@ public struct KeychainKeyStore: KeyStore {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound {
-            try Self.checkAvailable()
+            try Keychain.checkAvailable()
             return []
         }
-        try Self.check(status)
+        try Keychain.check(status)
         guard let items = result as? [[String: Any]] else { throw .failed(errSecInternalError) }
         return items.compactMap(Self.storedKey)
     }
@@ -58,7 +58,7 @@ public struct KeychainKeyStore: KeyStore {
         item[kSecAttrLabel as String] = "Atrium content key \(key.id)"
         item[kSecAttrGeneric as String] = Data(String(madeAt.timeIntervalSince1970).utf8)
         item[kSecValueData as String] = key.rawRepresentation
-        try Self.check(SecItemAdd(item as CFDictionary, nil))
+        try Keychain.check(SecItemAdd(item as CFDictionary, nil))
     }
 
     /// The attributes every item of this store has.
@@ -82,13 +82,16 @@ public struct KeychainKeyStore: KeyStore {
         let created = item[kSecAttrCreationDate as String] as? Date
         return StoredKey(key: key, madeAt: written ?? created ?? .distantPast)
     }
+}
 
+/// What every use of the keychain needs.
+enum Keychain {
     /// Throws `KeyStoreError.unavailable` if this process can't write to the keychain, as when it lacks the
     /// keychain entitlements.
     ///
     /// It updates the items of a service that has none, so it changes nothing. The keychain answers that no
     /// item matches, or, without the entitlements, that one is missing.
-    private static func checkAvailable() throws(KeyStoreError) {
+    static func checkAvailable() throws(KeyStoreError) {
         let noItems: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "Atrium keychain check \(UUID())",
@@ -100,7 +103,7 @@ public struct KeychainKeyStore: KeyStore {
         try check(status)
     }
 
-    private static func check(_ status: OSStatus) throws(KeyStoreError) {
+    static func check(_ status: OSStatus) throws(KeyStoreError) {
         switch status {
         case errSecSuccess: return
         case errSecMissingEntitlement, errSecNotAvailable: throw .unavailable

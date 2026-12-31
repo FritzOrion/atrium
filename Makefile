@@ -164,7 +164,7 @@ signin-test-app: gen ## Build the Mac sign-in test app (spike C1) into ~/Applica
 		-derivedDataPath build/SignInTest -destination 'platform=macOS' \
 		ATRIUM_CODE_SIGN_STYLE=Manual ATRIUM_CODE_SIGN_IDENTITY=- ATRIUM_DEVELOPMENT_TEAM= ATRIUM_ENTITLEMENTS= \
 		ATRIUM_BUNDLE_ID_SUFFIX=.signintest ATRIUM_APP_DISPLAY_NAME="Atrium Sign-in Test" ATRIUM_URL_SCHEME=atrium-signin-test \
-		ATRIUM_SYNC_URL= build
+		ATRIUM_SYNC_HOST= build
 	mkdir -p "$(HOME)/Applications"
 	rm -rf "$(SIGNIN_TEST_APP)"
 	ditto build/SignInTest/Build/Products/Release/Atrium.app "$(SIGNIN_TEST_APP)"

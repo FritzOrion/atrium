@@ -100,13 +100,26 @@ final class ModelFixture {
         let requests = Mutex<[(kind: Device.Request.Kind?, at: Double)]>([])
     }
 
-    init(hasKey: Bool = true) throws {
-        device = try world.device(hasKey: hasKey)
+    /// - Parameter kind: What the device signs in as. If it's `nil`, the service takes anyone.
+    init(hasKey: Bool = true, signingInAs kind: DeviceKind? = nil) throws {
+        device = try world.device(hasKey: hasKey, signingInAs: kind)
         service = MadeUpService(now: world.time)
         model = SyncModel { throw CancellationError() }
-        device.onRequest { [log, time, service] request, _ in
+        let answer = { @Sendable [log, time, service] (request: Device.Request) async throws(SyncProblem) in
             log.requests.withLock { $0.append((request.kind, time.now)) }
             return try await service.service.post(request.path, request.body)
+        }
+        if kind == nil {
+            device.onRequest { request, _ in try await answer(request) }
+        } else {
+            device.onLine { path, body, _ in
+                do throws(SyncProblem) {
+                    return .init(status: 200, body: try await answer(Device.Request(path: path, body: body)))
+                } catch {
+                    guard error == .signedOut else { throw Device.Unreachable() }
+                    return .init(status: 401, body: Data(#"{"error":"signedOut"}"#.utf8))
+                }
+            }
         }
         model = makeModel()
     }
@@ -114,7 +127,8 @@ final class ModelFixture {
     /// Another model for the same database, as if Atrium had started again.
     private func makeModel() -> SyncModel {
         let opened = SharedDatabase.Opened(database: device.database, keys: device.keys, mirror: device.mirror)
-        return SyncModel(clock: time.clock { [device] in device.time }) { [device] in
+        let access = device.kind.map { _ in device.access }
+        return SyncModel(clock: time.clock { [device] in device.time }, access: access) { [device] in
             (opened, device.makeSynchronizer())
         }
     }
@@ -123,6 +137,9 @@ final class ModelFixture {
     var syncs: [Double] {
         log.requests.withLock { $0.filter { $0.kind == .page }.map(\.at) }
     }
+
+    /// How many requests went out, of any kind.
+    var requestCount: Int { log.requests.withLock { $0.count } }
 
     func count(of kind: Device.Request.Kind) -> Int {
         log.requests.withLock { $0.count { $0.kind == kind } }
@@ -137,8 +154,16 @@ final class ModelFixture {
 
     /// Closes Atrium and opens it again.
     func startAgain() async throws {
+        try await restart()
+        try await quiet()
+    }
+
+    /// The same, without waiting for a sync, which may never come.
+    func restart() async throws {
+        device.forgetLogin()
         model = makeModel()
-        try await start()
+        await model.start()
+        model.enter(.front)
     }
 
     /// Waits until the model sleeps, so no sync is running or due.

@@ -20,6 +20,8 @@ struct SyncSchedule {
 
     /// Whether there's a key. Nothing syncs without one.
     var hasKey = false
+    /// Whether the device is signed out. Nothing syncs then either, and what's asked waits.
+    var isSignedOut = false
     private(set) var presence = SyncModel.Presence.away
     private var askedAt: Instant?
     /// The owner's edits since the last sync began.
@@ -32,14 +34,16 @@ struct SyncSchedule {
 
     /// When to sync next, or `nil` while there's nothing to wait for. If it has passed, sync now.
     var next: Instant? {
-        guard hasKey else { return nil }
+        guard canSync else { return nil }
         let afterEdits = edits.map { min($0.last + .seconds(1), $0.first + .seconds(5)) }
         let check = endedAt.flatMap { ended in wait.map { ended + $0 } }
         return [askedAt, afterEdits, check].compactMap(\.self).min()
     }
 
-    /// Whether a sync that someone asked for hasn't begun.
-    var isAsked: Bool { askedAt != nil }
+    var canSync: Bool { hasKey && !isSignedOut }
+
+    /// Whether a sync that someone asked for is still to begin.
+    var isAsked: Bool { canSync && askedAt != nil }
 
     /// How long to wait after a sync before the next check.
     private var wait: Duration? {

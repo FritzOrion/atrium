@@ -15,6 +15,8 @@ public final class SyncModel {
     public enum Status: Equatable, Sendable {
         /// Atrium hasn't heard from the service since it opened, or since the owner asked it to try again.
         case checking
+        /// This device is signed out of sync, so it asks nothing. What the owner changes waits.
+        case signedOut(SignedOut)
         case upToDate
         /// This many items have changes to send.
         case sending(Int)
@@ -48,6 +50,9 @@ public final class SyncModel {
     /// The kept texts that the owner has seen on this device.
     private var seen: Set<KeptKey> = []
 
+    /// How this device signs in and out, or `nil` if its service takes anyone, as the sync test app's does.
+    public let access: DeviceAccess?
+
     @ObservationIgnored let clock: SyncClock
     @ObservationIgnored private let open: @Sendable () async throws -> (SharedDatabase.Opened, Synchronizer)
     @ObservationIgnored private var schedule = SyncSchedule()
@@ -74,19 +79,37 @@ public final class SyncModel {
     @ObservationIgnored var demoSteps: (@MainActor (SyncModel) async -> Void)?
 
     init(
-        clock: SyncClock = .system, open: @escaping @Sendable () async throws -> (SharedDatabase.Opened, Synchronizer)
+        clock: SyncClock = .system, access: DeviceAccess? = nil,
+        open: @escaping @Sendable () async throws -> (SharedDatabase.Opened, Synchronizer)
     ) {
         self.clock = clock
+        self.access = access
         self.open = open
     }
 
-    /// The app's model: `database` syncs with the service at `url`.
-    public static func live(database: SharedDatabase, url: URL) -> SyncModel {
-        SyncModel {
+    /// The app's model: `database` syncs with the owner's service at `host`, over HTTPS, once this device is signed in.
+    public static func live(database: SharedDatabase, host: String) -> SyncModel? {
+        guard let connection = ServiceConnection(host: host) else { return nil }
+        let login = DeviceLogin(store: KeychainLoginStore(host: host))
+        let access = DeviceAccess(connection: connection, login: login, passkeys: ApplePasskeys(), kind: .current)
+        return SyncModel(database: database, service: SyncService(connection, login: login), access: access)
+    }
+
+    /// The sync test app's model: `database` syncs through the service at a port of this Mac, which asks for no sign-in.
+    package static func onThisMac(database: SharedDatabase, port: Int) -> SyncModel {
+        // `App/SyncTest/Support/Info.plist` allows plain HTTP to this name and to nothing else.
+        var address = URLComponents()
+        (address.scheme, address.host, address.port) = ("http", "localhost", port)
+        guard let url = address.url else { preconditionFailure("\(port) isn't a port") }
+        return SyncModel(database: database, service: SyncService(onThisMac: url), access: nil)
+    }
+
+    private convenience init(database: SharedDatabase, service: SyncService, access: DeviceAccess?) {
+        self.init(access: access) {
             let opened = try await database.open()
             return (
                 opened,
-                Synchronizer(database: opened.database, keys: opened.keys, mirror: opened.mirror, url: url)
+                Synchronizer(database: opened.database, keys: opened.keys, mirror: opened.mirror, service: service)
             )
         }
     }
@@ -99,7 +122,8 @@ public final class SyncModel {
     // MARK: - What to show
 
     public var status: Status {
-        switch (hasKey, outcome) {
+        if hasKey != nil, let reason = access?.login.signedOut { return .signedOut(reason) }
+        return switch (hasKey, outcome) {
         case (nil, _): .checking
         case (false, _), (true, .stopped(.noKey)): .waitingForKey
         case (true, .stopped(.cantConnect)): .cantConnect
@@ -107,7 +131,8 @@ public final class SyncModel {
         case (true, .stopped(.failed)): .failed
         case (true, _) where changes.unsentCount > 0: .sending(changes.unsentCount)
         case (true, .done): .upToDate
-        case (true, nil): .checking
+        // It was signed out, and has just signed in again.
+        case (true, nil), (true, .stopped(.signedOut)): .checking
         }
     }
 
@@ -149,6 +174,10 @@ public final class SyncModel {
             database = opened.database
             mirror = opened.mirror
             self.synchronizer = synchronizer
+            if let access {
+                await Self.read(access.login)
+                note(isSignedOut: access.login.signedOut != nil)
+            }
             note(hasKey: opened.keys.keyring != nil)
             watch(opened)
         } catch {
@@ -156,6 +185,11 @@ public final class SyncModel {
             Log.sync.error("Atrium's database didn't open, so nothing syncs")
             starting = nil
         }
+    }
+
+    /// Reads the login off the main thread. If that fails, the first sync tries again.
+    @concurrent private static func read(_ login: DeviceLogin) async {
+        _ = try? login.read()
     }
 
     private func watch(_ opened: SharedDatabase.Opened) {
@@ -174,6 +208,12 @@ public final class SyncModel {
                     Log.sync.error("Atrium can't see what's left to send")
                 }
             },
+            Task { [weak self, access] in
+                guard let access else { return }
+                for await isSignedOut in Observations({ access.login.signedOut != nil }) {
+                    self?.note(isSignedOut: isSignedOut)
+                }
+            },
         ]
     }
 
@@ -185,6 +225,17 @@ public final class SyncModel {
         schedule.hasKey = hasKey
         if hasKey { schedule.ask(at: clock.uptime()) }
         plan()
+    }
+
+    /// The device signed in or out. What the owner changed meanwhile goes as soon as it's in.
+    private func note(isSignedOut: Bool) {
+        guard isSignedOut != schedule.isSignedOut else { return }
+        schedule.isSignedOut = isSignedOut
+        // The last sync says nothing about how it stands from here on.
+        outcome = nil
+        if !isSignedOut { schedule.ask(at: clock.uptime()) }
+        plan()
+        endWaiting()
     }
 
     private func note(_ new: LocalChanges) {
@@ -225,10 +276,10 @@ public final class SyncModel {
         await syncToTheEnd()
     }
 
-    /// Asks for a sync and waits until it has ended. It returns at once without a key, or when its task is cancelled because
-    /// iOS gives Atrium no more time.
+    /// Asks for a sync and waits until it has ended. It returns at once without a key or a sign-in, or when its task is
+    /// cancelled because iOS gives Atrium no more time.
     func syncToTheEnd() async {
-        guard schedule.hasKey else { return }
+        guard schedule.canSync else { return }
         let (ended, end) = AsyncStream.makeStream(of: Void.self)
         waiting.append(end)
         schedule.ask(at: clock.uptime())
@@ -267,11 +318,15 @@ public final class SyncModel {
         if outcome == .done { lastSynced = clock.now() }
         if outcome == .stopped(.cantConnect) { failedConnections += 1 }
         plan()
-        if !schedule.isAsked {
-            waiting.forEach { $0.finish() }
-            waiting = []
-        }
+        endWaiting()
         if outcome == .done { await readKeptIfNeeded() }
+    }
+
+    /// Lets go of those who wait for a sync, unless one is still to begin.
+    private func endWaiting() {
+        guard !schedule.isAsked else { return }
+        waiting.forEach { $0.finish() }
+        waiting = []
     }
 
     // MARK: - Refused changes

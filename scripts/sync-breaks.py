@@ -37,7 +37,12 @@ BACKUP = f"{PACKAGE}/Sources/Persistence/Backup.swift"
 TRASH = f"{PACKAGE}/Sources/Persistence/Trash.swift"
 CONVERSATION = f"{PACKAGE}/Sources/Sync/Conversation.swift"
 MESSAGES = f"{PACKAGE}/Sources/Sync/Messages.swift"
-HTTP = f"{PACKAGE}/Sources/Sync/SyncService.swift"
+CONNECTION = f"{PACKAGE}/Sources/Sync/ServiceConnection.swift"
+SIGNING = f"{PACKAGE}/Sources/Sync/SyncService.swift"
+ACCESS = f"{PACKAGE}/Sources/Sync/DeviceAccess.swift"
+DEVICE_LOGIN = f"{PACKAGE}/Sources/Persistence/DeviceLogin.swift"
+MODEL = f"{PACKAGE}/Sources/Sync/SyncModel.swift"
+SCHEDULE = f"{PACKAGE}/Sources/Sync/SyncSchedule.swift"
 SYNCHRONIZER = f"{PACKAGE}/Sources/Sync/Synchronizer.swift"
 KEPT = f"{PACKAGE}/Sources/Sync/KeptTexts.swift"
 SERVICE = "server/sync/src/sync.ts"
@@ -182,11 +187,37 @@ BREAKS = [
     ("an ID can be spelled another way", (ITEM, "id.text == text", "true")),
     ("the name of a history isn't checked", (MESSAGES, "guard epoch.wholeMatch(of: /[0-9a-f]{32}/) != nil else", "guard !epoch.isEmpty else")),
     ("a mark isn't checked", (MESSAGES, "guard mark.wholeMatch(of: /([0-9]{1,15}:[0-9a-f]{32})?/) != nil else", "guard mark.count < 100 else")),
-    ("a redirect is followed", (HTTP, ") async -> URLRequest? {\n        nil", ") async -> URLRequest? {\n        request")),
-    ("an error counts as an answer", (HTTP, "guard status == 200 else", "guard status > 0 else")),
+    ("a redirect is followed", (CONNECTION, ") async -> URLRequest? {\n        nil", ") async -> URLRequest? {\n        request")),
+    ("an error counts as an answer", (CONNECTION, "guard reply.status == 200 else", "guard reply.status > 0 else")),
     ("dates and colors are listed as kept texts",
      (KEPT, "let label = table.label(for: kept.field.column),", 'let label = table.label(for: kept.field.column) ?? Optional(""),')),
     ("a kept text that the owner didn't sign is listed", (KEPT, ") == .signedByOwner,", ") != .cannotTellYet,")),
+    # A device's own side of the login
+    ("any 401 signs the device out", (CONNECTION, 'case (401, "signedOut"): .signedOut', "case (401, _): .signedOut")),
+    ("a late answer about the last key signs out the new one",
+     (DEVICE_LOGIN, "guard state.login == .signedIn(key) else", "guard case .signedIn = state.login else")),
+    ("a sign-out is forgotten at the next start",
+     (DEVICE_LOGIN, "try store.save(login)\n                return nil", "if false { try store.save(login) }\n                return nil")),
+    ("a sign-out whose answer was lost looks like a removal",
+     (DEVICE_LOGIN, "state.leaving == key ? .byOwner : .removed", "false ? .byOwner : .removed")),
+    ("a login that can't be read looks like a sign-out",
+     (SIGNING, "throw .failed", "throw .signedOut")),
+    ("a request that took minutes to arrive blames the clock",
+     (CONNECTION, "abs(difference) > ServiceConnection.clockAllowance ?", "abs(difference) >= 0 ?")),
+    ("a sign-in whose answer was lost isn't sent again",
+     (ACCESS, "catch Refusal.cantConnect {\n            reply = try await connection.post(path, body)",
+      "catch Refusal.cantConnect {\n            throw Refusal.cantConnect")),
+    ("a challenge that ended isn't replaced", (ACCESS, "for _ in 1...2 where", "for _ in 1...1 where")),
+    ("a device forgets which key it tried", (ACCESS, "try login.willTry(key)\n", "")),
+    ("a device that got in unheard asks for the passkey again", (ACCESS, "try await isIn(tried) {", "try await isIn(tried), false {")),
+    ("a wrong clock hides that a device got in", (ACCESS, "case .clockWrong: return true", "case .clockWrong: return false")),
+    ("an answer about another device lets this one in", (ACCESS, ".device == key.id else", '.device != "" else')),
+    ("whoever answers for the service can say that a device got in", (ACCESS, "{ $0.id == key.id && $0.isThis }", "{ _ in true }")),
+    ("a signed-out device keeps trying to sync", (SCHEDULE, "{ hasKey && !isSignedOut }", "{ hasKey }")),
+    ("signing out leaves iOS waiting for a sync that never ends",
+     (MODEL, "plan()\n        endWaiting()\n    }\n", "plan()\n    }\n")),
+    ("signing in waits for the next check",
+     (MODEL, "if !isSignedOut { schedule.ask(at: clock.uptime()) }\n", "")),
     # The login: requests that a device signs
     ("a request's signature isn't checked", (LOGIN, "if (!(await crypto.subtle.verify(ECDSA,", "if (false && !(await crypto.subtle.verify(ECDSA,")),
     ("a signed request is good forever", (LOGIN, "if (Math.abs(now - Number(claim.time)) > CLOCK_ALLOWANCE)", "if (false)")),
@@ -234,7 +265,7 @@ BREAKS = [
 TESTS = r"^(SyncTests|PersistenceTests\.(Sending|Receiving|Trash|MirrorEdit)Tests)"
 # The tests of one layer, with made-up answers. The other tests in `SyncTests` use the real service.
 LAYER_TESTS = [f"PersistenceTests/{name}Tests.swift" for name in ("Sending", "Receiving", "Trash", "MirrorEdit")] + [
-    "SyncTests/ConversationTests.swift"]
+    "SyncTests/ConversationTests.swift", "SyncTests/RefusalTests.swift"]
 HISTORY = "Every device ends with the same items, and nothing the owner typed is lost"
 
 

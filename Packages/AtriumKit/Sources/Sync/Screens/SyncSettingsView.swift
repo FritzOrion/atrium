@@ -109,7 +109,7 @@ private struct SyncForm: View {
                         value: model.unsentCount == 0 ? "Nothing" : words.changes(model.unsentCount))
                     Button(buttonTitle) { model.syncNow() }
                         .foregroundStyle(style.accent(.today))
-                        .disabled(model.status == .waitingForKey)
+                        .disabled(isStopped)
                 } footer: {
                     if case .clockWrong = model.status { Text(Self.clockAdvice(on: DeviceName.current)) }
                 }
@@ -163,7 +163,15 @@ private struct SyncForm: View {
         switch model.status {
         case .cantConnect, .failed: "Try now"
         case .clockWrong: "Check the clock again"
-        case .checking, .upToDate, .sending, .waitingForKey: "Sync now"
+        case .checking, .signedOut, .upToDate, .sending, .waitingForKey: "Sync now"
+        }
+    }
+
+    /// Whether asking for a sync would do nothing.
+    private var isStopped: Bool {
+        switch model.status {
+        case .signedOut, .waitingForKey: true
+        default: false
         }
     }
 

@@ -82,6 +82,16 @@ struct SyncCard: Equatable {
         switch status {
         case .checking:
             self.init("Checking", .info, "Atrium is checking for changes from your other devices.")
+        case .signedOut(let reason):
+            let what =
+                switch reason {
+                case .neverSignedIn: "This \(device) isn't signed in to sync yet."
+                case .byOwner: "You signed out on this \(device). Everything on it is still here."
+                case .removed: "This \(device) was removed from your devices. Everything on it is still here."
+                }
+            self.init(
+                reason == .neverSignedIn ? "Not signed in" : "Signed out", .warning,
+                "\(what) Your changes go to your other devices once you sign in.")
         case .upToDate:
             self.init(
                 "Up to date", .success, "While Atrium is open, your changes go to your other devices on their own.")

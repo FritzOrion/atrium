@@ -11,8 +11,9 @@ ATRIUM_BUNDLE_ID_SUFFIX =
 // The scheme of Atrium's links (`atrium://`), which `Route` reads.
 ATRIUM_URL_SCHEME = atrium
 
-// The address of the owner's sync service. While it's empty, Atrium never asks for anything and shows nothing about sync.
-ATRIUM_SYNC_URL =
+// The host of the owner's sync service, such as sync.example.com. While it's empty, Atrium never asks for anything and shows
+// nothing about sync.
+ATRIUM_SYNC_HOST =
 
 // Signing. "Sign to Run Locally" works without an Apple Developer account.
 // After enrolling, set these four in Private.xcconfig.
@@ -21,6 +22,12 @@ ATRIUM_CODE_SIGN_IDENTITY = -
 ATRIUM_DEVELOPMENT_TEAM =
 // The keychain group, which only an app signed by a team may claim.
 ATRIUM_ENTITLEMENTS =
+// With a sync service, that app also claims the host's passkeys, in a file of its own. A setting can't hold an "if", so its
+// name stands in for one. Without a host, the first line reads the third. With one, it reads a name that nothing sets, and
+// takes its default from the second, which is empty again without ATRIUM_ENTITLEMENTS.
+ATRIUM_CLAIMS = $(ATRIUM_CLAIMS_$(ATRIUM_SYNC_HOST:c99extidentifier):default=$(ATRIUM_SYNC_CLAIMS_$(ATRIUM_ENTITLEMENTS:base)))
+ATRIUM_SYNC_CLAIMS_Atrium = App/Atrium/Support/AtriumSync.entitlements
+ATRIUM_CLAIMS_ = $(ATRIUM_ENTITLEMENTS)
 
 // Toolchain (CLAUDE.md: Swift 6 mode, set explicitly).
 SWIFT_VERSION = 6.0

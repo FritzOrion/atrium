@@ -13,5 +13,5 @@
 // ATRIUM_DEVELOPMENT_TEAM = ABCDE12345
 // ATRIUM_ENTITLEMENTS = App/Atrium/Support/Atrium.entitlements
 
-// The sync service's address, which must be https. "//" starts a comment in this file, so write it with $() in between.
-// ATRIUM_SYNC_URL = https:/$()/sync.example.com
+// The sync service's host, without https and spelled as the service spells it. The app then also claims the host's passkeys.
+// ATRIUM_SYNC_HOST = sync.example.com

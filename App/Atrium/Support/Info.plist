@@ -17,8 +17,8 @@
 	</array>
 	<key>AtriumOwnerDisplayName</key>
 	<string>$(ATRIUM_OWNER_DISPLAY_NAME)</string>
-	<key>AtriumSyncURL</key>
-	<string>$(ATRIUM_SYNC_URL)</string>
+	<key>AtriumSyncHost</key>
+	<string>$(ATRIUM_SYNC_HOST)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).sync</string>

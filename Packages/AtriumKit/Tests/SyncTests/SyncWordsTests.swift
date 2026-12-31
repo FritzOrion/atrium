@@ -110,6 +110,9 @@ struct SyncWordsTests {
         #expect(message(.cantConnect).contains("saved on this iPad"))
         #expect(message(.clockWrong(by: -11 * minute)).hasPrefix("This iPad's clock is 11 minutes behind."))
         #expect(message(.failed).contains("Your changes are safe on this iPad"))
+        #expect(message(.signedOut(.neverSignedIn)).hasPrefix("This iPad isn't signed in to sync yet."))
+        #expect(message(.signedOut(.byOwner)).hasPrefix("You signed out on this iPad."))
+        #expect(message(.signedOut(.removed)).hasPrefix("This iPad was removed from your devices."))
     }
 
     // MARK: - Kept texts

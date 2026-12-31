@@ -12,6 +12,8 @@ import Testing
 final class World: Sendable {
     private let localService = LocalService.current
     let key = ContentKey.generate()
+    /// The owner's iCloud Keychain, which brings their passkey to each device.
+    let passkeys = MadeUpPasskeys()
     private let clock = Mutex(Date(timeIntervalSince1970: 1_798_000_000))
     private let serviceSkewLock = Mutex<TimeInterval>(0)
 
@@ -37,10 +39,11 @@ final class World: Sendable {
     }
 
     func device(
-        hasKey: Bool = true, skew: TimeInterval = 0, mirror: SealedMirror = TestSchema.newer, file: URL? = nil
+        hasKey: Bool = true, skew: TimeInterval = 0, mirror: SealedMirror = TestSchema.newer, file: URL? = nil,
+        signingInAs kind: DeviceKind? = nil
     ) throws -> Device {
         let keys = SealingKeys(hasKey ? Keyring(current: key) : nil)
-        return try Device(in: self, keys: keys, skew: skew, mirror: mirror, file: file)
+        return try Device(in: self, keys: keys, skew: skew, mirror: mirror, file: file, kind: kind)
     }
 
     /// The text of every value the service kept, sorted.
@@ -65,8 +68,13 @@ final class Device: Sendable {
     let keys: SealingKeys
     let mirror: SealedMirror
     let database: any DatabaseWriter
+    /// What it signs in as, with a key of its own. If it's `nil`, the stand-in beside the service signs for it.
+    let kind: DeviceKind?
+    let loginStore = InMemoryLoginStore()
+    private let loginLock: Mutex<DeviceLogin>
     private let skewLock: Mutex<TimeInterval>
     private let wire = Mutex(Held(wire: nil))
+    private let line = Mutex(HeldLine(line: nil))
     private let synchronizerLock = Mutex<Synchronizer?>(nil)
 
     /// What happens to a request on its way: before the service hears it, to its answer, or instead of it.
@@ -76,6 +84,19 @@ final class Device: Sendable {
     /// requests, freeing the closure would overflow the stack.
     private struct Held {
         let wire: Wire?
+    }
+
+    /// The same for a device that signs in, nearer to the service: whatever goes through here is signed already, and signing
+    /// in goes through here too.
+    typealias Line =
+        @Sendable (
+            _ path: String, _ body: Data, _ send: @Sendable () async throws(Unreachable) -> Reply
+        ) async throws -> Reply
+    typealias Reply = ServiceConnection.Reply
+    typealias Unreachable = ServiceConnection.Unreachable
+
+    private struct HeldLine {
+        let line: Line?
     }
 
     struct Request {
@@ -93,8 +114,13 @@ final class Device: Sendable {
         }
     }
 
-    init(in world: World, keys: SealingKeys, skew: TimeInterval, mirror: SealedMirror, file: URL?) throws {
+    init(
+        in world: World, keys: SealingKeys, skew: TimeInterval, mirror: SealedMirror, file: URL?,
+        kind: DeviceKind? = nil
+    ) throws {
         self.world = world
+        self.kind = kind
+        loginLock = Mutex(DeviceLogin(store: loginStore))
         self.keys = keys
         self.mirror = mirror
         skewLock = Mutex(skew)
@@ -144,9 +170,11 @@ final class Device: Sendable {
     /// The real client sends each request to the real service. The time goes in the address.
     private func send(_ request: Request) async throws(SyncProblem) -> Data {
         let world = world
+        let signing = kind.map { _ in SyncService(access.connection, login: login) }
         let send = { @Sendable () async throws in
+            if let signing { return try await signing.post(request.path, request.body) }
             let time = world.time + world.serviceSkew
-            return try await SyncService(url: world.service.url(at: time)).post(request.path, request.body)
+            return try await SyncService(onThisMac: world.service.url(at: time)).post(request.path, request.body)
         }
         do {
             guard let wire = wire.withLock({ $0 }).wire else { return try await send() }
@@ -196,6 +224,44 @@ final class Device: Sendable {
             try await work()
             return answer
         }
+    }
+
+    // MARK: - Signing in
+
+    var login: DeviceLogin {
+        loginLock.withLock { $0 }
+    }
+
+    /// How it signs in at the real service, as that is online, and out again.
+    var access: DeviceAccess {
+        let now = { @Sendable [weak self] in self?.time ?? .distantPast }
+        let connection = ServiceConnection(host: MadeUpPasskey.host, now: now) {
+            [weak self] path, body, authorization async throws(Unreachable) in
+            guard let self else { throw Unreachable() }
+            let world = world
+            let send = { @Sendable () async throws(Unreachable) in
+                let url = world.service.onlineURL(at: world.time + world.serviceSkew)
+                return try await ServiceConnection(url: url, host: MadeUpPasskey.host).send(path, body, authorization)
+            }
+            do {
+                guard let line = line.withLock({ $0 }).line else { return try await send() }
+                return try await line(path, body, send)
+            } catch {
+                if !(error is Unreachable) { Issue.record(error, "A test's own step failed during a request") }
+                throw Unreachable()
+            }
+        }
+        return DeviceAccess(connection: connection, login: login, passkeys: world.passkeys, kind: kind ?? .mac)
+    }
+
+    /// Puts something in the way of every signed request and every step of signing in, or takes it away.
+    func onLine(_ newLine: Line?) {
+        line.withLock { $0 = HeldLine(line: newLine) }
+    }
+
+    /// Reads the login from its store again, as if Atrium had started again.
+    func forgetLogin() {
+        loginLock.withLock { $0 = DeviceLogin(store: loginStore) }
     }
 
     // MARK: - Typing
