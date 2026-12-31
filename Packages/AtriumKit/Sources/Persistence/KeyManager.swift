@@ -11,6 +11,7 @@ import Sealing
 /// - When keys arrive, it opens the rows that waited for them, in the background, in batches.
 /// - It makes the first key, on the first device.
 /// - It locks a copy of the keys with the recovery code (`KeyBackup`), and gets them back with it.
+/// - It settles the copies here with those on the sync service (`KeyCopies`). It never asks the service anything itself.
 ///
 /// It never deletes a key, and the database keeps every key it has had while Atrium runs, even if one
 /// disappears from the store.
@@ -23,6 +24,9 @@ public actor KeyManager {
 
     /// The keys the database has, oldest first.
     private var loaded: [StoredKey] = []
+    /// The copies on the sync service that this device couldn't check when it last looked. One may open a key that's missing
+    /// here.
+    private var uncheckedThere: [SignedKeyCopy] = []
     /// The pass that opens waiting rows, while one runs.
     private var opening: Task<Void, Never>?
     /// Whether another pass should run once this one ends, because more rows might now open.
@@ -57,13 +61,13 @@ public actor KeyManager {
     /// - Throws: `KeyManagerError.database` if the database can't be read.
     @discardableResult
     public func refresh() async throws(KeyManagerError) -> KeyState {
-        let backup = try await readBackup()
+        let copies = try await readCopies()
         let stored: [StoredKey]
         do {
             stored = try store.keys()
         } catch {
             let keys: KeyState.Keys = loaded.isEmpty ? .unreadable(error) : .present(loaded.map(\.key.id))
-            return KeyState(keys: keys, backup: Self.backupState(backup, for: loaded))
+            return KeyState(keys: keys, backup: backupState(copies))
         }
 
         let all = Self.ordered(loaded + stored)
@@ -77,7 +81,7 @@ public actor KeyManager {
             if arrived { openWaitingRows() }
         }
         let keys: KeyState.Keys = loaded.isEmpty ? .missing : .present(loaded.map(\.key.id))
-        return KeyState(keys: keys, backup: Self.backupState(backup, for: loaded))
+        return KeyState(keys: keys, backup: backupState(copies))
     }
 
     /// Makes the first content key, on the owner's first device, and stores it.
@@ -100,25 +104,34 @@ public actor KeyManager {
 
     // MARK: - The recovery code
 
-    /// Locks every key on this device with `code`, and saves the copy in place of the old one. Atrium calls it
-    /// only once the owner has checked that they wrote the code down, so a code nobody kept never works.
+    /// Locks every key on this device with `code`, and saves the copy. It replaces every other that this device knows, but one
+    /// that holds a key the new one lacks stays as well (`KeyCopies`).
+    ///
+    /// Atrium calls it only once the owner has checked that they wrote the code down, so a code nobody kept never works.
     ///
     /// - Throws: `KeyManagerError.noKeys` without a key, `.tooManyKeys` with more than a copy holds, and
     ///   `.database` if the copy can't be saved.
     @discardableResult
     public func saveRecoveryCode(_ code: RecoveryCode) async throws(KeyManagerError) -> KeyState {
         try await refresh()
+        guard !loaded.isEmpty, let keyring = keys.keyring else { throw .noKeys }
         let lockedKeys: LockedKeys
         do {
             lockedKeys = try LockedKeys.lock(loaded.map(\.key), with: code)
         } catch .invalidKeyCount(let count) {
-            throw count == 0 ? .noKeys : .tooManyKeys(count)
+            throw .tooManyKeys(count)
         } catch {
             throw .lockedKeys(error)
         }
-        let backup = KeyBackup(lockedKeys, madeAt: now())
+        let date = now()
         do {
-            try await database.write { try backup.save(in: $0) }
+            try await database.write { [uncheckedThere] db in
+                // The key for one of those on the service may have come since the last look. It replaces none that it still
+                // can't check: such a copy holds a key that this one lacks, or someone else wrote it.
+                let copies = try KeyCopies.read(from: db).settled(with: uncheckedThere, keyring: keyring).ours.all
+                let made = KeyBackup(lockedKeys, madeAt: date, replacing: copies)
+                try KeyCopies(copies + [made]).save(in: db)
+            }
         } catch {
             Log.data.error("Saving the locked copy of the keys failed: \(String(describing: error))")
             throw .database
@@ -127,23 +140,41 @@ public actor KeyManager {
         return try await refresh()
     }
 
-    /// Unlocks the locked copy on this device with `code`, and stores its keys on this device, and so in iCloud Keychain.
+    /// Unlocks one of this device's locked copies with `code`, or one of the sync service's, and stores the keys inside on this
+    /// device, and so in iCloud Keychain.
     ///
-    /// - Throws: `KeyManagerError.noBackup` if there's no locked copy on this device, `.lockedKeys` if it
-    ///   can't be read or `code` doesn't open it, and `.keyStore` if the keys can't be stored.
+    /// - Parameter there: What the service holds. This device can't check a signature before it has a key, so these are kept
+    ///   out of the database until the code has opened a copy.
+    /// - Throws: `KeyManagerError.noBackup` if there's no locked copy, `.lockedKeys` if none can be read or `code` opens
+    ///   none, and `.keyStore` if the keys can't be stored.
     @discardableResult
-    public func recover(with code: RecoveryCode) async throws(KeyManagerError) -> KeyState {
-        try await recover(with: code, from: requireBackup())
+    package func recover(
+        with code: RecoveryCode, orFrom there: [SignedKeyCopy] = []
+    ) async throws(KeyManagerError) -> KeyState {
+        let copies = try await readCopies().all + there.map(\.unproven)
+        let (opened, recovered) = try Self.unlock(copies, with: code)
+        // It's kept before its keys are. If storing them stops halfway, this device still knows that one is missing.
+        let copy = try await keep(opened, from: there, opening: recovered)
+        try store(recovered, from: copy)
+        try await refresh()
+        // Now there's a key to check the service's copies with. If saving one fails, the next look saves it.
+        _ = try? await settle(with: there)
+        return try await refresh()
     }
 
-    /// Unlocks `backup` with `code`, and stores its keys on this device, and so in iCloud Keychain. It's for a locked
-    /// copy from somewhere else, such as a backup file (`KeyBackup.read(fromBackupAt:)`). It doesn't save the copy.
+    /// Unlocks one of `backups` with `code`, and stores its keys on this device, and so in iCloud Keychain. It's for locked
+    /// copies from somewhere else, such as a backup file (`KeyBackup.read(fromBackupAt:)`). It doesn't save them.
     ///
-    /// - Throws: `KeyManagerError.lockedKeys` if the copy can't be read or `code` doesn't open it, and `.keyStore` if the
-    ///   keys can't be stored.
+    /// - Throws: `KeyManagerError.noBackup` if there are none, `.lockedKeys` if none can be read or `code` opens none, and
+    ///   `.keyStore` if the keys can't be stored.
     @discardableResult
-    public func recover(with code: RecoveryCode, from backup: KeyBackup) async throws(KeyManagerError) -> KeyState {
-        let recovered = try Self.unlock(backup, with: code)
+    public func recover(with code: RecoveryCode, from backups: [KeyBackup]) async throws(KeyManagerError) -> KeyState {
+        let (copy, recovered) = try Self.unlock(backups, with: code)
+        try store(recovered, from: copy)
+        return try await refresh()
+    }
+
+    private func store(_ recovered: [ContentKey], from backup: KeyBackup) throws(KeyManagerError) {
         // The copy doesn't say when its keys were made. Dates just before the code was made keep the copy's
         // order, so the key that sealed new values when the code was made still does.
         for (index, key) in recovered.enumerated() {
@@ -154,15 +185,87 @@ public actor KeyManager {
             }
         }
         Log.data.notice("Recovered \(recovered.count, privacy: .public) keys with the recovery code")
-        return try await refresh()
     }
 
-    /// Checks that `code` opens the locked copy, without changing anything.
+    /// Saves a copy that the owner's code has just opened with the keys inside it.
     ///
-    /// - Throws: `KeyManagerError.noBackup` if there's no locked copy, and `.lockedKeys` if it can't be read
-    ///   or `code` doesn't open it.
+    /// - Parameter there: What the service holds. Someone may have changed what stands beside a text there, so that counts only
+    ///   if one of the keys inside signed it.
+    /// - Returns: The copy with what's known about it.
+    private func keep(
+        _ copy: KeyBackup, from there: [SignedKeyCopy], opening keys: [ContentKey]
+    ) async throws(KeyManagerError) -> KeyBackup {
+        guard let current = keys.first else { return copy }
+        let date = now()
+        do {
+            let keyring = Keyring(current: current, previous: Array(keys.dropFirst()))
+            let signed = try there.filter { try $0.text == copy.text && $0.check(with: keyring) == .signedByOwner }
+            return try await database.write { db in
+                let ours = try KeyCopies.read(from: db).all
+                var known = (ours + signed.map(\.unproven)).filter { $0.text == copy.text }
+                // Nobody signed the date, so its keys count as new here. The oldest key seals what the owner types, and nobody
+                // else may choose that one.
+                if known.isEmpty { known = [KeyBackup(text: copy.text, madeAt: date)] }
+                try KeyCopies(ours + known).save(in: db)
+                return KeyCopies(known).all.first ?? copy
+            }
+        } catch {
+            Log.data.error("Saving the locked copy that the code opened failed: \(String(describing: error))")
+            throw .database
+        }
+    }
+
+    /// Checks that `code` opens a locked copy that still counts (`KeyCopies`), without changing anything.
+    ///
+    /// - Throws: `KeyManagerError.noBackup` if there's no locked copy, and `.lockedKeys` if none can be read
+    ///   or `code` opens none.
     public func check(_ code: RecoveryCode) async throws(KeyManagerError) {
-        _ = try Self.unlock(try await requireBackup(), with: code)
+        _ = try Self.unlock(try await readCopies().all, with: code)
+    }
+
+    // MARK: - The sync service's locked copies
+
+    /// Whether the code of one of these copies may open a key that isn't here. A new code can't replace that one. It counts the
+    /// copies on this device, and those that the service had when this device last looked.
+    package func mayNeedOlderCode() async throws(KeyManagerError) -> Bool {
+        let here = Set(loaded.map(\.key.id))
+        return try await (readCopies().all + uncheckedThere.map(\.unproven)).contains { copy in
+            switch copy.lockedKeys {
+            case .success(let copy): !here.isSuperset(of: copy.keyIDs)
+            case .failure(.unsupportedVersion): true
+            case .failure: false
+            }
+        }
+    }
+
+    /// Settles this device's locked copies with those on the sync service, `there`, as `KeyCopies` says. It saves what's new,
+    /// and counts those that the owner never signed. Without a key it does nothing, because it can't check or sign.
+    ///
+    /// - Returns: What the service has to change, if anything.
+    package func settle(with there: [SignedKeyCopy]) async throws(KeyManagerError) -> KeyCopyChange? {
+        guard let keyring = keys.keyring else { return nil }
+        let date = now()
+        do {
+            let settlement = try await database.write { db in
+                let ours = try KeyCopies.read(from: db)
+                let settlement = try ours.settled(with: there, keyring: keyring)
+                if settlement.ours != ours { try settlement.ours.save(in: db) }
+                for copy in settlement.refused {
+                    try RefusedChanges.record(
+                        KeyBackup.column, copy.unproven.time, of: KeyBackup.address, at: date, in: db)
+                }
+                // Nothing that SQLite reports changes with it (`SealedMirror.localChanges(in:)`).
+                if !settlement.refused.isEmpty { try db.notifyChanges(in: Table(SyncState.table)) }
+                return settlement
+            }
+            uncheckedThere = settlement.unchecked
+
+            guard !settlement.put.isEmpty || !settlement.remove.isEmpty else { return nil }
+            return KeyCopyChange(put: settlement.put, remove: settlement.remove)
+        } catch {
+            Log.data.error("Settling the locked copies of the keys failed: \(String(describing: error))")
+            throw .database
+        }
     }
 
     // MARK: - Rows that wait for a key
@@ -216,37 +319,43 @@ public actor KeyManager {
         return unique.sorted { ($0.madeAt, $0.key.id.rawValue) < ($1.madeAt, $1.key.id.rawValue) }
     }
 
-    /// How the locked copy stands against `keys`: whether it holds them all. It reads only the copy's key IDs,
-    /// which need no code. A copy whose IDs were changed doesn't open, which `check(_:)` shows.
-    static func backupState(_ backup: KeyBackup?, for keys: [StoredKey]) -> KeyState.Backup {
-        guard let backup else { return .none }
-        guard case .success(let lockedKeys) = backup.lockedKeys else { return .unreadable(madeAt: backup.madeAt) }
-        let held = Set(lockedKeys.keyIDs)
-        let complete = keys.allSatisfy { held.contains($0.key.id) }
-        return complete ? .complete(madeAt: backup.madeAt) : .incomplete(madeAt: backup.madeAt)
+    /// How the locked copies stand against this device's keys: whether each holds all that the device does, and the other way
+    /// round. It reads only their key IDs, which needs no code. A copy whose IDs were changed doesn't open, which `check(_:)`
+    /// shows.
+    private func backupState(_ copies: KeyCopies) -> KeyState.Backup {
+        guard let latest = copies.all.first else { return .none }
+        let held = copies.all.compactMap { try? $0.lockedKeys.get().keyIDs }
+        let here = Set(loaded.map(\.key.id))
+        if held.isEmpty { return .unreadable(madeAt: latest.madeAt) }
+        if !here.isSuperset(of: held.joined()) { return .missingKey(madeAt: latest.madeAt) }
+        guard held.allSatisfy(here.isSubset(of:)) else { return .incomplete(madeAt: latest.madeAt) }
+        return .complete(madeAt: latest.madeAt)
     }
 
-    /// The locked copy in the database, or `nil` if there's none yet.
-    private func readBackup() async throws(KeyManagerError) -> KeyBackup? {
+    private func readCopies() async throws(KeyManagerError) -> KeyCopies {
         do {
-            return try await database.read { try KeyBackup.read(from: $0) }
+            return try await database.read(KeyCopies.read)
         } catch {
-            Log.data.error("Reading the locked copy of the keys failed: \(String(describing: error))")
+            Log.data.error("Reading the locked copies of the keys failed: \(String(describing: error))")
             throw .database
         }
     }
 
-    private func requireBackup() async throws(KeyManagerError) -> KeyBackup {
-        guard let backup = try await readBackup() else { throw .noBackup }
-        return backup
-    }
-
-    private static func unlock(_ backup: KeyBackup, with code: RecoveryCode) throws(KeyManagerError) -> [ContentKey] {
-        do {
-            return try backup.lockedKeys.get().unlock(with: code)
-        } catch {
-            throw .lockedKeys(error)
+    /// Tries `code` on each copy, the later ones first, and gives the one that it opens with the keys inside.
+    private static func unlock(
+        _ copies: [KeyBackup], with code: RecoveryCode
+    ) throws(KeyManagerError) -> (KeyBackup, [ContentKey]) {
+        var failure = KeyManagerError.noBackup
+        // The service has one more than once, if more than one key signed it.
+        for copy in Dictionary(copies.map { ($0.text, $0) }, uniquingKeysWith: max).values.sorted(by: >) {
+            do {
+                return (copy, try copy.lockedKeys.get().unlock(with: code))
+            } catch {
+                // A wrong code says more to the owner than a copy that someone damaged on the service.
+                if failure == .noBackup || error == .wrongCode { failure = .lockedKeys(error) }
+            }
         }
+        throw failure
     }
 }
 
@@ -267,9 +376,12 @@ public struct KeyState: Equatable, Sendable {
         case none
         /// The locked copy holds every key on this device. `madeAt` is when its code was made.
         case complete(madeAt: Date)
-        /// The locked copy lacks a key this device has, such as a second key made by mistake. A new code would
-        /// lock a copy that holds them all.
+        /// The locked copy lacks a key this device has, such as a second key made by mistake. A new code would lock a copy that
+        /// holds them all.
         case incomplete(madeAt: Date)
+        /// The locked copy holds a key that isn't on this device: it hasn't arrived yet, or getting the keys back stopped
+        /// halfway. The code brings it back. A new code wouldn't cover it.
+        case missingKey(madeAt: Date)
         /// The locked copy can't be read: a newer Atrium made it, or it's damaged.
         case unreadable(madeAt: Date)
     }
@@ -295,7 +407,7 @@ public enum KeyManagerError: Error, Equatable, Sendable, CustomStringConvertible
     case noKeys
     /// There are more keys than one locked copy holds.
     case tooManyKeys(Int)
-    /// There's no locked copy of the keys on this device.
+    /// There's no locked copy of the keys.
     case noBackup
     /// The locked copy can't be read, or the code doesn't open it.
     case lockedKeys(LockedKeysError)
@@ -306,7 +418,7 @@ public enum KeyManagerError: Error, Equatable, Sendable, CustomStringConvertible
         case .database: "Atrium's database failed"
         case .noKeys: "there's no key to lock"
         case .tooManyKeys(let count): "\(count) keys are more than one locked copy holds"
-        case .noBackup: "there's no locked copy of the keys on this device"
+        case .noBackup: "there's no locked copy of the keys"
         case .lockedKeys(let error): "the locked copy of the keys: \(error)"
         }
     }

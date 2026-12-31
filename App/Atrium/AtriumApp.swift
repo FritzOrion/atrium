@@ -42,17 +42,20 @@ struct AtriumApp: App {
         // Screenshots use generic details, so they never show the owner's name.
         let owner = launch.usesGenericOwner ? .generic : OwnerConfig(bundle: .main)
         // A demo of sync comes with one of encryption, so neither touches the owner's keys, database or service.
-        let sync = SyncDemo(launchValue: launch.sync)
-        let encryption =
-            EncryptionDemo(launchValue: launch.encryption) ?? sync.map { $0 == .waiting ? .banner : .ready }
+        let syncDemo = SyncDemo(launchValue: launch.sync)
+        let encryptionDemo =
+            EncryptionDemo(launchValue: launch.encryption) ?? syncDemo.map { $0 == .waiting ? .banner : .ready }
         let database = SharedDatabase()
+        let sync: SyncModel? =
+            syncDemo.map { .demo($0) }
+            ?? (encryptionDemo == nil ? owner.syncHost.flatMap { .live(database: database, host: $0) } : nil)
         return AppModel(
             registry: AppModules.makeRegistry(),
             owner: owner,
             launch: launch,
-            encryption: encryption.map { .demo($0) } ?? .live(database: database),
-            sync: sync.map { .demo($0) }
-                ?? (encryption == nil ? owner.syncHost.flatMap { .live(database: database, host: $0) } : nil)
+            encryption: encryptionDemo.map { .demo($0) }
+                ?? .live(database: database, keyCopies: sync?.access?.keyCopies),
+            sync: sync
         )
     }
 }

@@ -57,6 +57,7 @@ build-ipad: gen ## Build for the iPad simulator
 # The import check fails the build when a target imports a module it doesn't declare, which keeps
 # feature modules from importing each other.
 test: ## Run the unit tests on the Mac
+	scripts/clear-test-databases.sh
 	cd Packages/AtriumKit && swift test --explicit-target-dependency-import-check error
 
 # Tests whose subject only exists on iOS, such as keeping Atrium's folders out of device backups. Like the
@@ -90,6 +91,7 @@ test-sync-service: ## Check the sync service's types and run its tests (needs No
 # `pnpm with-service` starts the real service beside the tests, on a free port, and stops it when they end.
 WITH_SERVICE := cd server/sync && pnpm install --frozen-lockfile && pnpm with-service
 test-sync: ## Test the sync engine against the sync service, with 40 random histories (SEEDS=1-400 runs 800)
+	scripts/clear-test-databases.sh
 	export ATRIUM_SYNC_SEEDS=$(SEEDS) && $(WITH_SERVICE) \
 		swift test --package-path "$(ATRIUMKIT)" --filter '^SyncTests\.'
 

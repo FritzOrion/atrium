@@ -48,7 +48,7 @@ public struct ContentKey: Sendable {
         key.withUnsafeBytes { Data($0) }
     }
 
-    /// The AES-256-GCM key for the body of the one backup whose header holds `salt` (`BackupHeader`).
+    /// The AES-256-GCM key that seals the body's key of the one backup whose header holds `salt` (`BackupHeader`).
     func backupKey(salt: Data) -> SymmetricKey {
         Self.derive(from: key, info: "Atrium backup v1", salt: salt, byteCount: 32)
     }

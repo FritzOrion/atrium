@@ -30,6 +30,13 @@ public struct EditTime: Comparable, Sendable {
         self.init(ticks: max(Self.ticks(of: now), replaced.map { $0.ticks + 1 } ?? 0), random: random)
     }
 
+    /// The first time in a millisecond, with no counter and no random digits. The locked copy of the keys is signed with one,
+    /// because it's dated by its millisecond alone. A number below 0 or over 13 digits gives the nearest one that fits.
+    public init(milliseconds: Int) {
+        ticks = UInt64(min(max(milliseconds, 0), 9_999_999_999_999)) * 1_000_000
+        random = 0
+    }
+
     /// Reads a time's text. Anything that `text` couldn't have produced gives `nil`.
     public init?(parsing text: String) {
         let parts = text.split(separator: "-")

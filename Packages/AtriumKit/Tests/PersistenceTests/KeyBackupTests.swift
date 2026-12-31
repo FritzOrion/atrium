@@ -5,7 +5,7 @@ import Testing
 
 @testable import Persistence
 
-@Suite("The locked copy of the keys in the database")
+@Suite("The locked copies of the keys in the database")
 struct KeyBackupTests {
     let database: any DatabaseWriter
 
@@ -13,45 +13,55 @@ struct KeyBackupTests {
         database = try MirrorFixture().database
     }
 
-    @Test("There's no copy until one is saved")
+    private func saved() throws -> KeyCopies {
+        try database.read(KeyCopies.read)
+    }
+
+    @Test("There's none until one is saved")
     func noneYet() throws {
-        #expect(try database.read { try KeyBackup.read(from: $0) } == nil)
+        #expect(try saved().all == [])
     }
 
-    @Test("A saved copy reads back, and a new one replaces it in the same row")
+    @Test("Saved copies read back with everything about them, the latest first, in place of those before")
     func saveAndReplace() throws {
-        let code = RecoveryCode.generate()
-        let first = KeyBackup(
-            try LockedKeys.lock([.generate()], with: code), madeAt: Date(timeIntervalSince1970: 1_800_000_000))
-        try database.write { try first.save(in: $0) }
-        #expect(try database.read { try KeyBackup.read(from: $0) } == first)
+        let first = KeyCopiesTests.mine
+        try database.write(KeyCopies([first]).save)
+        #expect(try saved().all == [first])
 
-        let second = KeyBackup(
-            try LockedKeys.lock([.generate(), .generate()], with: code),
-            madeAt: Date(timeIntervalSince1970: 1_800_000_500))
-        try database.write { try second.save(in: $0) }
-        #expect(try database.read { try KeyBackup.read(from: $0) } == second)
-        #expect(try database.read { try Int.fetchOne($0, sql: #"SELECT count(*) FROM "keyBackup""#) } == 1)
+        let copies = KeyCopies([KeyCopiesTests.next, KeyCopiesTests.other, KeyCopiesTests.newer])
+        #expect(copies.all == [KeyCopiesTests.other, KeyCopiesTests.next, KeyCopiesTests.newer])
+        for _ in 1...2 { try database.write(copies.save) }
+        #expect(try saved() == copies)
+        #expect(try saved().all.map(\.replaces) == [[], [first.id], []])
     }
 
-    @Test("Saving updates the row in place, so a sync would see an edit, never a delete")
-    func upsert() throws {
-        // `INSERT OR REPLACE` would delete the row and insert a new one, with a new rowid.
-        let rowid = #"SELECT rowid FROM "keyBackup""#
-        let first = KeyBackup(text: "hqr1.0123abcd.AAAA", madeAt: Date(timeIntervalSince1970: 1))
-        try database.write { try first.save(in: $0) }
-        let before = try database.read { try Int64.fetchOne($0, sql: rowid) }
-        let second = KeyBackup(text: "hqr1.4567cdef.BBBB", madeAt: Date(timeIntervalSince1970: 2))
-        try database.write { try second.save(in: $0) }
-        #expect(try database.read { try Int64.fetchOne($0, sql: rowid) } == before)
-        #expect(try database.read { try KeyBackup.read(from: $0) } == second)
+    @Test("Its date is a whole millisecond, also if the database holds a fraction from before copies were signed")
+    func wholeMilliseconds() throws {
+        let text = "hqr1.0123abcd.AAAA"
+        for (seconds, milliseconds) in [
+            (1_800_000_000.123_4, 1_800_000_000_123), (1_800_000_000.123_6, 1_800_000_000_124), (-5, 0),
+            (1e11, 9_999_999_999_999),
+        ] {
+            try database.write { db in
+                try db.execute(
+                    sql: #"INSERT OR REPLACE INTO "keyBackup" ("id", "lockedKeys", "madeAt") VALUES ('b0c0', ?, ?)"#,
+                    arguments: [text, seconds])
+            }
+            let read = try #require(try saved().all.first)
+            #expect(read.milliseconds == milliseconds)
+            // Every way there gives the same number: the date, another save, and the edit time that's signed.
+            #expect(KeyBackup(text: text, madeAt: read.madeAt) == read)
+            try database.write(KeyCopies([read]).save)
+            #expect(try saved().all == [read])
+            #expect(read.time.date == read.madeAt)
+            try database.write { try KeyCopies([]).save(in: $0) }
+        }
     }
 
     @Test("A copy Atrium can't read still reads back, so Atrium can tell it's there")
     func unreadable() throws {
-        let backup = KeyBackup(text: "hqr2.0123abcd.AAAA", madeAt: Date(timeIntervalSince1970: 1))
-        try database.write { try backup.save(in: $0) }
-        let read = try #require(try database.read { try KeyBackup.read(from: $0) })
+        try database.write(KeyCopies([KeyBackup(text: "hqr2.0123abcd.AAAA", milliseconds: 1)]).save)
+        let read = try #require(try saved().all.first)
         #expect(read.lockedKeys == .failure(.unsupportedVersion("hqr2")))
     }
 
@@ -63,9 +73,8 @@ struct KeyBackupTests {
             #expect(try db.primaryKey("keyBackup").columns == ["id"])
             #expect(try db.indexes(on: "keyBackup").allSatisfy { !$0.isUnique || $0.origin == .primaryKeyConstraint })
             let columns = try db.columns(in: "keyBackup")
-            #expect(columns.map(\.name) == ["id", "lockedKeys", "madeAt"])
+            #expect(columns.map(\.name) == ["id", "lockedKeys", "madeAt", "replaces"])
             #expect(columns.filter { $0.name != "id" }.allSatisfy { $0.isNotNull && $0.defaultValueSQL != nil })
         }
-        #expect(UUID(uuidString: KeyBackup.rowID)?.uuidString.lowercased() == KeyBackup.rowID)
     }
 }

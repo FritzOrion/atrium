@@ -54,6 +54,8 @@ public final class InMemoryKeyStore: KeyStore {
         var keys: [StoredKey]
         var readFailure: KeyStoreError?
         var addFailure: KeyStoreError?
+        /// How many keys it still takes before `addFailure`.
+        var addsLeft = 0
     }
 
     /// - Parameters:
@@ -71,7 +73,7 @@ public final class InMemoryKeyStore: KeyStore {
 
     public func add(_ key: ContentKey, madeAt: Date) throws(KeyStoreError) {
         let failure = state.withLock { state -> KeyStoreError? in
-            if let failure = state.addFailure ?? state.readFailure { return failure }
+            if state.addsLeft > 0 { state.addsLeft -= 1 } else if let failure = state.addFailure { return failure }
             if !state.keys.contains(where: { $0.key == key }) {
                 state.keys.append(StoredKey(key: key, madeAt: madeAt))
             }
@@ -95,7 +97,12 @@ public final class InMemoryKeyStore: KeyStore {
     }
 
     /// Makes adding a key fail with `failure`, while reading still works, or work again with `nil`.
-    public func failWhenAdding(with failure: KeyStoreError?) {
-        state.withLock { $0.addFailure = failure }
+    ///
+    /// - Parameter count: How many keys it still takes first.
+    public func failWhenAdding(with failure: KeyStoreError?, after count: Int = 0) {
+        state.withLock {
+            $0.addFailure = failure
+            $0.addsLeft = count
+        }
     }
 }

@@ -954,6 +954,7 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D25** | Legible and smooth glass (spike C3) | **Keep glass on the chrome and smoked cards on the content.** Secondary text on glass uses the on-fill shade. Surfaces cast no shadow: it barely showed, yet it nearly doubled the system's time to draw a scroll's slowest frames. No view takes the `.shadow` modifier, which shadows each layer inside it; the primary button's glow is a shadow of its fill alone. `make contrast` and `make hitches` keep both measured | [0022](decisions/0022-legible-and-smooth-glass.md) |
 | **D26** | The app's name (22 Dec 2026) | **Atrium,** everywhere except inside the encryption format, whose labels stay as they were tested | [0023](decisions/0023-rename-to-atrium.md) |
 | **D27** | Where personal data syncs (25 Dec 2026) | **Our own service on Cloudflare D1, behind a passkey, with a daily backup at Backblaze B2.** Everything is encrypted on the device first. The trash is emptied only by hand, the service uses the owner's domain, and paid hosting starts when real data goes in | [0024](decisions/0024-sync-through-cloudflare-d1.md) |
+| **D28** | Signing in to sync (29 Dec 2026) | **A passkey lets a device in once. Then a key that never leaves the device signs every request.** A setup code from the owner's Mac makes the first passkey. Any device can remove another | [0025](decisions/0025-signing-in-to-the-sync-service.md) |
 
 ---
 

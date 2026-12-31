@@ -39,6 +39,6 @@ export class DeviceKey {
 
   /** Signs the device in without a passkey, straight in the database, for tests that aren't about signing in. */
   async add(login: D1Database, signedInAt: number, seenAt = signedInAt): Promise<void> {
-    await login.prepare('INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL)').bind(this.id, 'mac', this.key, signedInAt, seenAt).run()
+    await login.prepare('INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL, NULL)').bind(this.id, 'mac', this.key, signedInAt, seenAt).run()
   }
 }

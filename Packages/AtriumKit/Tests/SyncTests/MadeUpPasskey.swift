@@ -52,27 +52,34 @@ struct MadeUpPasskey: Sendable {
     }
 }
 
-/// The owner's iCloud Keychain, with the sheet that asks for the passkey in it.
+/// The owner's iCloud Keychain, with the sheet that asks for a passkey in it.
 final class MadeUpPasskeys: Passkeys {
     private struct State {
-        var passkey: MadeUpPasskey?
+        /// One for each account. A new one takes the place of the last.
+        var held: [Data: MadeUpPasskey] = [:]
         var problem: PasskeyProblem?
         var count = 0
     }
 
-    private nonisolated let state = Mutex(State())
+    private nonisolated let state: Mutex<State>
     /// What happens while the sheet is open.
     var whileOpen: (@MainActor () -> Void)?
 
-    nonisolated init() {}
+    nonisolated init(holding passkeys: [MadeUpPasskey] = []) {
+        state = Mutex(State(held: Dictionary(uniqueKeysWithValues: passkeys.map { ($0.id, $0) })))
+    }
 
     /// How often the owner had a sheet to answer.
     nonisolated var count: Int { state.withLock { $0.count } }
 
-    /// The passkey that iCloud Keychain holds, or `nil` if the owner lost it.
-    nonisolated var passkey: MadeUpPasskey? {
-        get { state.withLock { $0.passkey } }
-        set { state.withLock { $0.passkey = newValue } }
+    /// The passkey with this ID, unless iCloud Keychain doesn't hold it.
+    nonisolated subscript(id: Data) -> MadeUpPasskey? {
+        state.withLock { $0.held.values.first { $0.id == id } }
+    }
+
+    /// The owner deletes them all in the Passwords app.
+    nonisolated func empty() {
+        state.withLock { $0.held = [:] }
     }
 
     /// Makes every sheet end this way, or work again with `nil`.
@@ -80,16 +87,16 @@ final class MadeUpPasskeys: Passkeys {
         state.withLock { $0.problem = problem }
     }
 
-    func make(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
         try show()
         let passkey = MadeUpPasskey()
-        self.passkey = passkey
+        state.withLock { $0.held[user] = passkey }
         return passkey.made(signing: challenge)
     }
 
-    func use(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
         try show()
-        guard let used = try? passkey?.used(signing: challenge) else { throw .failed }
+        guard let used = try? self[passkey]?.used(signing: challenge) else { throw .failed }
         return used
     }
 
@@ -97,5 +104,40 @@ final class MadeUpPasskeys: Passkeys {
         state.withLock { $0.count += 1 }
         whileOpen?()
         if let problem = state.withLock({ $0.problem }) { throw problem }
+    }
+}
+
+/// The first time that the owner has a sheet to answer, something else happens before they do.
+struct SlowSheet: Passkeys {
+    let passkeys: MadeUpPasskeys
+    let meanwhile: @MainActor @Sendable () async -> Void
+    private let sheets = Counter()
+
+    nonisolated init(passkeys: MadeUpPasskeys, meanwhile: @escaping @MainActor @Sendable () async -> Void) {
+        (self.passkeys, self.meanwhile) = (passkeys, meanwhile)
+    }
+
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
+        if sheets.next() == 1 { await meanwhile() }
+        return try await passkeys.make(for: host, user: user, signing: challenge)
+    }
+
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
+        if sheets.next() == 1 { await meanwhile() }
+        return try await passkeys.use(passkey, for: host, signing: challenge)
+    }
+}
+
+/// A device with one passkey, which it uses whichever the service asks for.
+struct Thief: Passkeys {
+    let passkey: MadeUpPasskey
+
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
+        throw .failed
+    }
+
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
+        guard let used = try? self.passkey.used(signing: challenge) else { throw .failed }
+        return used
     }
 }

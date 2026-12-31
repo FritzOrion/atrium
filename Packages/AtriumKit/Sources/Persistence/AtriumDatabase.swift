@@ -77,8 +77,8 @@ public enum AtriumDatabase {
                     """
             )
         }
-        // The locked copy of the keys (`KeyBackup`): one row, which will sync as it is, because the recovery code
-        // has locked it already. Its shape follows the rules for synced tables, except that it has no trash.
+        // The locked copies of the keys (`KeyCopies`), usually one. They go to the sync service as they are, because a recovery
+        // code has locked them already. Its shape follows the rules for synced tables, except that it has no trash.
         migrator.registerMigration("Persistence: create keyBackup") { db in
             try db.execute(
                 sql: """
@@ -161,6 +161,10 @@ public enum AtriumDatabase {
         // The kept texts that the owner has seen here, so Today doesn't tell them again.
         migrator.registerMigration("Persistence: add seenKept to syncState") { db in
             try db.execute(sql: #"ALTER TABLE "syncState" ADD COLUMN "seenKept" TEXT NOT NULL DEFAULT ''"#)
+        }
+        // The copies that a copy's code was made to replace (`KeyBackup.replaces`). From then on, there can be several rows.
+        migrator.registerMigration("Persistence: add replaces to keyBackup") { db in
+            try db.execute(sql: #"ALTER TABLE "keyBackup" ADD COLUMN "replaces" TEXT NOT NULL DEFAULT ''"#)
         }
         return migrator
     }

@@ -2,15 +2,20 @@ import AuthenticationServices
 import Core
 import Foundation
 
-/// The owner's passkey for the sync service, which iCloud Keychain brings to each of their devices. Apple's sheet asks for it
-/// in the app (`ApplePasskeys`). Tests make one up.
+/// The owner's passkeys for the sync service, which iCloud Keychain brings to each of their devices. Apple's sheet asks for them
+/// in the app (`ApplePasskeys`). Tests make them up.
+///
+/// The service takes one passkey, the last that it heard of, and says which one that is. iCloud Keychain keeps them all.
 @MainActor
 protocol Passkeys: Sendable {
-    /// Makes the passkey for `host`, which signs `challenge`.
-    func make(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey
+    /// Makes a passkey for `host`, which signs `challenge`.
+    ///
+    /// - Parameter user: The passkey's account. A new passkey takes the place of the one that the same account had, and the
+    ///   service may never hear of the new one. So each passkey gets an account of its own.
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey
 
-    /// Signs `challenge` with the passkey for `host`.
-    func use(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey
+    /// Signs `challenge` with the passkey for `host` that has this ID, and with no other.
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey
 }
 
 enum PasskeyProblem: Error {
@@ -41,15 +46,12 @@ struct UsedPasskey: Encodable, Sendable {
 /// Apple's own sheet. The build must name the service's host as an associated domain (`Config/Atrium.xcconfig`), and the
 /// host must name the app, or the sheet fails.
 struct ApplePasskeys: Passkeys {
-    /// The passkey's account, which the sheet shows.
+    /// What the sheet calls every passkey.
     private static let name = "Atrium"
-    /// It's always the same, so a new passkey takes the place of the last one in iCloud Keychain. The owner has only one that
-    /// counts, and couldn't tell two apart.
-    private static let userID = Data("atrium-owner".utf8)
 
-    func make(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: host)
-            .createCredentialRegistrationRequest(challenge: challenge, name: Self.name, userID: Self.userID)
+            .createCredentialRegistrationRequest(challenge: challenge, name: Self.name, userID: user)
         request.userVerificationPreference = .required
         request.attestationPreference = .none
         let made = try await Sheet.show(request) as? ASAuthorizationPlatformPublicKeyCredentialRegistration
@@ -57,9 +59,10 @@ struct ApplePasskeys: Passkeys {
         return MadePasskey(id: made.credentialID, clientData: made.rawClientDataJSON, attestation: attestation)
     }
 
-    func use(for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: host)
             .createCredentialAssertionRequest(challenge: challenge)
+        request.allowedCredentials = [ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: passkey)]
         request.userVerificationPreference = .required
         let used = try await Sheet.show(request) as? ASAuthorizationPlatformPublicKeyCredentialAssertion
         guard let used else { throw .failed }

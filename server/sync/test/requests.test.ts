@@ -226,7 +226,7 @@ describe('without its host and its app', () => {
     t.mock.method(console, 'log', () => {})
     const file = '/.well-known/apple-app-site-association'
     const status = async (settings: object) =>
-      (await answer(new Request(new URL(file, service.url)), { DB: service.db, LOGIN: service.login, ...settings }, Date.now())).status
+      (await answer(new Request(new URL(file, service.url)), { DB: service.db, LOGIN: service.login, ...settings }, Date.now)).status
     const { ATRIUM_SYNC_HOST, ATRIUM_APP_ID } = SETTINGS
     assert.equal(await status(SETTINGS), 200)
     for (const host of [undefined, '', 'https://sync.example.com', 'sync.example.com/', 'localhost', 'SYNC.example.com']) {

@@ -59,6 +59,11 @@ struct LocalService: Sendable {
         try await step("forge", JSONEncoder().encode(rows))
     }
 
+    /// Writes these locked copies of the keys in place of what's there, as someone who took over the service could.
+    func writeKeyCopies(_ copies: SignedKeyCopy...) async throws {
+        try await step("keyCopies", JSONEncoder().encode(copies))
+    }
+
     /// Runs the job that the service runs every day.
     func runDailyJob(at time: Date) async throws {
         try await step("daily/\(time.milliseconds)")

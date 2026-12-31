@@ -41,11 +41,14 @@ public enum EncryptionDemo: String, CaseIterable, Sendable {
 
 extension EncryptionModel {
     /// The app's model: the keys of `database`, from iCloud Keychain.
-    public static func live(database: SharedDatabase) -> EncryptionModel {
+    ///
+    /// - Parameter keyCopies: The sync service's locked copy of the keys, or `nil` in a build that has no service.
+    public static func live(database: SharedDatabase, keyCopies: KeyCopyService?) -> EncryptionModel {
         EncryptionModel(
             open: { try await keyManager(for: database, store: KeychainKeyStore()) },
             memory: .stored(in: .standard),
-            ownerCheck: DeviceOwnerCheck()
+            ownerCheck: DeviceOwnerCheck(),
+            keyCopies: keyCopies
         )
     }
 

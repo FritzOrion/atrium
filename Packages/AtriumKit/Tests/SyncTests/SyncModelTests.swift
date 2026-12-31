@@ -36,6 +36,32 @@ struct SyncTimingTests {
         #expect(Set(fixture.syncs) == [0, 5, 10, 40, 1040])
     }
 
+    @Test("What else happens after a sync happens only after a good one, and holds up no other")
+    func afterSync() async throws {
+        var runs = 0
+        var held: CheckedContinuation<Void, Never>?
+        model.afterSync = {
+            runs += 1
+            if runs == 1 { await withCheckedContinuation { held = $0 } }
+        }
+        try await fixture.start()
+        try await until("the first sync is over") { held != nil }
+        #expect(model.status == .upToDate)
+        try await fixture.wait(5)
+        #expect(Set(fixture.syncs) == [0, 5])
+        try await until("the second sync is over") { runs == 2 }
+        held?.resume()
+
+        fixture.service.set { $0.problem = .cantConnect }
+        try await fixture.wait(5)
+        try await fixture.wait(2)
+        #expect(runs == 2)
+        fixture.service.set { $0.problem = nil }
+        try await fixture.wait(2)
+        try await until("there's a good one again") { runs == 3 }
+        #expect(model.status == .upToDate)
+    }
+
     @Test("What the owner types goes a second after they stop, and after 5 seconds if they don't")
     func typing() async throws {
         try await fixture.start()

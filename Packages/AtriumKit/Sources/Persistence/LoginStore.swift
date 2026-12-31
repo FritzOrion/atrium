@@ -18,7 +18,7 @@ package protocol LoginStore: Sendable {
 struct StoredLogin: Codable {
     /// Why the device is signed out, or `nil` while it's signed in.
     private let signedOut: SignedOut?
-    /// The handle of the key that it signs with, or tried to sign in with.
+    /// The handle of the key that it signs with, or tried to get in with.
     private let key: Data?
 
     init(_ login: Login) {
@@ -28,12 +28,15 @@ struct StoredLogin: Codable {
         }
     }
 
-    /// - Parameter read: Gets a key back from its handle.
+    /// The login, with `read` to get its key back from the handle. A device whose key can't be used here has to sign in anew,
+    /// so it counts as one that never did.
+    ///
     /// - Returns: `nil` if this isn't a login that Atrium wrote.
-    func login(_ read: (Data) throws -> DeviceKey) throws -> Login? {
-        let key = try key.map(read)
-        if let signedOut { return .signedOut(signedOut, tried: key) }
-        return key.map { .signedIn($0) }
+    func login(_ read: (Data) throws -> DeviceKey) -> Login? {
+        let usable = key.flatMap { try? read($0) }
+        if let signedOut { return .signedOut(signedOut, tried: usable) }
+        guard key != nil else { return nil }
+        return usable.map { .signedIn($0) } ?? .signedOut(.neverSignedIn, tried: nil)
     }
 }
 
@@ -75,5 +78,10 @@ package final class InMemoryLoginStore: LoginStore {
     /// Makes every read and write fail with `failure`, or work again with `nil`.
     package func fail(with failure: KeyStoreError?) {
         state.withLock { $0.failure = failure }
+    }
+
+    /// Puts something there that Atrium never wrote.
+    package func damage() {
+        state.withLock { $0.stored = Data("noise".utf8) }
     }
 }

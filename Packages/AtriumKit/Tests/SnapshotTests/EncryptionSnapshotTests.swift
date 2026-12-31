@@ -101,10 +101,10 @@ struct EncryptionSnapshotTests {
         assertAtriumSnapshot(NoticeSheet(), variant: variant, named: variant.rawValue)
     }
 
-    /// The longest title, and the one that's a danger. The others are laid out the same way.
+    /// The longest one, and the one that's a danger. The others are laid out the same way.
     @Test("Today's notices at a large accessibility text size")
     func noticesLargeText() {
-        let notices = NoticeSheet(notices: [.newRecoveryCodeNeeded, .databaseFailed])
+        let notices = NoticeSheet(notices: [.keyMissing, .databaseFailed])
         assertAtriumSnapshot(notices, named: "notices", textSize: .accessibility3)
     }
 

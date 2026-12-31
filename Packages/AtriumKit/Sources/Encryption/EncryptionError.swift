@@ -9,10 +9,28 @@ public enum EncryptionError: Error, Equatable, Sendable {
     case groupsDontMatch([Int])
     /// The keys or their locked copy couldn't be used.
     case keys(KeyManagerError)
+    /// There's no locked copy on this device to try, and the sync service couldn't be asked for its own.
+    case service(KeyCopyProblem)
+    /// The code opens no locked copy on this device. The sync service may hold one that it opens, and couldn't be asked.
+    case notOpenedHere(KeyCopyProblem)
+    /// The code opened a locked copy, but not of the key that's missing on this device.
+    case keyStillMissing
     /// Atrium hasn't opened its database yet.
     case notReady
     /// Another step is under way.
     case busy
+
+    /// What to say when no locked copy opened.
+    ///
+    /// - Parameter problem: Why the sync service's copies couldn't be tried, if they couldn't.
+    init(_ error: KeyManagerError, notAsked problem: KeyCopyProblem?) {
+        self =
+            switch (error, problem) {
+            case (.noBackup, let problem?), (.lockedKeys(.malformed), let problem?): .service(problem)
+            case (.lockedKeys(.wrongCode), let problem?): .notOpenedHere(problem)
+            default: .keys(error)
+            }
+    }
 
     /// What went wrong and what to do, for the owner.
     public var message: String {
@@ -29,8 +47,32 @@ public enum EncryptionError: Error, Equatable, Sendable {
             Self.mismatch(groups)
         case .keys(let error):
             Self.message(for: error)
+        case .service(.cantConnect):
+            "Atrium needs a connection to get the locked copy of your key. Connect this device to the internet, then try "
+                + "again."
+        case .service(.clockWrong):
+            "This device's clock is wrong, so Atrium can't get the locked copy of your key. Set the right time, then try "
+                + "again."
+        case .service(.signedOut):
+            "Sign in to sync on this device first. Then Atrium can get the locked copy of your key."
+        case .service(.failed):
+            "Atrium couldn't get the locked copy of your key from the sync service. Try again later."
+        case .notOpenedHere(let problem):
+            "This code doesn't open your key on this device. If you made it on another one, "
+                + Self.beforeTryingAgain(problem)
+        case .keyStillMissing:
+            "This code works, but it doesn't cover the key that's missing here. If you have an older code, try that one."
         case .notReady, .busy:
             "Atrium is still busy. Try again in a moment."
+        }
+    }
+
+    private static func beforeTryingAgain(_ problem: KeyCopyProblem) -> String {
+        switch problem {
+        case .cantConnect: "connect to the internet, then try again."
+        case .clockWrong: "set the right time here, then try again."
+        case .signedOut: "sign in to sync here, then try again."
+        case .failed: "try again later, because Atrium couldn't ask the sync service about it."
         }
     }
 

@@ -15,7 +15,7 @@ export type TestEnv = { ATRIUM_LOCAL_ONLY?: string; LOGIN: D1Database; [database
 type StoredRow = { table: string; id: string; column: string; time: string; value: string | null; signature: string }
 
 const TABLES = ['meta', 'rows', 'fields', 'kept', 'pushes']
-const LOGIN_TABLES = ['setupCodes', 'passkey', 'devices', 'keyCopy']
+const LOGIN_TABLES = ['setupCodes', 'passkey', 'devices', 'keyCopies']
 const RANDOM_ID = 'lower(hex(randomblob(16)))'
 
 const STEPS: Record<string, (db: D1Database, request: Request, login: D1Database) => Promise<unknown>> = {
@@ -28,6 +28,14 @@ const STEPS: Record<string, (db: D1Database, request: Request, login: D1Database
   code: async (_, request, login) => {
     const { hash, until } = await request.json<{ hash: string; until: number }>()
     await login.prepare('INSERT INTO setupCodes VALUES (?, ?, NULL)').bind(hash, until).run()
+  },
+  /** Writes these locked copies in place of what's there, as someone who took over the login's database could. */
+  keyCopies: async (_, request, login) => {
+    const copies = await request.json<{ text: string; madeAt: number; replaces: string; signature: string }[]>()
+    await run(login, 'DELETE FROM keyCopies')
+    for (const { text, madeAt, replaces, signature } of copies) {
+      await login.prepare('INSERT INTO keyCopies VALUES (?, ?, ?, ?)').bind(text, madeAt, replaces, signature).run()
+    }
   },
   copy: (db) => run(db, ...TABLES.flatMap((table) => [`DROP TABLE IF EXISTS copied_${table}`, `CREATE TABLE copied_${table} AS SELECT * FROM ${table}`])),
   /** Goes back in time to the copy, as Cloudflare's own rewind does. Nothing tells the service. */
@@ -74,10 +82,10 @@ export default {
     const [db, login] = [env[`DB${Number(database)}`], env[`LOGIN${Number(database)}`]]
     if (!isOnThisMac(request, env) || !db || !login) return new Response('Not found', { status: 404 })
     if (kind === 'broken') return BROKEN[what]!(request, database)
-    if (kind === 'test' && what === 'daily') return Response.json((await daily({ DB: db, LOGIN: env.LOGIN }, Number(rest[0]))) ?? {})
+    if (kind === 'test' && what === 'daily') return Response.json((await daily({ DB: db, LOGIN: login }, Number(rest[0]))) ?? {})
     if (kind === 'test') return Response.json((await STEPS[what]!(db, request, login)) ?? {})
-    if (kind === 'online') return answer(new Request(`${origin}/${rest.join('/')}`, request), { DB: db, LOGIN: login, ...SETTINGS }, Number(what))
-    return answerAnyone(new Request(`${origin}/${[what, ...rest].join('/')}`, request), { DB: db, LOGIN: env.LOGIN }, Number(kind))
+    if (kind === 'online') return answer(new Request(`${origin}/${rest.join('/')}`, request), { DB: db, LOGIN: login, ...SETTINGS }, () => Number(what))
+    return answerAnyone(new Request(`${origin}/${[what, ...rest].join('/')}`, request), { DB: db, LOGIN: env.LOGIN }, () => Number(kind))
   },
 } satisfies ExportedHandler<TestEnv>
 

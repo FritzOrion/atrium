@@ -37,7 +37,7 @@ struct SignedOutModelTests {
         #expect(model.unsentCount == 1)
         #expect(model.status == .signedOut(.neverSignedIn))
 
-        try login.signIn(with: .newInMemory())
+        try login.signIn(with: login.keyToTry())
         #expect(model.status == .sending(1))
         try await until("the note left") { model.status == .upToDate }
         #expect(try await fixture.device.waiting() == 0)
@@ -46,7 +46,7 @@ struct SignedOutModelTests {
 
     @Test("Removed while it runs, it stops, says so after a restart too, and goes on once it's in again")
     func removed() async throws {
-        try login.signIn(with: .newInMemory())
+        try login.signIn(with: login.keyToTry())
         try await fixture.start()
         #expect(model.status == .upToDate)
         // Until then, that request could still be on its way when another one hears that the device is out.
@@ -65,26 +65,26 @@ struct SignedOutModelTests {
         #expect(fixture.requestCount == requests)
 
         fixture.service.set { $0.problem = nil }
-        try login.signIn(with: .newInMemory())
+        try login.signIn(with: login.keyToTry())
         try await until("the note left") { model.status == .upToDate && model.unsentCount == 0 }
     }
 
     @Test("Signing in syncs at once, though nobody asks for it and nothing is unsent")
     func syncsAtOnce() async throws {
-        let key = DeviceKey.newInMemory()
+        let key = try login.keyToTry()
         try login.signIn(with: key)
         try await fixture.start()
-        login.signOut(key)
+        login.signOut(key, .removed)
         #expect(model.status == .signedOut(.removed))
         try await until("no sync is due") { fixture.time.nextWake == nil }
-        try login.signIn(with: .newInMemory())
+        try login.signIn(with: login.keyToTry())
         #expect(model.status == .checking)
         try await until("it's up to date") { model.status == .upToDate }
     }
 
     @Test("Signing out lets go of whoever waits for a sync, such as iOS, though a request is still on its way")
     func whileWaiting() async throws {
-        let key = DeviceKey.newInMemory()
+        let key = try login.keyToTry()
         try login.signIn(with: key)
         try await fixture.start()
         try await until("the kept texts are read") { model.kept != nil }
@@ -97,7 +97,7 @@ struct SignedOutModelTests {
         }
         try await until("the sync is under way") { fixture.count(of: .page) > before }
         #expect(!isLetGo)
-        login.signOut(key)
+        login.signOut(key, .removed)
         try await until("whoever waited is let go") { isLetGo }
         #expect(model.status == .signedOut(.removed))
         await model.syncInBackground()
@@ -108,7 +108,7 @@ struct SignedOutModelTests {
         let fixture = try ModelFixture(hasKey: false, signingInAs: .iphone)
         await fixture.model.start()
         #expect(fixture.model.status == .signedOut(.neverSignedIn))
-        try fixture.device.login.signIn(with: .newInMemory())
+        try fixture.device.login.signIn(with: fixture.device.login.keyToTry())
         #expect(fixture.model.status == .waitingForKey)
         #expect(fixture.requestCount == 0)
     }

@@ -72,6 +72,9 @@ public final class SyncModel {
     /// The kept texts removed here. A reading that began before a removal would bring one back.
     @ObservationIgnored private var removed: Set<KeptKey> = []
 
+    /// What else to do once a sync has ended well, because the service is there then. The app sets it (`AppModel`).
+    @ObservationIgnored public var afterSync: (@MainActor () async -> Void)?
+
     /// How many syncs couldn't reach the service since Atrium opened. Only the sync test app's script asks.
     @ObservationIgnored package private(set) var failedConnections = 0
 
@@ -319,7 +322,10 @@ public final class SyncModel {
         if outcome == .stopped(.cantConnect) { failedConnections += 1 }
         plan()
         endWaiting()
-        if outcome == .done { await readKeptIfNeeded() }
+        if outcome == .done {
+            await readKeptIfNeeded()
+            await afterSync?()
+        }
     }
 
     /// Lets go of those who wait for a sync, unless one is still to begin.

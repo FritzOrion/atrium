@@ -87,6 +87,7 @@ struct SignInCases {
         } else {
             await #expect(throws: SignInProblem.cantConnect) { try await getIn() }
             #expect(device.login.signedOut == .neverSignedIn)
+            world.wait(1)
             if loss == .answersAndRestart { device.forgetLogin() }
             try await getIn()
         }
@@ -105,6 +106,315 @@ struct SignInCases {
         _ = try await self.device(.ipad)
     }
 
+    @Test(
+        "A setup code replaces the passkey though the answer to a sign-in with it was lost before",
+        arguments: [true, false])
+    func codeAfterLostSignIn(isIn: Bool) async throws {
+        _ = try await mac()
+        let phone = try world.device(signingInAs: .iphone)
+        phone.onLine { path, _, send in
+            guard path == "v1/sign-in" else { return try await send() }
+            if isIn { _ = try await send() }
+            throw Device.Unreachable()
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.signIn() }
+        phone.onLine(nil)
+
+        let old = try await phone.passkeyThatCounts()
+        try await phone.access.setUp(with: world.service.addCode(until: world.time + hour))
+        #expect(phone.login.signedOut == nil)
+        #expect(try await phone.access.devices().map(\.kind) == [.mac, .iphone])
+        try await expectReplaced(old)
+    }
+
+    /// An iPhone that's in with the Mac's passkey, though it never heard so.
+    func phoneThatNeverHeard() async throws -> Device {
+        _ = try await mac()
+        let phone = try world.device(signingInAs: .iphone)
+        phone.onLine { path, _, send in
+            let reply = try await send()
+            if path == "v1/sign-in" { throw Device.Unreachable() }
+            return reply
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.signIn() }
+        phone.onLine(nil)
+        return phone
+    }
+
+    /// Checks that the passkeys in iCloud Keychain get a device in, and that the service no longer takes `old`.
+    func expectReplaced(_ old: MadeUpPasskey) async throws {
+        _ = try await device(.ipad)
+        let thief = try world.device(signingInAs: .mac)
+        await #expect(throws: SignInProblem.wrongPasskey) {
+            try await thief.access(with: Thief(passkey: old)).signIn()
+        }
+    }
+
+    @Test("A setup code whose challenge ended while the sheet was up isn't done, though the device was in already")
+    func codeTooLate() async throws {
+        let phone = try await phoneThatNeverHeard()
+        let old = try await phone.passkeyThatCounts()
+        let sheets = Counter()
+        await MainActor.run {
+            world.passkeys.whileOpen = { [world] in if sheets.next() == 1 { world.wait(6 * minute) } }
+        }
+        try await phone.access.setUp(with: world.service.addCode(until: world.time + hour))
+        #expect(sheets.value == 2)
+        try await expectReplaced(old)
+    }
+
+    @Test("Nor is one whose requests got lost, so the owner can use the same code again")
+    func codeLost() async throws {
+        let phone = try await phoneThatNeverHeard()
+        let old = try await phone.passkeyThatCounts()
+        let code = try await world.service.addCode(until: world.time + hour)
+        phone.onLine { path, _, send in
+            if path == "v1/set-up" { throw Device.Unreachable() }
+            return try await send()
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.setUp(with: code) }
+        phone.onLine(nil)
+        try await phone.access.setUp(with: code)
+        try await expectReplaced(old)
+    }
+
+    @Test("Nor is one that ended before any of its requests arrived")
+    func codeEndedUnused() async throws {
+        let phone = try await phoneThatNeverHeard()
+        let old = try await phone.passkeyThatCounts()
+        let code = try await world.service.addCode(until: world.time + hour)
+        phone.onLine { path, _, send in
+            if path == "v1/set-up" { throw Device.Unreachable() }
+            return try await send()
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.setUp(with: code) }
+        phone.onLine(nil)
+        world.wait(2 * hour)
+        for _ in 1...2 { await #expect(throws: SignInProblem.wrongCode) { try await phone.access.setUp(with: code) } }
+        try await phone.access.setUp(with: world.service.addCode(until: world.time + hour))
+        try await expectReplaced(old)
+    }
+
+    @Test(
+        "One that worked is done, though it ended before the owner tried again, and also on a device that was in",
+        arguments: [0, 2 * hour, 400 * day], [true, false])
+    func codeEndedUsed(after seconds: TimeInterval, wasIn: Bool) async throws {
+        let phone = try await phoneThatNeverHeard()
+        if wasIn { try await phone.access.signIn() }
+        let old = try await phone.passkeyThatCounts()
+        let code = try await world.service.addCode(until: world.time + hour)
+        phone.onLine { path, _, send in
+            let reply = try await send()
+            if path == "v1/set-up" { throw Device.Unreachable() }
+            return reply
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.setUp(with: code) }
+        phone.onLine(nil)
+        world.wait(seconds)
+        try await world.service.runDailyJob(at: world.time)
+        let sheets = world.passkeys.count
+        try await phone.access.setUp(with: code)
+        #expect(world.passkeys.count == sheets)
+        #expect(phone.login.signedOut == nil)
+        try await expectReplaced(old)
+    }
+
+    @Test("Another code replaces the passkey on a device that never heard that the first one worked")
+    func anotherCode() async throws {
+        let mac = try world.device(signingInAs: .mac)
+        mac.onLine { path, _, send in
+            let reply = try await send()
+            if path == "v1/set-up" { throw Device.Unreachable() }
+            return reply
+        }
+        let first = try await world.service.addCode(until: world.time + hour)
+        await #expect(throws: SignInProblem.cantConnect) { try await mac.access.setUp(with: first) }
+        mac.onLine(nil)
+        let old = try await mac.passkeyThatCounts()
+        let mistyped = try #require(SetupCode(typed: "0000-0000-0000-0000"))
+        await #expect(throws: SignInProblem.wrongCode) { try await mac.access.setUp(with: mistyped) }
+        try await mac.access.setUp(with: world.service.addCode(until: world.time + hour))
+        #expect(try await mac.access.devices().count == 1)
+        try await expectReplaced(old)
+    }
+
+    /// A set-up or sign-in that arrives long after its device gave up on it. Nobody hears the answer.
+    typealias LateRequest = (path: String, body: Data)
+
+    @Test(
+        "A set-up can arrive after its device gave up, and the same code still works, without listing the device twice",
+        arguments: [true, false])
+    func lateSetUp(isLast: Bool) async throws {
+        let old = try await mac().passkeyThatCounts()
+        let phone = try world.device(signingInAs: .iphone)
+        let code = try await world.service.addCode(until: world.time + hour)
+        let late = Mutex<LateRequest?>(nil)
+        phone.onLine { path, body, send in
+            guard path == "v1/set-up" else { return try await send() }
+            late.withLock { $0 = (path, body) }
+            throw Device.Unreachable()
+        }
+        await #expect(throws: SignInProblem.cantConnect) { try await phone.access.setUp(with: code) }
+        world.wait(minute)
+        // It arrives while Apple's sheet is up for the second try, or after that try worked.
+        let connection = phone.access.connection
+        phone.onLine { path, _, send in
+            guard path == "v1/set-up", let request = late.withLock({ $0.take() }) else { return try await send() }
+            let reply = isLast ? try await send() : nil
+            _ = try await connection.post(request.path, request.body)
+            if let reply { return reply }
+            return try await send()
+        }
+        try await phone.access.setUp(with: code)
+        phone.onLine(nil)
+        #expect(try await phone.access.devices().map(\.kind) == [.mac, .iphone])
+        try await expectReplaced(old)
+    }
+
+    /// How two devices set up sync at the same time.
+    enum Overlap: CaseIterable {
+        case sameCode, twoCodes, firstAnswerLost, firstRequestLost
+    }
+
+    @Test(
+        "While one device's sheet is up, another sets up sync. A set-up that worked never locks the owner out",
+        arguments: Overlap.allCases)
+    func overlappingSheets(how: Overlap) async throws {
+        let (mac, phone) = (try world.device(signingInAs: .mac), try world.device(signingInAs: .iphone))
+        let code = try await world.service.addCode(until: world.time + hour)
+        let phoneCode = how == .sameCode ? code : try await world.service.addCode(until: world.time + hour)
+        if how == .firstAnswerLost || how == .firstRequestLost {
+            mac.onLine { path, _, send in
+                guard path == "v1/set-up" else { return try await send() }
+                if how == .firstAnswerLost { _ = try await send() }
+                throw Device.Unreachable()
+            }
+        }
+        let phoneIsIn = Mutex(false)
+        let access = mac.access(
+            with: SlowSheet(passkeys: world.passkeys) {
+                let isIn = (try? await phone.access.setUp(with: phoneCode)) != nil
+                phoneIsIn.withLock { $0 = isIn }
+            })
+        let macIsIn = (try? await access.setUp(with: code)) != nil
+        mac.onLine(nil)
+        #expect(phoneIsIn.withLock { $0 })
+        #expect(macIsIn == (how == .twoCodes))
+        _ = try await device(.ipad)
+        // Another device's code can have replaced a passkey, so nobody hears that a code did what it no longer does.
+        if (try? await phone.access.setUp(with: phoneCode)) != nil { _ = try await device(.ipad) }
+        if (try? await mac.access.setUp(with: code)) != nil { _ = try await device(.ipad) }
+    }
+
+    @Test(
+        "The answer to a sign-in comes once the device was removed and is in again. It stays in, and it's listed once",
+        arguments: [true, false], [true, false])
+    func lateAnswer(hasCode: Bool, signsOutItself: Bool) async throws {
+        let (mac, phone) = (try await mac(), try world.device(signingInAs: .iphone))
+        let answers = Counter()
+        phone.onLine { [world] path, _, send in
+            let reply = try await send()
+            guard path == (hasCode ? "v1/set-up" : "v1/sign-in"), answers.next() == 1 else { return reply }
+            if signsOutItself {
+                // The owner tries again, hears that the iPhone is in, and signs it out.
+                try await phone.access.signIn()
+                try await phone.access.signOut()
+            } else {
+                for device in try await mac.access.devices() where !device.isThis {
+                    _ = try await mac.access.remove(device)
+                }
+            }
+            world.wait(1)
+            try await phone.access.signIn()
+            return reply
+        }
+        if hasCode {
+            try await phone.access.setUp(with: world.service.addCode(until: world.time + hour))
+        } else {
+            try await phone.access.signIn()
+        }
+        #expect(await phone.sync() == .done)
+        #expect(try await mac.access.devices().map(\.kind) == [.mac, .iphone])
+        _ = try await device(.ipad)
+    }
+
+    @Test("Signing in twice at once lists the device once, with one key")
+    func twice() async throws {
+        let (mac, phone) = (try await mac(), try world.device(signingInAs: .iphone))
+        let access = phone.access(with: SlowSheet(passkeys: world.passkeys) { try? await phone.access.signIn() })
+        try await access.signIn()
+        #expect(try await mac.access.devices().map(\.kind) == [.mac, .iphone])
+        #expect(await phone.sync() == .done)
+    }
+
+    @Test(
+        "Whatever gets lost, comes late or happens at once, a code that worked replaced the passkey, and a new device gets in",
+        arguments: 0..<40)
+    func random(seed: Int) async throws {
+        let numbers = Mutex(SeededNumbers(state: UInt64(seed)))
+        let roll = { @Sendable (sides: Int) in numbers.withLock { Int.random(in: 0..<sides, using: &$0) } }
+        let isFailing = Mutex(true)
+        let (mac, phone) = (try await mac(), try world.device(signingInAs: .iphone))
+        let late = Mutex<[LateRequest]>([])
+        let deliverOne = { @Sendable () async in
+            let request = late.withLock { $0.isEmpty ? nil : $0.remove(at: roll($0.count)) }
+            if let request { _ = try? await mac.access.connection.post(request.path, request.body) }
+        }
+        phone.onLine { [world] path, body, send in
+            world.wait(1)
+            let fate = isFailing.withLock(\.self) ? roll(10) : 9
+            if fate == 8 { await deliverOne() }
+            if fate < 3 {
+                if path == "v1/set-up" || path == "v1/sign-in" { late.withLock { $0.append((path, body)) } }
+                throw Device.Unreachable()
+            }
+            let reply = try await send()
+            if fate < 6 { throw Device.Unreachable() }
+            return reply
+        }
+        await MainActor.run {
+            world.passkeys.whileOpen = { [world] in
+                if isFailing.withLock(\.self), roll(8) == 0 { world.wait(6 * minute) }
+            }
+        }
+        /// The code that the owner has, and the passkey that counted when they made it.
+        var made: (code: SetupCode, old: MadeUpPasskey)?
+        for _ in 0..<12 {
+            if roll(6) == 0 { world.wait(2 * hour) }
+            if roll(4) == 0 { await deliverOne() }
+            switch roll(8) {
+            case 0: phone.forgetLogin()
+            case 1:
+                for device in try await mac.access.devices() where !device.isThis {
+                    _ = try await mac.access.remove(device)
+                }
+            case 2, 3, 4: try? await phone.access.signIn()
+            default:
+                if made == nil || roll(4) == 0 {
+                    let code = try await world.service.addCode(until: world.time + hour)
+                    made = (code, try await mac.passkeyThatCounts())
+                }
+                // Now and then the Mac sets up sync with a code of its own, while the sheet is up on the iPhone.
+                let slow = SlowSheet(passkeys: world.passkeys) { [world] in
+                    try? await mac.access.setUp(with: world.service.addCode(until: world.time + hour))
+                }
+                let access = roll(3) == 0 ? phone.access(with: slow) : phone.access
+                guard let (code, old) = made, (try? await access.setUp(with: code)) != nil else { break }
+                isFailing.withLock { $0 = false }
+                try await expectReplaced(old)
+                isFailing.withLock { $0 = true }
+                made = nil
+            }
+            _ = try await mac.passkeyThatCounts()
+        }
+        isFailing.withLock { $0 = false }
+        let old = try await mac.passkeyThatCounts()
+        try await phone.access.setUp(with: world.service.addCode(until: world.time + hour))
+        while late.withLock({ !$0.isEmpty }) { await deliverOne() }
+        try await expectReplaced(old)
+        #expect(try await mac.access.devices().count { $0.kind == .iphone } == 1)
+    }
+
     @Test("A code that's wrong, used or too old gets nobody in, and the right one still does")
     func wrongCodes() async throws {
         let used = try await world.service.addCode(until: world.time + hour)
@@ -117,7 +427,14 @@ struct SignInCases {
         for code in [try #require(SetupCode(typed: "0000-0000-0000-0000")), used, old] {
             await #expect(throws: SignInProblem.wrongCode) { try await phone.access.setUp(with: code) }
             #expect(phone.login.signedOut == .neverSignedIn)
+            // The code that made the passkey did its work on the Mac, which hears that again.
+            guard code != used else { continue }
+            await #expect(throws: SignInProblem.wrongCode) { try await mac.access.setUp(with: code) }
         }
+        try await mac.access.setUp(with: used)
+        // The owner made no passkey that counts for nothing.
+        #expect(world.passkeys.count == 1)
+        #expect(mac.login.signedOut == nil)
         #expect(await phone.sync() == .stopped(.signedOut))
         #expect(try await mac.access.devices().map(\.kind) == [.mac])
 
@@ -130,12 +447,11 @@ struct SignInCases {
     @Test("Without the owner's passkey nobody gets in")
     func wrongPasskey() async throws {
         let phone = try world.device(signingInAs: .iphone)
-        world.passkeys.passkey = MadeUpPasskey()
         await #expect(throws: SignInProblem.notSetUp) { try await phone.access.signIn() }
+        #expect(world.passkeys.count == 0)
         _ = try await mac()
-        let right = world.passkeys.passkey
-        world.passkeys.passkey = MadeUpPasskey()
-        await #expect(throws: SignInProblem.wrongPasskey) { try await phone.access.signIn() }
+        let thief = phone.access(with: Thief(passkey: MadeUpPasskey()))
+        await #expect(throws: SignInProblem.wrongPasskey) { try await thief.signIn() }
         world.passkeys.fail(with: .cancelled)
         await #expect(throws: SignInProblem.cancelled) { try await phone.access.signIn() }
         world.passkeys.fail(with: .failed)
@@ -143,9 +459,14 @@ struct SignInCases {
         #expect(phone.login.signedOut == .neverSignedIn)
 
         world.passkeys.fail(with: nil)
-        world.passkeys.passkey = right
         try await phone.access.signIn()
         #expect(phone.login.signedOut == nil)
+
+        world.passkeys.empty()
+        let pad = try world.device(signingInAs: .ipad)
+        await #expect(throws: SignInProblem.failed) { try await pad.access.signIn() }
+        try await pad.access.setUp(with: world.service.addCode(until: world.time + hour))
+        _ = try await device(.mac)
     }
 
     @Test("An owner who takes over five minutes gets another sheet, once", arguments: [1, 2])
@@ -289,18 +610,37 @@ struct SignInCases {
     }
 
     @Test(
-        "If the answer to a sign-out is lost, the next request finds it done, by the owner", arguments: [true, false])
-    func signOutLost(asksAgain: Bool) async throws {
-        _ = try await mac()
-        let phone = try await device(.iphone)
+        "If the answer to a sign-out is lost, the next request finds it done, by the owner, though a restart or a removal comes between",
+        arguments: [true, false], [true, false])
+    func signOutLost(asksAgain: Bool, isBusy: Bool) async throws {
+        let (mac, phone) = (try await mac(), try await device(.iphone))
+        let listed = try #require(await mac.access.devices().last)
         phone.onLine { _, _, send in
             _ = try await send()
             throw Device.Unreachable()
         }
         await #expect(throws: SyncProblem.cantConnect) { try await phone.access.signOut() }
         phone.onLine(nil)
+        if isBusy {
+            // The list on the Mac still shows the iPhone.
+            _ = try await mac.access.remove(listed)
+            phone.forgetLogin()
+        }
         if asksAgain { try await phone.access.signOut() } else { #expect(await phone.sync() == .stopped(.signedOut)) }
         #expect(phone.login.signedOut == .byOwner)
+    }
+
+    @Test("After a sign-out that failed, being removed isn't the owner's own sign-out", arguments: [true, false])
+    func signOutFailed(byClock: Bool) async throws {
+        let (mac, phone) = (try await mac(), try await device(.iphone))
+        if byClock { phone.skew = 11 * minute } else { phone.onLine { _, _, _ in throw Device.Unreachable() } }
+        await #expect(throws: byClock ? SyncProblem.clockWrong(by: 11 * minute) : .cantConnect) {
+            try await phone.access.signOut()
+        }
+        phone.onLine(nil)
+        for device in try await mac.access.devices() where !device.isThis { _ = try await mac.access.remove(device) }
+        #expect(await phone.sync() == .stopped(.signedOut))
+        #expect(phone.login.signedOut == .removed)
     }
 
     // MARK: - The clock
@@ -325,7 +665,7 @@ struct SignInCases {
         #expect(try await mac.texts("SELECT title FROM notes") == ["typed"])
     }
 
-    @Test("A device gets in with a wrong clock, also when it has to ask whether it's in")
+    @Test("A device gets in with a wrong clock, also when it was in and never heard so")
     func signInWithWrongClock() async throws {
         _ = try await mac()
         let pad = try world.device(skew: hour, signingInAs: .ipad)

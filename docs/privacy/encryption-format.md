@@ -116,7 +116,7 @@ They catch a mistyped code before Atrium tries it.
 - **No slow password hash is needed.** The code is random, so slowing down each guess would add nothing.
 
 ## The locked copy of the keys
-Atrium keeps one locked copy of the content keys, which syncs as this text:
+Each device keeps a locked copy of the content keys for every recovery code that still works, usually one. It syncs as this text:
 
 ```
 hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
@@ -128,7 +128,48 @@ hqr1.<key IDs>.<base64 of the nonce, the ciphertext and the tag>
 - **The additional authenticated data** is the text before the last `.`, in ASCII: `hqr1.` and the key IDs.
 - **Base64** is written as for sealed values, and a reader accepts only the exact text a writer makes.
 - **A reader rejects** a copy that doesn't open, and a copy whose keys don't have the IDs it lists, in order.
-- **One code locks one copy.** A new code locks a new copy, which replaces the old one on the sync service and on every device, so the old code no longer opens it.
+- **One code locks one copy.** A new code locks a new copy, which [replaces the ones that its device knew](#when-a-copy-goes). Their codes then open nothing any more.
+
+### Signing the locked copy
+The sync service holds the locked copies too, each with when its code was made, the copies that it replaces, and a signature. A device that has a key can then tell the owner's copies from those that someone else wrote there.
+
+- **A copy's name** is the first 32 hex digits, in lowercase, of the SHA-256 of its text.
+- **What it replaces** is a list of up to 100 names, in alphabetical order, with one space between two. It's empty for the first code.
+
+Each signature is an ordinary [`as1` signature](#signatures) of an edit. Its parts are:
+- **The table** is `keyBackup`, **the row ID** `00000000-0000-4000-8000-00000000b0c0`, and **the column** `lockedKeys`.
+- **The edit time** is when the code was made, in 13 digits of milliseconds since 1970, with the counter `000000` and 16 zeros for the random digits. For example, `1798156800123-000000-0000000000000000`. It has no random digits because the copy syncs with its milliseconds alone.
+- **The value** is the list, a line feed (`0x0A`), then the copy's text. With an empty list, it starts with the line feed.
+
+**Every key inside the copy that the device has signs it,** so that whoever has one of them can check it, and so can whoever its code lets in. The service holds the copy once for each of them, with that key's signature.
+- If a newer Atrium locked the copy, the device can't tell which keys are inside, so all of its keys sign.
+- If the device has none of the keys inside, or the copy is damaged, it doesn't send the copy.
+
+**A device looks after what its own keys signed,** and leaves alone what another key signed. Two devices with different keys may know different things about the same copy. This way they never undo each other's work.
+
+**Each is checked by its own signature,** as an edit is. It's:
+- **the owner's** if one of the device's keys made the signature
+- **not the owner's** if the signature is wrong
+- **not clear yet** otherwise, because the key or an update may still arrive
+
+### When a copy goes
+**A copy goes only once another copy names it in its list and lists all of its keys.** Until then every device and the service keep it, and its code works.
+- **A new code's list** names the copies on its device and those that it saw on the service, then what all of these had replaced, 100 at most. One that it couldn't check isn't in the list, because anyone may have written it.
+- **A copy that goes leaves its list behind.** A copy that replaces another also takes over all the names in that one's list, in alphabetical order, until it has 100. That goes on until no list grows. So a code that was replaced once stays replaced.
+- The device looks at the service just before. If it can't, it may not know of a code that the owner made on another device. Then neither replaces the other, and both codes work until the owner makes one more.
+- No date decides which copy counts, because any clock may be wrong. A date tells the owner how old a code is. It also dates the keys that the code brings back, because the oldest key seals new values.
+- If two devices together know more than 100 names, the first 100 in alphabetical order count, on both.
+- If two devices know different things about the same copy, the later date and the names of both count.
+- A copy that the owner didn't sign is never saved, and the device removes it from the service. One that it can't check yet stays there, unless a copy on the device replaces it and its signature names no key inside it. Otherwise a device that has that key still has to learn its list.
+- What the device has goes there again if it's missing.
+
+**A device without a key** can't check any signature. It tries the owner's code on each copy, the latest first. It keeps them out of its database until the code has opened one. A copy that someone else made doesn't open with that code.
+- **It keeps the copy that opened,** before it stores the keys, even if someone changed what stands beside it. If none of the keys inside signed that, the date becomes the device's own time, and the list is empty. Otherwise whoever wrote an early date there could choose the key that seals what the owner types.
+- **It checks the others** with the keys from inside.
+
+**If only some of the keys get stored,** the copy lists one that isn't on the device. Atrium then says that a key is missing, and the same code brings it. Until it's there, a new code doesn't have that key, so the copy stays beside the new one.
+
+[The service's contract](../../server/sync/README.md#post-v1key-copy) says when a device looks, and what it does in each case.
 
 ## Edit times
 Every edit and every erase has a time, and the latest edit to a field wins. A time is this text:
@@ -194,32 +235,40 @@ A backup is one file. With it and the recovery code, a new device gets everythin
 The file is a text header, then a sealed body.
 
 ### The header
-Three lines of ASCII, each ending in a line feed (`0x0A`):
+Lines of ASCII, each ending in a line feed (`0x0A`). After the first one comes a line for each content key of the writing device, then one for each recovery code that still works, usually one. An empty line ends each of the two lists:
 
 ```
-ab1.<key ID>.<base64 of the salt>
-<the locked copy of the keys, or nothing>
-<when its code was made, or nothing>
+ab1.<base64 of the salt>
+<key ID> <base64 of the body key, sealed with that key>
+
+<when its code was made> <the locked copy of the keys> <what it replaces>
+
 ```
 
-- **The key ID** names the content key that the body key comes from.
 - **The salt** is 32 random bytes, new for each backup. Base64 is written as for sealed values.
-- **The locked copy** is the [text that syncs](#the-locked-copy-of-the-keys), as it is. It's here because someone with only the file and the recovery code needs it to get the key.
+- **Each content key opens the file on its own.** The body key is sealed once with each of them, so a code opens the file if it covers any one of them.
+  - The key that seals new values comes first. There are 1 to 16.
+  - The body key is sealed with AES-256-GCM and a key of its own: 32 bytes of HKDF-SHA256 of the content key, with the salt and the info `Atrium backup v1`. The nonce is 12 zero bytes, and there's no additional authenticated data.
+  - It's written as the ciphertext, then the 16-byte tag: 48 bytes.
+- **A locked copy** is the [text that syncs](#the-locked-copy-of-the-keys), as it is. It's here because someone with only the file and the recovery code needs it to get the key.
   - It's 1 to 4,000 characters from `!` to `~` (`0x21` to `0x7E`), so it's one line.
   - It may be a later version than `hqr1`. A reader needs to understand it only to unlock it.
-- **When its code was made** is in milliseconds since the start of 1970 in UTC: 1 to 13 digits, with no zeros in front, or `0`.
-- **The last two lines** are both there or both empty. They're empty when there's no recovery code yet. Only a device that has the key can open such a backup.
-- **The header is at most 4,096 bytes.** A reader that hasn't found the third line feed by then gives up.
+- **When its code was made** is in milliseconds since the start of 1970 in UTC: 1 to 13 digits, with no zeros in front, or `0`. One space parts it from the copy.
+- **What it replaces** is the [list of names](#signing-the-locked-copy), after another space. If the list is empty, the line ends with the copy. A restored device needs it, so that a code that was replaced doesn't start to work again.
+- **There are 16 copies at most,** the latest first. There are none if there's no recovery code yet. Only a device that has one of the keys can open such a backup.
+- **The header is at most 131,072 bytes.** A reader needs no more of the file than that to find its end.
 - A reader accepts only the exact text a writer makes.
 
-**Which key it names:** the first key of the locked copy that the writing device has. If there's none, it's the key that seals new values. The two usually match, but an older key can reach a device after its code was made. Until there's a new code, that key seals new values and the code doesn't unlock it. The code still opens the file, and those values wait until the key arrives.
+**A key that a code doesn't cover** is among the first lines too. If the code covers another one, it still opens the file. What the first key sealed waits until that key arrives.
+
+**A code that covers none of the device's keys** opens nothing in the file. That happens only while a key is missing on that device, which Atrium says there. The same code then brings the key.
 
 ### The body
-- **The body key** is 32 bytes of HKDF-SHA256 of the content key, with the header's salt as the salt and the info `Atrium backup v1`.
+- **The body key** is 32 random bytes, new for each backup. The header holds it, sealed.
 - **The plaintext is cut into chunks** of 1,048,576 bytes (1 MiB). The last chunk may be shorter, but it's never empty.
 - **Each chunk is sealed** with AES-256-GCM and the body key, and written as its ciphertext, then its 16-byte tag. Nothing comes between chunks.
 - **A chunk's nonce** is 12 bytes: the chunk's number as 11 bytes, big-endian, counting from 0, then one byte that is `0x01` for the last chunk and `0x00` for every other.
-- **The additional authenticated data** of every chunk is the whole header, with its three line feeds.
+- **The additional authenticated data** of every chunk is the whole header, with every line feed.
 
 This is the STREAM construction (Hoang, Reyhanitabar, Rogaway and Vizár, 2015), as the [age file format](https://github.com/C2SP/C2SP/blob/main/age.md) uses it. A chunk opens only in its own place, and the last one only as the last. So a file doesn't open if it was cut off, if anything follows its last chunk, or if any byte of it changed, the header's included.
 
@@ -255,7 +304,7 @@ The tables come in this order, and a reader saves them in it:
 
 ### Opening a backup
 1. **Read the header.** If the file starts with another version, such as `ab2.`, a newer Atrium made it. If it doesn't start with `ab1.`, it isn't a backup.
-2. **Find the key** with the header's key ID. If the device doesn't have it, the recovery code gets it from the header's locked copy. If more than one key has that ID, try each.
+2. **Open the body key** with any content key that the header lists. If the device has none of them, a recovery code gets one from one of the header's locked copies. If more than one key has the same ID, try each. If the device has a listed key and none opens the body key, the backup is damaged.
 3. **Open the chunks in order.** The one that the file ends with is the last. If any doesn't open, the backup is damaged or cut off, and nothing from it is kept.
 4. **Decompress them and read the lines.**
    - A table or column the reader doesn't know means a newer Atrium made the backup. The reader refuses it, because leaving something out would lose it silently.
@@ -268,20 +317,23 @@ Atrium restores only into an Atrium with nothing in it, and all at once or not a
   - Nobody without the key can read it or change it unnoticed.
   - A value copied into another field, item or table doesn't open.
 - **Protected:** what the signatures cover. Nobody without the key can make an edit or an erase, or change one unnoticed: its value, its time, or the field or item it belongs to.
-- **Protected:** the locked copy of the keys. The recovery code holds 130 random bits, so nobody can guess it, even with the locked copy in hand.
+- **Protected:** the locked copy of the keys. The recovery code holds 130 random bits, so nobody can guess it, even with the locked copy in hand. Nobody without the code or a key can make a copy that a device accepts, whether it has a key or is getting one back.
 - **Protected:** everything in a backup's body, the names of tables and the IDs of items included. Nobody without the key can read it, change it or cut it short unnoticed.
-- **Visible in a backup without the key:** its header and its size. The header shows the key's ID, the locked copy with the IDs of the keys inside, and when the recovery code was made. The size shows roughly how much there is.
+- **Visible in a backup without the key:** its header and its size. The header shows the IDs of the keys, each locked copy with the IDs of the keys inside, when its recovery code was made, and the names of the copies that it replaced. Those reveal nothing about the keys. The size shows roughly how much there is.
 - **Visible to the sync service:** metadata ([ADR 0024, "What the service can and can't do"](../decisions/0024-sync-through-cloudflare-d1.md#decision)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
 - **Not prevented:**
   - Someone who can write to the sync service's database could put back an older value of the same field, with the time and signature it had. It still opens, and its signature is still good. A device that has a later edit can tell. A new device can't.
   - They could also hide an edit or an erase, or pass it on late. A signature proves what the owner wrote, not that nothing is missing.
   - A signature doesn't say which device made it. Anyone with the content key can make one.
-  - They could delete or replace the locked copy, so the owner's code no longer opens it. They still can't read the keys, and Atrium shows it when the owner next checks the code.
+  - They could delete the locked copies, or put others there. The owner's devices that have a key keep their own, and put it back when they next look, which is once an hour while Atrium is in use. They also count what the owner never signed among the changes that Atrium refused, so the owner hears of it. While the owner's copy is gone, the code opens nothing on a device without a key. A copy put beside it changes nothing, but 64 of them hide it just as well, until the owner's devices have put theirs back. If no other device is left, only a [backup](#backups) has the copy.
+  - They could put back an older locked copy, with the signature it had. A device that has the one that replaced it removes it again. Until then, the older code opens it on a device without a key. They could also hide the newer copy meanwhile, which that device then doesn't learn of until it's back.
+  - They could do that and spoil the signatures of the newer copy. A device that gets its key back with the newer code then can't tell that it replaced the older one, so it keeps both. If no other device is left, the older code works until the owner makes another one. That gives whoever has the older code nothing that they couldn't read before. The same happens if they delete a copy before the owner's other devices have learned its list.
+  - They could tell a new device that it's the first. The device then asks the owner whether they've used Atrium on another one, and makes a key only if they say no. A device that had a key once, and so has a locked copy of its own, doesn't ask.
   - Whoever has a recovery code and a saved copy of what it locked can read the keys inside. A new code doesn't change the keys, so it doesn't undo that. Only a new content key would ([ADR 0018](../decisions/0018-encryption-keys-and-recovery-code.md)).
   - Every backup is such a saved copy. One made before a new code still opens with the old code.
   - Whoever stores the backups could pass off an older one as the latest. It still opens, and gives back what it held. The newest edit time inside shows about how old it is.
 - **Nonces:** random 12-byte nonces stay safe for about 4 billion (2³²) values per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), section 8.3). Atrium seals a value each time a field is saved, so it would need over 100,000 saves a day for a century to get there. A new key starts the count again.
-- **A backup's nonces** count up from 0 in every file. That's safe because each file's random salt gives it a key of its own.
+- **A backup's nonces** count up from 0 in every file. That's safe because each file has a random body key of its own. The body key itself is sealed with a nonce of zeros. That's safe because each file's random salt gives each content key another key to do it with, and that key seals nothing else.
 
 ## Test vectors
 They use:
@@ -359,25 +411,41 @@ Locking with the first code above and the nonce:
 - **The content key alone** gives `hqr1.9170e41f.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+n17b/vMMHYKlnhlTCtO53H`
 - **It and a second key,** the 32 bytes `20 21 22 … 3f` with key ID `ad2b5c52`, give `hqr1.9170e41f+ad2b5c52.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+kLPBdwEBfxP3pW+nu+vpBb3y/Q3GgqpyvcJuFp1q1O2IOek+yVgaEQuyqBZu3LIsE=`
 
+[Signing them](#signing-the-locked-copy) with each key inside. The first copy's name is `fa2b48590f88839d8f9f6d52b5ac02d6`, and the second's is `1b834902ed024ae375148f29fe852ec2`:
+
+| Copy | Its code was made at | It replaces | Signed with | Signature |
+|---|---|---|---|---|
+| the first | `1798156800123` | nothing | the content key | `as1.9170e41f.pNOxlgxWogaUS972snzwfwSf+ppf7jtrG7SFr5GYlO0=` |
+| the second | `5` | the first | the content key | `as1.9170e41f.7unDoLwB+q4/85AdRwTgCTMVNB0GCF7qlUkOY6Z+51s=` |
+| | | | the second key | `as1.ad2b5c52.qOt/5vFve+4S/2SaBMAFlLfYLY7fcJ2zmqxt/KCX+HY=` |
+| the second | `5` | `db3e0a7b40c36c3f69fce27d27dae587` and the first | the content key | `as1.9170e41f.kp2MIiSVePOeeKewOkXe2usdbAjTfNbkhMZgGW8auB0=` |
+| | | | the second key | `as1.ad2b5c52.HdzAOE63ldXla9R4kXnoHfnk+RP10GdPYC+ux9wNZCI=` |
+
+`KeyCopySignatureTests` also checks a change to each part.
+
 ### Backups
-With the content key above, the salt `c0 c1 c2 … df`, the first locked copy above, and a code made at `1798156800123`:
+With both content keys above, the salt `c0 c1 c2 … df`, the body key `e0 e1 e2 … ff`, the first locked copy above with a code made at `1798156800123`, and one from a newer Atrium, `hqr2.anything`, made at `5` to replace both of the copies above:
 
-- **The header** is these three lines, 167 bytes with their line feeds:
+- **The header** is these lines, 390 bytes with their line feeds. The last one is empty:
 
   ```
-  ab1.9170e41f.wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8=
-  hqr1.9170e41f.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+n17b/vMMHYKlnhlTCtO53H
-  1798156800123
+  ab1.wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8=
+  9170e41f ML3YmWbvAH+cQWSi5T0WQGX7X8+O3GWcOFojauUwAS03d8c2TMKUP359awJchEe4
+  ad2b5c52 LudwC56xu2pR2/TQn+K9WXgUxG0hNgD3xReIQ0hfmaxnuGQehLc+ukrzUrON8Hse
+
+  1798156800123 hqr1.9170e41f.oKGio6Slpqeoqaqr5Cz4CiFvYeNG7muwx1zdcgirPXMoqxqaE4c3UdRia+n17b/vMMHYKlnhlTCtO53H
+  5 hqr2.anything fa2b48590f88839d8f9f6d52b5ac02d6 1b834902ed024ae375148f29fe852ec2
+
   ```
 
-- **The body key** is `5e7c6c22f5bc148cb282e9c37159a31d40642f29986a6c7bd2c73e14723fc7c9`.
+- **With the first content key alone, and no recovery code yet,** it's the first two of these lines, then two empty ones.
 - **Sealing chunks.** The bytes `00 01 02 … ff`, repeated 4,096 times, fill one chunk exactly.
 
   | Plaintext | Body |
   |---|---|
-  | the text `Hello, Atrium` | `lSl0Fl1TyjCVMHF0AxJdeUH5skppUVo9xP4QPmk=` in base64 |
-  | those 1,048,576 bytes | 1,048,592 bytes, with the SHA-256 `875c0e1c67d06730dfdd159972002d6764bf2c8c71b93abb0f96c0ff46cb39f0` |
-  | those and a zero byte | 1,048,609 bytes, with the SHA-256 `23b34f9a18e253c0f7dfcb6088c2df527fc4c0e4dd74721fc7801dec8120d179` |
+  | the text `Hello, Atrium` | `5hZrpmLCNoCajnnwBRouQLSt+rtoCIgT7lRQuGI=` in base64 |
+  | those 1,048,576 bytes | 1,048,592 bytes, with the SHA-256 `2471c1cd125ed451a7740eb669f4ce9600c30dca3ddb61efbbd3b078613fcddf` |
+  | those and a zero byte | 1,048,609 bytes, with the SHA-256 `e0af3fb81e6e1feaf2abd41c187669a9619e23dab1d8d3c2abe8c95ef488d8fe` |
 
 `SealingTests` also checks headers that must be rejected and a body with any part changed. `BackupTests` restores a whole backup that the script made, and `make restore-drill` makes one that the script can open:
 

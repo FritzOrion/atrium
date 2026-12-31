@@ -233,7 +233,9 @@ final class Device: Sendable {
     }
 
     /// How it signs in at the real service, as that is online, and out again.
-    var access: DeviceAccess {
+    var access: DeviceAccess { access(with: world.passkeys) }
+
+    func access(with passkeys: any Passkeys) -> DeviceAccess {
         let now = { @Sendable [weak self] in self?.time ?? .distantPast }
         let connection = ServiceConnection(host: MadeUpPasskey.host, now: now) {
             [weak self] path, body, authorization async throws(Unreachable) in
@@ -251,7 +253,17 @@ final class Device: Sendable {
                 throw Unreachable()
             }
         }
-        return DeviceAccess(connection: connection, login: login, passkeys: world.passkeys, kind: kind ?? .mac)
+        return DeviceAccess(connection: connection, login: login, passkeys: passkeys, kind: kind ?? .mac)
+    }
+
+    /// The passkey that the service takes, as it tells a new device.
+    func passkeyThatCounts() async throws -> MadeUpPasskey {
+        struct Answer: Decodable { let passkey: String }
+        let url = world.service.onlineURL(at: world.time)
+        let body = try JSONEncoder().encode(["device": DeviceKey.newInMemory().id])
+        let reply = try await ServiceConnection(url: url, host: MadeUpPasskey.host).post("v1/challenge", body)
+        let id = try #require(Data(base64URL: JSONDecoder().decode(Answer.self, from: reply).passkey))
+        return try #require(world.passkeys[id], "iCloud Keychain doesn't hold the passkey that counts")
     }
 
     /// Puts something in the way of every signed request and every step of signing in, or takes it away.

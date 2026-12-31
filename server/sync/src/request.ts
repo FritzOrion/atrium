@@ -15,14 +15,20 @@ export type NewDevice = { key: string; kind: string }
 /** What Apple's sheet gave the device: a new passkey, or one that signed. */
 export type MadePasskey = { id: string; clientData: string; attestation: string }
 export type UsedPasskey = { id: string; clientData: string; authenticatorData: string; signature: string }
+/** Before a set-up it has the code. Then `device` asks whether that device used it already. */
+export type ChallengeRequest = { code: string | null; device: string }
 export type SetUp = { challenge: string; code: string; device: NewDevice; passkey: MadePasskey }
 export type SignIn = { challenge: string; device: NewDevice; passkey: UsedPasskey }
 /** Who a request says it's from, from its header. It's only true once the signature is checked. */
 export type Claim = { device: string; time: string; signature: string }
 export type DevicesRequest = { kind: 'list' } | { kind: 'remove'; device: string }
-/** The owner's keys, locked with the recovery code. */
-export type KeyCopy = { text: string; madeAt: number }
-export type KeyCopyRequest = { kind: 'look' } | { kind: 'put'; copy: KeyCopy; replaces: string | null }
+/** The owner's keys, locked with a recovery code, and the signature of one of them. */
+export type KeyCopy = { text: string; madeAt: number; replaces: string; signature: string }
+/** Copies to add, and those to remove, exactly as they are here. */
+export type KeyCopyRequest = { put: KeyCopy[]; remove: KeyCopy[] }
+
+/** The service's clock for a request signed at the wrong time, or who signed the device out. */
+type RefusalDetails = { now?: number; removedBy?: 'itself' | 'another' }
 
 /**
  * A request the service turns down. The code goes to the device and the log, so it never holds anything the device sent.
@@ -31,9 +37,9 @@ export type KeyCopyRequest = { kind: 'look' } | { kind: 'put'; copy: KeyCopy; re
 export class Refusal extends Error {
   readonly status: number
   readonly code: string
-  readonly more: { now?: number }
+  readonly more: RefusalDetails
 
-  constructor(status: number, code: string, more: { now?: number } = {}) {
+  constructor(status: number, code: string, more: RefusalDetails = {}) {
     super(code)
     this.status = status
     this.code = code
@@ -45,6 +51,11 @@ export class Refusal extends Error {
 export const MAX_BODY = 1_900_000
 /** The largest request of anyone else. A sign-in is under 2,000 bytes. */
 export const MAX_OPEN_BODY = 10_000
+/**
+ * How many locked copies of the keys stay, one for each key that signed each code's. The owner rarely has more than one of
+ * either. More than this would be someone else's, because the owner's devices take back what's out of date.
+ */
+export const MOST_COPIES = 64
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -70,8 +81,10 @@ const RULES = {
   kind: { pattern: /^(mac|iphone|ipad)$/, refusal: 'badKind' },
   device: { pattern: /^[0-9a-f]{64}$/, refusal: 'badDevice' },
   passkey: { pattern: /^[\w-]+$/, refusal: 'badPasskey' },
-  /** The locked copy's format (docs/privacy/encryption-format.md). Nothing readable is spelled this way. */
-  keyCopy: { pattern: /^hqr[1-9][0-9]*\.[!-~]+$/, refusal: 'badCopy' },
+  /** The locked copy's format (docs/privacy/encryption-format.md). Nothing readable is spelled this way. 16 keys take 868 letters. */
+  keyCopy: { pattern: /^hqr[1-9][0-9]*\.[!-~]{1,5000}$/, refusal: 'badCopy' },
+  /** The copies that a code was made to replace, each by the start of its SHA-256. Only devices compare them. */
+  replaces: { pattern: /^([0-9a-f]{32}( [0-9a-f]{32}){0,99})?$/, refusal: 'badCopy' },
 }
 
 type Input = Record<string, unknown>
@@ -97,6 +110,11 @@ export function parseKept(body: unknown): KeptRequest {
     case 'remove':
       return { kind: 'remove', keys: list(input.remove, keptKey, 'badRemove') }
   }
+}
+
+export function parseChallenge(body: unknown): ChallengeRequest {
+  const input = object(body, 'badRequest')
+  return { code: 'code' in input ? text(input, 'code') : null, device: text(input, 'device') }
 }
 
 export function parseSetUp(body: unknown): SetUp {
@@ -143,10 +161,23 @@ export function parseDevices(body: unknown): DevicesRequest {
 
 export function parseKeyCopy(body: unknown): KeyCopyRequest {
   const input = object(body, 'badRequest')
-  if (!('put' in input)) return { kind: 'look' }
-  const put = object(input.put, 'badCopy')
-  const copy = { text: text(put, 'text', 'keyCopy'), madeAt: whole(put.madeAt, 0, 9_999_999_999_999, 'badCopy') }
-  return { kind: 'put', copy, replaces: input.replaces === null ? null : text(input, 'replaces', 'keyCopy') }
+  const [put, remove] = [input.put ?? [], input.remove ?? []].map((copies) => {
+    if (!Array.isArray(copies) || copies.length > MOST_COPIES) throw new Refusal(400, 'badCopy')
+    return copies
+  }) as [unknown[], unknown[]]
+  if (!remove.every(isCopy)) throw new Refusal(400, 'badCopy')
+  return { put: put.map((copy) => newKeyCopy(object(copy, 'badCopy'))), remove }
+}
+
+/** What to remove is only compared with what's here. That can break any rule, once someone else has written it. */
+function isCopy(input: unknown): input is KeyCopy {
+  const { text, madeAt, replaces, signature } = object(input, 'badCopy')
+  return [text, replaces, signature].every((part) => typeof part === 'string') && Number.isSafeInteger(madeAt)
+}
+
+function newKeyCopy(input: Input): KeyCopy {
+  const madeAt = whole(input.madeAt, 0, 9_999_999_999_999, 'badCopy')
+  return { text: text(input, 'text', 'keyCopy'), madeAt, replaces: text(input, 'replaces'), signature: text(input, 'signature') }
 }
 
 function edit(input: Input): Edit {

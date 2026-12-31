@@ -1,9 +1,9 @@
 import Foundation
-import Persistence
 import Sealing
 import Testing
 
 @testable import Encryption
+@testable import Persistence
 
 @MainActor
 @Suite("Setting up encryption")
@@ -35,7 +35,7 @@ struct SetupTests {
         #expect(model.status == .ready(keys: stored.map(\.key.id), code: .none))
         #expect(model.screen == .code(newCode))
         #expect(model.notice == nil, "Today says nothing while the code shows")
-        #expect(try device.savedBackup() == nil)
+        #expect(try device.savedCopies() == [])
 
         model.codeWrittenDown()
         #expect(model.screen == .check(newCode))
@@ -48,14 +48,14 @@ struct SetupTests {
         await #expect(throws: EncryptionError.groupsDontMatch([5])) {
             try await model.finishNewCode(typedGroups: typed)
         }
-        #expect(try device.savedBackup() == nil)
+        #expect(try device.savedCopies() == [])
         #expect(model.screen == .check(newCode))
 
         try await model.finishNewCode(typedGroups: typedGroups(of: newCode.code))
         #expect(model.status == .ready(keys: stored.map(\.key.id), code: .complete(madeAt: TestDevice.monday)))
         #expect(model.screen == nil)
         #expect(model.notice == nil)
-        let backup = try #require(try device.savedBackup())
+        let backup = try #require(try device.savedCopies().first)
         #expect(try backup.lockedKeys.get().unlock(with: newCode.code) == stored.map(\.key))
     }
 
@@ -267,6 +267,84 @@ struct WaitingTests {
         #expect(try device.store.keys().map(\.key) == [key])
     }
 
+    @Test("If only the first of two keys gets stored, the code's screen stays, and Today brings the owner back to it")
+    func stopsHalfway() async throws {
+        let first = try TestDevice([.init(key: .generate(), madeAt: TestDevice.monday)])
+        first.store.arrive(.generate(), madeAt: TestDevice.tuesday)
+        let firstModel = await first.started()
+        #expect(await firstModel.makeNewCode())
+        try await firstModel.finishNewCode(typedGroups: typedGroups(of: TestDevice.codes[0]))
+        let keys = try first.store.keys().map(\.key.id)
+
+        let device = try first.newDevice()
+        let model = await device.started()
+        model.waitForKey()
+        model.showRecovery()
+        device.store.failWhenAdding(with: .failed(-1), after: 1)
+        await #expect(throws: EncryptionError.keys(.keyStore(.failed(-1)))) {
+            try await model.recover(typed: TestDevice.codes[0].formatted)
+        }
+        #expect(await eventually { model.status != .noKey })
+        #expect(model.status == .ready(keys: [keys[0]], code: .missingKey(madeAt: TestDevice.monday)))
+        #expect(model.screen == .recover)
+        #expect(model.notice == nil)
+
+        model.backToWaiting()
+        #expect(model.screen == nil)
+        #expect(model.notice == .keyMissing)
+        let relaunched = await device.started()
+        #expect(relaunched.notice == .keyMissing)
+
+        // A new code can't open the missing key, so its screen never says that the old one stops working.
+        #expect(await relaunched.makeNewCode())
+        let screen = RecoveryCodeScreen(model: relaunched, newCode: try #require(relaunched.newCode))
+        #expect(screen.message.contains("Keep your older codes too"))
+        #expect(!screen.message.contains("stops working"))
+        relaunched.cancelNewCode()
+
+        device.store.failWhenAdding(with: nil)
+        await relaunched.act(on: .keyMissing)
+        #expect(relaunched.screen == .recover)
+        try await relaunched.recover(typed: TestDevice.codes[0].formatted)
+        #expect(relaunched.status == .ready(keys: keys, code: .complete(madeAt: TestDevice.monday)))
+        #expect(relaunched.screen == nil)
+        #expect(relaunched.notice == nil)
+        #expect(await eventually { model.notice == nil }, "The first model still looks for the key")
+    }
+
+    @Test("A code that opens only one of two keys brings that one, and Today asks for the other's code")
+    func opensOneOfTwo() async throws {
+        let first = StoredKey(key: .generate(), madeAt: TestDevice.monday)
+        let second = StoredKey(key: .generate(), madeAt: TestDevice.tuesday)
+        let device = try TestDevice(expectsExistingKey: true)
+        // Two devices made these without knowing of each other.
+        try device.save([
+            KeyBackup(
+                LockedKeys.lock([first.key], with: TestDevice.codes[0]), madeAt: TestDevice.monday, replacing: []),
+            KeyBackup(
+                LockedKeys.lock([first.key, second.key], with: TestDevice.codes[1]), madeAt: TestDevice.tuesday,
+                replacing: []),
+        ])
+        let model = await device.started()
+        model.showRecovery()
+        try await model.recover(typed: TestDevice.codes[0].formatted)
+        #expect(model.status == .ready(keys: [first.key.id], code: .missingKey(madeAt: TestDevice.tuesday)))
+        #expect(model.screen == nil)
+        #expect(model.notice == .keyMissing)
+
+        await model.act(on: .keyMissing)
+        await #expect(throws: EncryptionError.keyStillMissing) {
+            try await model.recover(typed: TestDevice.codes[0].formatted)
+        }
+        #expect(model.screen == .recover)
+        try await model.recover(typed: TestDevice.codes[1].formatted)
+        #expect(
+            model.status == .ready(keys: [first.key.id, second.key.id], code: .incomplete(madeAt: TestDevice.tuesday)))
+        #expect(model.screen == nil)
+        // The first code still opens only one of them, so one code for both is needed.
+        #expect(model.notice == .newRecoveryCodeNeeded)
+    }
+
     @Test("Without the locked copy, the code can't bring the key back yet")
     func noBackup() async throws {
         let device = try TestDevice(expectsExistingKey: true)
@@ -295,7 +373,7 @@ struct RecoveryCodeLaterTests {
     @Test("Checking a code changes nothing")
     func checks() async throws {
         let (device, model) = try await setUp()
-        let before = try device.savedBackup()
+        let before = try device.savedCopies()
         try await model.check(typed: TestDevice.codes[0].formatted.lowercased())
         await #expect(throws: EncryptionError.keys(.lockedKeys(.wrongCode))) {
             try await model.check(typed: TestDevice.codes[2].formatted)
@@ -303,7 +381,7 @@ struct RecoveryCodeLaterTests {
         await #expect(throws: EncryptionError.notACode(.wrongLength(4))) {
             try await model.check(typed: "7KQ4")
         }
-        #expect(try device.savedBackup() == before)
+        #expect(try device.savedCopies() == before)
     }
 
     @Test("A new code from Settings needs the owner's check, shows over Settings, and replaces the old one")
@@ -362,7 +440,7 @@ struct RecoveryCodeLaterTests {
         model.codeWrittenDown()
         try await model.finishNewCode(typedGroups: typedGroups(of: newCode.code))
         #expect(model.notice == nil)
-        let backup = try #require(try device.savedBackup())
+        let backup = try #require(try device.savedCopies().first)
         #expect(try backup.lockedKeys.get().keyIDs == keys)
     }
 }

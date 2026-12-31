@@ -9,6 +9,8 @@ extension EncryptionModel {
         case finishRecoveryCode = "finish-recovery-code"
         /// A key reached this device that the recovery code doesn't cover, such as a second key made by mistake.
         case newRecoveryCodeNeeded = "new-recovery-code-needed"
+        /// A recovery code opens a key that isn't on this device.
+        case keyMissing = "key-missing"
         /// The keychain failed or is locked, so changes can't be saved.
         case keyUnreachable = "key-unreachable"
         /// Atrium's database didn't open.
@@ -19,6 +21,7 @@ extension EncryptionModel {
             case .waitingForKey: "Waiting for your key"
             case .finishRecoveryCode: "Finish your recovery code"
             case .newRecoveryCodeNeeded: "Make a new recovery code"
+            case .keyMissing: "One of your keys is missing here"
             case .keyUnreachable: "Atrium can't reach its key"
             case .databaseFailed: "Atrium couldn't open its database"
             }
@@ -32,6 +35,8 @@ extension EncryptionModel {
                 "It gets your data back if you ever lose iCloud Keychain. It takes about a minute."
             case .newRecoveryCodeNeeded:
                 "Your data has a second key, and your code doesn't cover it. A new code covers both."
+            case .keyMissing:
+                "Some of your data can't show without it. If it doesn't arrive soon, your recovery code brings it back."
             case .keyUnreachable:
                 "Changes to your data can't be saved until it can."
             case .databaseFailed:
@@ -44,13 +49,14 @@ extension EncryptionModel {
             case .waitingForKey: "Details"
             case .finishRecoveryCode: "Finish"
             case .newRecoveryCodeNeeded: "Make one"
+            case .keyMissing: "Use my code"
             case .keyUnreachable, .databaseFailed: "Try again"
             }
         }
 
         public var systemImage: String {
             switch self {
-            case .waitingForKey: "key.horizontal"
+            case .waitingForKey, .keyMissing: "key.horizontal"
             case .finishRecoveryCode, .newRecoveryCodeNeeded: "lock.shield"
             case .keyUnreachable: "key.slash"
             case .databaseFailed: "exclamationmark.triangle"
@@ -59,7 +65,7 @@ extension EncryptionModel {
 
         public var kind: AtriumStatusKind {
             switch self {
-            case .waitingForKey, .finishRecoveryCode, .newRecoveryCodeNeeded, .keyUnreachable: .warning
+            case .waitingForKey, .finishRecoveryCode, .newRecoveryCodeNeeded, .keyMissing, .keyUnreachable: .warning
             case .databaseFailed: .danger
             }
         }

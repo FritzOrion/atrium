@@ -9,13 +9,16 @@ import Foundation
 public struct Keyring: Sendable {
     /// The key that seals new values and signs changes.
     public let current: ContentKey
-    /// Every key, by ID. Two keys share an ID only by chance, about once in 4 billion pairs, so a value or a
+    /// Every key, the current one first.
+    package let all: [ContentKey]
+    /// The same, by ID. Two keys share an ID only by chance, about once in 4 billion pairs, so a value or a
     /// signature is tried with each key that has its ID.
     private let keysByID: [KeyID: [ContentKey]]
 
     public init(current: ContentKey, previous: [ContentKey] = []) {
         self.current = current
-        keysByID = Dictionary(grouping: [current] + previous, by: \.id)
+        all = [current] + previous
+        keysByID = Dictionary(grouping: all, by: \.id)
     }
 
     /// What decides whether this device can open a value or check a signature: the IDs of its keys, and the formats this
@@ -91,6 +94,11 @@ public struct Keyring: Sendable {
             HMAC<SHA256>.isValidAuthenticationCode(signature.code, authenticating: bytes, using: $0.signingKey)
         }
         return isSigned ? .signedByOwner : .notSignedByOwner
+    }
+
+    /// The key that a signature says it's from, or `nil` if this version of Atrium can't read it.
+    package static func signer(of signatureText: String) -> KeyID? {
+        FieldSignature(parsing: signatureText)?.keyID
     }
 }
 #endif

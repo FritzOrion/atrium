@@ -51,10 +51,11 @@ What becomes easier or harder, what we must now do, and what would make us revis
 | [0015](0015-module-contract.md) | The module contract (spike C7) | Accepted (spike passed) |
 | [0016](0016-change-to-screenshot-loop.md) | The change-to-screenshot loop (spike C6) | Accepted (spike passed) |
 | [0017](0017-encrypting-synced-data.md) | Encrypting synced data on the device (spike C5) | Accepted (amended by 0024) |
-| [0018](0018-encryption-keys-and-recovery-code.md) | Encryption keys and the recovery code | Accepted (amended by 0024) |
+| [0018](0018-encryption-keys-and-recovery-code.md) | Encryption keys and the recovery code | Accepted (amended by 0024 and 0025) |
 | [0019](0019-google-rules-for-ai-tools.md) | Google's rules for AI tools (spike B2, on paper) | Accepted (go; the live check is in Phase 3) |
 | [0020](0020-chatgpt-and-claude-tabs.md) | ChatGPT and Claude tabs (spike C1) | Accepted (built; the 30-day sign-in test starts when the owner signs in) |
 | [0021](0021-tiptap-for-notes-and-journal.md) | Tiptap for notes and the journal (spike C2) | Accepted (the feel test on iPhone and iPad waits for a test app there) |
 | [0022](0022-legible-and-smooth-glass.md) | Legible and smooth glass (spike C3) | Accepted (scrolling fixed in a follow-up) |
 | [0023](0023-rename-to-atrium.md) | The app is named Atrium | Accepted |
 | [0024](0024-sync-through-cloudflare-d1.md) | Personal data syncs through Cloudflare D1 | Accepted (the prototype passed; real devices to come) |
+| [0025](0025-signing-in-to-the-sync-service.md) | Signing in to the sync service | Accepted (reviewed, and tested with a made-up passkey; real devices to come) |

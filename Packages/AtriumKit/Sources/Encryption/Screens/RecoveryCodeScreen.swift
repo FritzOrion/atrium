@@ -48,11 +48,17 @@ struct RecoveryCodeScreen: View {
         .modifier(ScreenshotWarning())
     }
 
-    private var message: String {
+    var message: String {
         let message =
             "If you ever lose iCloud Keychain, this code is the only way to open your data on a new device. "
             + "Atrium shows it only now."
-        return model.hasRecoveryCode ? message + " Your old code stops working when you finish." : message
+        return switch model.oldCode {
+        case nil: message
+        case .stops: message + " Your old code stops working when you finish."
+        case .mayOpenMissingKey:
+            message + " Keep your older codes too. One of them may open a key that's missing here."
+        case .neededUntilSynced: message + " Keep your old code until this device has synced."
+        }
     }
 }
 

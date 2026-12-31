@@ -130,7 +130,7 @@ export class Service {
     const DB = whenever(this.db, () => ++turns === nth, meanwhile)
     const body = JSON.stringify({ epoch, mark, ...ask })
     const request = new Request(new URL('/v1/sync', this.url), { method: 'POST', headers: await this.headers('/v1/sync', body), body })
-    return (await answer(request, { DB, LOGIN: this.login, ...SETTINGS }, Date.now())).json()
+    return (await answer(request, { DB, LOGIN: this.login, ...SETTINGS }, Date.now)).json()
   }
 
   /** Runs the daily job as if it were this moment. */

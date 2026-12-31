@@ -46,7 +46,7 @@ public struct EncryptionSettingsView: View {
                     }
                     .disabled(model.isWorking)
                 } footer: {
-                    Text(footer)
+                    Text(footer(for: code))
                 }
             }
         }
@@ -84,9 +84,13 @@ public struct EncryptionSettingsView: View {
         Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: timeZone)
     }
 
-    private var footer: String {
+    private func footer(for code: KeyState.Backup) -> String {
         let check = "Atrium asks for \(model.ownerCheckMethod) first."
-        return model.hasRecoveryCode ? "A new code replaces the old one, which stops working. \(check)" : check
+        return switch code {
+        case .none: check
+        case .missingKey: "A new code doesn't cover the key that's missing here, so keep the old one too. \(check)"
+        default: "A new code replaces the old one, which stops working. \(check)"
+        }
     }
 
     /// The status beside "Encryption".
@@ -113,6 +117,7 @@ public struct EncryptionSettingsView: View {
         case .none: "Not made yet"
         case .complete(let madeAt): "Made \(madeAt.formatted(dates))"
         case .incomplete: "Doesn't cover every key"
+        case .missingKey: "Opens a key that's missing here"
         case .unreadable: "Can't be read on this device"
         }
     }
@@ -120,13 +125,13 @@ public struct EncryptionSettingsView: View {
     /// Whether there's a code to check: one whose locked copy this device can read.
     static func canCheck(_ code: KeyState.Backup) -> Bool {
         switch code {
-        case .complete, .incomplete: true
+        case .complete, .incomplete, .missingKey: true
         case .none, .unreadable: false
         }
     }
 }
 
-/// "Check my recovery code": whether the paper's code opens the key. It changes nothing.
+/// "Check my recovery code": whether the paper's code opens the key. The code stays the same.
 struct CheckCodeSheet: View {
     let model: EncryptionModel
     @State private var text = ""
@@ -141,7 +146,7 @@ struct CheckCodeSheet: View {
             back: .cancel { dismiss() },
             title: "Check your recovery code",
             message:
-                "Type the 28 characters from your paper. Atrium checks that they open your key, and changes nothing."
+                "Type the 28 characters from your paper. Atrium checks that they open your key. Your code stays the same."
         ) {
             RecoveryCodeField(text: $text, error: error)
             if case .success = result {

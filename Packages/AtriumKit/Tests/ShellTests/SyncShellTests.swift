@@ -2,6 +2,7 @@ import Core
 import Encryption
 import Foundation
 import ModuleKit
+import Persistence
 import Testing
 
 @testable import Shell
@@ -36,6 +37,33 @@ struct SyncShellTests {
         #expect(app.sync?.status == .upToDate)
         await app.sync?.sawKept()
         #expect(Fixtures.window(in: app).context(for: "today").notices.isEmpty)
+    }
+
+    @Test("After a good sync, encryption looks at the service's locked copy of the keys", .timeLimit(.minutes(1)))
+    func looksAtCopy() async throws {
+        let (looks, look) = AsyncStream.makeStream(of: Void.self)
+        let keyCopies = KeyCopyService(login: DeviceLogin(store: InMemoryLoginStore())) { _ in
+            look.yield()
+            return KeyCopyReply(copies: [], isFirst: false)
+        }
+        let encryption = EncryptionModel(
+            open: {
+                let shared = SharedDatabase(at: {
+                    URL.temporaryDirectory.appending(path: "Atrium-test-\(UUID().uuidString).sqlite")
+                })
+                let opened = try await shared.open()
+                return KeyManager(
+                    store: InMemoryKeyStore(), database: opened.database, keys: opened.keys, mirror: opened.mirror)
+            },
+            memory: .inMemory(true), ownerCheck: DeviceOwnerCheck(), keyCopies: keyCopies)
+        await encryption.start()
+        let sync = SyncModel.demo(.ready, timeZone: .gmt)
+        let app = AppModel(registry: Fixtures.registry(), encryption: encryption, sync: sync)
+        #expect(sync.status != .upToDate)
+        await app.startData()
+        #expect(sync.status == .upToDate)
+        var iterator = looks.makeAsyncIterator()
+        #expect(await iterator.next() != nil)
     }
 
     @Test("Without an address to sync with, Today says nothing about it")

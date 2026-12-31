@@ -57,8 +57,7 @@ struct RestoreDrill {
         let device = try Device(at: folder.appending(path: "Restored.sqlite"))
         let code = try RecoveryCode(typed: String(contentsOf: codeFile, encoding: .utf8))
         let keys = try await measure("Getting the keys back") {
-            let lockedCopy = try #require(try await KeyBackup.read(fromBackupAt: file))
-            try await device.manager.recover(with: code, from: lockedCopy)
+            try await device.manager.recover(with: code, from: KeyBackup.read(fromBackupAt: file))
         }
         let restore = try await measure("Restoring") { try await device.backup.restore(from: file) }
         for part in [keys, restore] { #expect(part.mainThreadBlocked < .milliseconds(250)) }

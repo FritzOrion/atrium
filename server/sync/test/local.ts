@@ -8,6 +8,6 @@ export default {
   ...service,
   async fetch(request, env) {
     if (!isOnThisMac(request, env)) return new Response('Not found', { status: 404 })
-    return answerAnyone(request, env, Date.now())
+    return answerAnyone(request, env, Date.now)
   },
 } satisfies ExportedHandler<Env & { ATRIUM_LOCAL_ONLY?: string }>

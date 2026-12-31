@@ -238,25 +238,55 @@ def sign(key: bytes, table: str, row: str, column: str, time: str, value) -> str
     return f"as1.{key_id(key)}.{base64.b64encode(code).decode()}"
 
 
+def copy_id(text: str) -> str:
+    """What other locked copies call the one with this text."""
+    return hashlib.sha256(text.encode("ascii")).hexdigest()[:32]
+
+
+def sign_locked_copy(keys: list, text: str, made_at: int, replaces: list) -> list:
+    """Every key inside a locked copy signs it, as an edit of one field made in the millisecond that its code was. The value
+    starts with the IDs of the copies that it was made to replace. Each signature travels with a copy of its own."""
+    row = "00000000-0000-4000-8000-00000000b0c0"
+    value = " ".join(sorted(replaces)) + "\n" + text
+    time = edit_time(made_at, "0" * 16)
+    return [sign(key, "keyBackup", row, "lockedKeys", time, value) for key in keys]
+
+
 # Backups
 
 CHUNK = 1_048_576
-LONGEST_HEADER = 4096
+LONGEST_HEADER = 131_072
+MOST_KEYS = 16
+MOST_COPIES = 16
 
 
 class BackupProblem(Exception):
     """Why a backup can't be opened, for a person to read."""
 
 
-def body_key(key: bytes, salt: bytes) -> bytes:
-    return hkdf(key, b"Atrium backup v1", 32, salt)
+def seal_body_key(body_key: bytes, key: bytes, salt: bytes) -> tuple:
+    """The ID of a content key, and the body key sealed with it."""
+    return key_id(key), AESGCM(hkdf(key, b"Atrium backup v1", 32, salt)).encrypt(bytes(12), body_key, None)
 
 
-def backup_header(kid: str, salt: bytes, locked: str = "", made_at: int = None) -> bytes:
-    assert len(salt) == 32 and (locked == "") == (made_at is None)
-    assert len(locked) <= 4000 and all("!" <= character <= "~" for character in locked)
-    assert made_at is None or 0 <= made_at <= 9_999_999_999_999
-    lines = [f"ab1.{kid}.{base64.b64encode(salt).decode()}", locked, "" if made_at is None else str(made_at)]
+def open_body_key(box: bytes, key: bytes, salt: bytes) -> bytes:
+    return AESGCM(hkdf(key, b"Atrium backup v1", 32, salt)).decrypt(bytes(12), box, None)
+
+
+def backup_header(salt: bytes, sealed_keys: list, copies: list) -> bytes:
+    """The header of a backup. Each sealed key is a content key's ID and the body key sealed with it. Each locked copy is when
+    its code was made, its text, and the names of the copies it replaced."""
+    assert len(salt) == 32 and 1 <= len(sealed_keys) <= MOST_KEYS and len(copies) <= MOST_COPIES
+    for kid, box in sealed_keys:
+        assert len(box) == 48 and len(kid) == 8 and all(character in "0123456789abcdef" for character in kid)
+    for made_at, locked, replaces in copies:
+        assert 0 <= made_at <= 9_999_999_999_999
+        assert 1 <= len(locked) <= 4000 and all("!" <= character <= "~" for character in locked)
+        assert len(replaces) <= 100
+        assert all(len(name) == 32 and all(character in "0123456789abcdef" for character in name) for name in replaces)
+    lines = [f"ab1.{base64.b64encode(salt).decode()}"]
+    lines += [f"{kid} {base64.b64encode(box).decode()}" for kid, box in sealed_keys] + [""]
+    lines += [" ".join([str(made_at), locked] + replaces) for made_at, locked, replaces in copies] + [""]
     return "".join(line + "\n" for line in lines).encode("ascii")
 
 
@@ -264,15 +294,15 @@ def chunk_nonce(number: int, is_last: bool) -> bytes:
     return number.to_bytes(11, "big") + (b"\x01" if is_last else b"\x00")
 
 
-def seal_chunks(key: bytes, salt: bytes, header: bytes, plaintext: bytes) -> bytes:
-    cipher = AESGCM(body_key(key, salt))
+def seal_chunks(body_key: bytes, header: bytes, plaintext: bytes) -> bytes:
+    cipher = AESGCM(body_key)
     starts = range(0, len(plaintext), CHUNK)
     return b"".join(cipher.encrypt(chunk_nonce(number, start == starts[-1]), plaintext[start:start + CHUNK], header)
                     for number, start in enumerate(starts))
 
 
-def open_chunks(key: bytes, salt: bytes, header: bytes, sealed: bytes) -> bytes:
-    cipher = AESGCM(body_key(key, salt))
+def open_chunks(body_key: bytes, header: bytes, sealed: bytes) -> bytes:
+    cipher = AESGCM(body_key)
     starts = range(0, len(sealed), CHUNK + 16)
     if not starts:
         raise InvalidTag
@@ -286,41 +316,45 @@ def backup_lines(tables: list) -> bytes:
     return "".join(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n" for value in values).encode()
 
 
-def make_backup(key: bytes, salt: bytes, locked: str, made_at: int, tables: list) -> bytes:
-    header = backup_header(key_id(key), salt, locked, made_at)
+def make_backup(keys: list, body_key: bytes, salt: bytes, copies: list, tables: list) -> bytes:
+    header = backup_header(salt, [seal_body_key(body_key, key, salt) for key in keys], copies)
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
-    return header + seal_chunks(key, salt, header, deflate.compress(backup_lines(tables)) + deflate.flush())
+    return header + seal_chunks(body_key, header, deflate.compress(backup_lines(tables)) + deflate.flush())
 
 
 def read_backup_header(data: bytes) -> tuple:
-    """The header's bytes, and the key ID, salt and locked copy in it."""
+    """The header's bytes, and the salt, the sealed keys and the locked copies in it."""
     if not data.startswith(b"ab1."):
         version = data[:12].split(b".")[0]
         if version.startswith(b"ab") and version[2:].isdigit() and b"." in data[:12]:
             raise BackupProblem(f"This backup's format is {version.decode()}, which this script can't read.")
         raise BackupProblem("This file isn't an Atrium backup.")
-    lines = data[:LONGEST_HEADER].split(b"\n", 3)
-    if len(lines) < 4:
-        raise BackupProblem("This backup is damaged or cut off.")
-    header = b"".join(line + b"\n" for line in lines[:3])
+    lines = data[:LONGEST_HEADER].split(b"\n")
     try:
-        _, kid, encoded = lines[0].decode("ascii").split(".")
-        salt, locked, made_at = base64.b64decode(encoded, validate=True), lines[1].decode("ascii"), lines[2]
-        assert header == backup_header(kid, salt, locked, int(made_at) if made_at else None)
+        end_of_keys = lines.index(b"")
+        end = lines.index(b"", end_of_keys + 1)
+        first, *lines = b"\n".join(lines[:end]).decode("ascii").split("\n")
+        salt = base64.b64decode(first.removeprefix("ab1."), validate=True)
+        sealed_keys = [(kid, base64.b64decode(box, validate=True))
+                       for kid, box in (line.split(" ") for line in lines[:end_of_keys - 1])]
+        copies = [(int(made_at), locked, replaces)
+                  for made_at, locked, *replaces in (line.split(" ") for line in lines[end_of_keys:])]
+        header = backup_header(salt, sealed_keys, copies)
+        assert data.startswith(header)
     except (AssertionError, ValueError):
-        raise BackupProblem("This backup is damaged.") from None
-    return header, kid, salt, locked
+        raise BackupProblem("This backup is damaged or cut off.") from None
+    return header, salt, sealed_keys, copies
 
 
 def read_backup(data: bytes, keys: list):
     """Each row of a backup, as its table's name and a dictionary from column to value."""
-    header, kid, salt, _ = read_backup_header(data)
-    candidates = [key for key in keys if key_id(key) == kid]
+    header, salt, sealed_keys, _ = read_backup_header(data)
+    candidates = [(box, key) for kid, box in sealed_keys for key in keys if key_id(key) == kid]
     if not candidates:
-        raise BackupProblem(f"This backup needs the key {kid}, which the recovery code doesn't unlock.")
-    for key in candidates:
+        raise BackupProblem("The recovery code unlocks none of the keys that open this backup.")
+    for box, key in candidates:
         try:
-            compressed = open_chunks(key, salt, header, data[len(header):])
+            compressed = open_chunks(open_body_key(box, key, salt), header, data[len(header):])
             break
         except InvalidTag:
             continue
@@ -362,8 +396,8 @@ def readable_value(keys: list, sealed: str, table: str, column: str, row: str):
 def open_backup(path: str):
     with open(path, "rb") as file:
         data = file.read()
-    locked = read_backup_header(data)[3]
-    if not locked:
+    copies = read_backup_header(data)[3]
+    if not copies:
         raise BackupProblem("This backup was made before there was a recovery code, so no code opens it.")
     print("Recovery code: ", end="", file=sys.stderr, flush=True)
     code = read_typed(sys.stdin.readline())
@@ -373,10 +407,14 @@ def open_backup(path: str):
             "wrongLength": "A recovery code has 28 letters and digits.",
             "typo": "There's a typo in that recovery code.",
         }[code])
-    try:
-        keys = unlock_keys(locked, code)
-    except InvalidTag:
-        raise BackupProblem("That recovery code doesn't open this backup.") from None
+    for _, locked, _ in copies:
+        try:
+            keys = unlock_keys(locked, code)
+            break
+        except (AssertionError, InvalidTag, ValueError):
+            continue
+    else:
+        raise BackupProblem("That recovery code doesn't open this backup.")
     for table, row in read_backup(data, keys):
         print(json.dumps(readable(keys, table, row), ensure_ascii=False))
 
@@ -489,6 +527,13 @@ def main():
                       ("folderID", "0f8fad5b-d9cb-469f-a165-70867728950e"),
                       ("", '{"title":"1798156800122-000005-ffffffffffffffff","body":""}'),
                   ]]
+    signed_copies = [{"id": copy_id(text), "text": text, "madeAt": made_at, "replaces": sorted(replaces),
+                      "signatures": sign_locked_copy(keys, text, made_at, replaces)}
+                     for keys, text, made_at, replaces in [
+                         ([key], locked_one, now, []),
+                         ([key, second_key], locked_two, 5, [copy_id(locked_one)]),
+                         ([key, second_key], locked_two, 5, [copy_id("hqr2.anything"), copy_id(locked_one)]),
+                     ]]
 
     # Two lists, one of them erased, with a task that was in each. The erase and the second list's title are unsent.
     groceries, errands = "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -510,22 +555,23 @@ def main():
         ("versions", ["tableName", "id", "columnName", "time", "base", "state"],
          [["sealedLists", groceries, "title", unsent, sent, 1], ["sealedTasks", milk, "title", sent, "", 0]]),
     ]
-    salt = bytes(range(0xC0, 0xE0))
-    backup = make_backup(key, salt, locked_one, now, tables)
+    salt, file_key = bytes(range(0xC0, 0xE0)), bytes(range(0xE0, 0x100))
+    copies = [(now, locked_one, []), (5, "hqr2.anything", [copy_id(locked_one), copy_id(locked_two)])]
+    backup = make_backup([key, second_key], file_key, salt, copies, tables)
     header = read_backup_header(backup)[0]
     contents = list(read_backup(backup, [key]))
+    assert contents == list(read_backup(backup, [second_key]))
     assert contents == [(name, dict(zip(columns, row))) for name, columns, rows in tables for row in rows]
     full_chunk = bytes(range(256)) * 4096
     chunks = {}
     for plaintext in [full_chunk, full_chunk + b"\x00"]:
-        sealed = seal_chunks(key, salt, header, plaintext)
-        assert open_chunks(key, salt, header, sealed) == plaintext
+        sealed = seal_chunks(file_key, header, plaintext)
+        assert open_chunks(file_key, header, sealed) == plaintext
         chunks[len(plaintext)] = {"length": len(sealed), "sha256": hashlib.sha256(sealed).hexdigest()}
     backups = {
         "header": header.decode(),
-        "withoutCode": backup_header(key_id(key), salt).decode(),
-        "bodyKey": body_key(key, salt).hex(),
-        "shortBody": base64.b64encode(seal_chunks(key, salt, header, b"Hello, Atrium")).decode(),
+        "withoutCode": backup_header(salt, [seal_body_key(file_key, key, salt)], []).decode(),
+        "shortBody": base64.b64encode(seal_chunks(file_key, header, b"Hello, Atrium")).decode(),
         "chunks": chunks,
         "file": base64.b64encode(backup).decode(),
         "contents": [readable([key], table, row) for table, row in contents],
@@ -542,7 +588,7 @@ def main():
                           [0, 1, 2, 5, 63, 64, 65, 72, 73, 100, 127, 128, 129, 255, 256, 300, 1200, 5000,
                            65535, 65536, 65537, 524287, 524288]},
         "editTimes": edit_times,
-        "signatures": {"time": time, "changes": signatures},
+        "signatures": {"time": time, "changes": signatures, "lockedCopies": signed_copies},
         "backups": backups,
     }, sys.stdout, indent=2, ensure_ascii=False)
     print()

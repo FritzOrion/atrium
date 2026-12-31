@@ -2,7 +2,7 @@ import { Database } from './database.ts'
 import { kept, tidy } from './kept.ts'
 import { keyCopy } from './keyCopy.ts'
 import { devices, newChallenge, setUp, signedRequest, signIn, tidyCodes, type DeviceID } from './login.ts'
-import { json, MAX_OPEN_BODY, object, parseDevices, parseKept, parseKeyCopy, parseSetUp, parseSignIn, parseSync, readBody, Refusal } from './request.ts'
+import { json, MAX_OPEN_BODY, parseChallenge, parseDevices, parseKept, parseKeyCopy, parseSetUp, parseSignIn, parseSync, readBody, Refusal } from './request.ts'
 import { sync } from './sync.ts'
 
 export type Env = {
@@ -17,7 +17,7 @@ export type Env = {
 /** What a request came to. The code and the count of items, sent or found, are for the log. */
 type Outcome = { reply: object; code: string; items: number }
 type Databases = { db: Database; login: Database }
-/** What every route may use. */
+/** What every route may use. `now` is when all of the request had arrived. */
 type Context = Databases & { host: string; app: string; now: number }
 
 /** Each route says who may ask. One for a device can't be answered without the device that `signedRequest` checked. */
@@ -37,10 +37,7 @@ export const ROUTES: Record<string, Route> = {
   '/v1/challenge': {
     for: 'anyone',
     method: 'POST',
-    answer: async ({ login, now }, body) => {
-      object(body, 'badRequest')
-      return ok({ challenge: await newChallenge(login, now) })
-    },
+    answer: async ({ login, now }, body) => ok(await newChallenge(login, parseChallenge(body), now)),
   },
   '/v1/set-up': {
     for: 'anyone',
@@ -79,24 +76,29 @@ export const ROUTES: Record<string, Route> = {
   },
   '/v1/key-copy': {
     for: 'device',
-    answer: async ({ db, login }, body) => ok(await keyCopy(login, db, parseKeyCopy(body))),
+    answer: async ({ db, login }, body, device) => ok(await keyCopy(login, db, parseKeyCopy(body), device)),
   },
 }
 
-/** `now` is passed in so that tests of the sync engine can make up the time. */
-export async function answer(request: Request, env: Env, now: number): Promise<Response> {
+/** The clock is passed in so that tests can make up the time. */
+export async function answer(request: Request, env: Env, clock: () => number): Promise<Response> {
   const { pathname } = new URL(request.url)
   const route = ROUTES[pathname]
   const { status, reply } = await logged(route ? pathname : 'unknown', env, async (databases) => {
-    const context = { ...databases, ...settings(env), now }
+    const shared = { ...databases, ...settings(env) }
     if (!route) throw new Refusal(404, 'notFound')
     const isRead = route.for === 'anyone' && route.method === 'GET'
     if (request.method !== (isRead ? 'GET' : 'POST')) throw new Refusal(405, isRead ? 'getOnly' : 'postOnly')
-    if (isRead) return route.answer(context, undefined)
+    if (isRead) return route.answer({ ...shared, now: clock() }, undefined)
     if (!/^application\/json(;|$)/i.test(request.headers.get('content-type') ?? '')) throw new Refusal(415, 'jsonOnly')
-    if (route.for === 'anyone') return route.answer(context, parsed(await readBody(request, MAX_OPEN_BODY)))
-    const { device, body } = await signedRequest(context.login, request, context.host, pathname, now)
-    return route.answer(context, parsed(body), device)
+    // Whoever asks decides how long the body takes. So the clock is only read once it's here, or a code or a challenge could be
+    // used long after it ended.
+    if (route.for === 'anyone') {
+      const body = await readBody(request, MAX_OPEN_BODY)
+      return route.answer({ ...shared, now: clock() }, parsed(body))
+    }
+    const { device, body, now } = await signedRequest(shared.login, request, shared.host, pathname, clock)
+    return route.answer({ ...shared, now }, parsed(body), device)
   })
   return Response.json(reply, { status })
 }

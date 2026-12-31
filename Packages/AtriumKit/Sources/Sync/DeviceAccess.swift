@@ -20,24 +20,26 @@ public struct DeviceAccess: Sendable {
 
     /// Makes the owner's passkey with a setup code, in place of any other, and signs this device in.
     public func setUp(with code: SetupCode) async throws(SignInProblem) {
-        try await getIn("v1/set-up", with: code) { challenge async throws(PasskeyProblem) in
-            try await passkeys.make(for: connection.host, signing: challenge)
+        try await getIn("v1/set-up", with: code) { challenge, _ async throws(PasskeyProblem) in
+            let user = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            return try await passkeys.make(for: connection.host, user: user, signing: challenge)
         }
     }
 
     /// Signs this device in with the owner's passkey.
     public func signIn() async throws(SignInProblem) {
-        try await getIn("v1/sign-in") { challenge async throws(PasskeyProblem) in
-            try await passkeys.use(for: connection.host, signing: challenge)
+        try await getIn("v1/sign-in") { challenge, passkey async throws(PasskeyProblem) in
+            guard let passkey else { throw .failed }
+            return try await passkeys.use(passkey, for: connection.host, signing: challenge)
         }
     }
 
     private func getIn(
         _ path: String, with code: SetupCode? = nil,
-        passkey: (_ challenge: Data) async throws(PasskeyProblem) -> some Encodable
+        passkey: (_ challenge: Data, _ passkey: Data?) async throws(PasskeyProblem) -> some Encodable
     ) async throws(SignInProblem) {
         do {
-            // The second time is for a challenge that ended before the owner was done, or a key that was just removed.
+            // The second time is for a challenge that ended before the owner was done, or a key that was removed.
             for _ in 1...2 where try await tryToGetIn(path, code, passkey) { return }
             throw SignInProblem.tookTooLong
         } catch {
@@ -47,45 +49,26 @@ public struct DeviceAccess: Sendable {
 
     /// - Returns: Whether the device is in. If it isn't, it's worth another try.
     private func tryToGetIn(
-        _ path: String, _ code: SetupCode?, _ passkey: (Data) async throws(PasskeyProblem) -> some Encodable
+        _ path: String, _ code: SetupCode?, _ passkey: (Data, Data?) async throws(PasskeyProblem) -> some Encodable
     ) async throws -> Bool {
-        // The answer to the last try can have been lost, and then the device may be in. A setup code works only once, so
-        // this looks before it uses one again. If the login can't be read, the owner wants to sign in all the same.
-        if case .signedOut(_, let tried?) = try? login.read(), try await isIn(tried) {
-            try login.signIn(with: tried)
-            return true
-        }
-        let key = try login.keyToSignIn()
-        let challenge = try await ask("v1/challenge", [String: String](), for: Challenge.self).text
-        let request = Request(
-            challenge: challenge, code: code?.text, device: .init(key: key.publicKey, kind: kind),
-            passkey: try await passkey(Self.toSign(challenge, key, kind)))
-        try login.willTry(key)
+        let key = try login.keyToTry()
         do {
+            // The service checks a code here, before the owner makes a passkey for it. It also says if the device is in already,
+            // because the answer to its last try can have been lost.
+            let answer = try await ask(
+                "v1/challenge", ["device": key.id, "code": code?.text].compactMapValues(\.self), for: Challenge.self)
+            guard case .toSign(let challenge, let passkeyID) = answer else { return try login.signIn(with: key) }
+            let request = Request(
+                challenge: challenge, code: code?.text, device: .init(key: key.publicKey, kind: kind),
+                passkey: try await passkey(Self.toSign(challenge, key, kind), passkeyID))
             // An answer that names another device isn't about this one.
             guard try await ask(path, request, for: Entry.self).device == key.id else { throw Refusal.failed }
-            try login.signIn(with: key)
-            return true
+            return try login.signIn(with: key)
         } catch Refusal.tooLate {
             return false
-        } catch Refusal.signedOut {
-            login.signOut(key)
+        } catch Refusal.signedOut(let reason) {
+            login.signOut(key, reason ?? .removed)
             return false
-        }
-    }
-
-    /// Whether the service knows a key.
-    private func isIn(_ key: DeviceKey) async throws(Refusal) -> Bool {
-        do throws(Refusal) {
-            let reply = try await connection.post("v1/devices", Data("{}".utf8), signedWith: key)
-            return try read(DeviceList.self, from: reply).devices.contains { $0.id == key.id && $0.isThis }
-        } catch {
-            switch error {
-            case .cantConnect: throw error
-            // It says so only to a device that it knows.
-            case .clockWrong: return true
-            default: return false
-            }
         }
     }
 
@@ -142,14 +125,14 @@ public struct DeviceAccess: Sendable {
             throw .failed
         }
         guard case .signedIn(let key) = current else { return }
-        login.willLeave(key)
         do throws(SyncProblem) {
             _ = try await devices(removing: key.id)
         } catch {
-            // It was out already, such as when the answer to an earlier try was lost.
+            // It was out already, such as when the answer to an earlier try was lost. The service said who did that.
             guard error == .signedOut else { throw error }
+            return
         }
-        login.signOut(key)
+        login.signOut(key, .byOwner)
     }
 
     private func devices(removing id: String?) async throws(SyncProblem) -> [SignedInDevice] {
@@ -171,7 +154,7 @@ public enum SignInProblem: Error, Equatable, Sendable {
     case cantConnect
     /// The setup code is unknown, used or over an hour old.
     case wrongCode
-    /// The passkey isn't the one that the service knows, such as after a setup code replaced it.
+    /// The passkey isn't the one that the service takes, such as when a setup code replaced it while the sheet was up.
     case wrongPasskey
     /// The service has no passkey yet, so this device needs a setup code.
     case notSetUp
@@ -197,7 +180,7 @@ public enum SignInProblem: Error, Equatable, Sendable {
     }
 }
 
-/// A code from the owner's Mac, which makes the first passkey or replaces it. It works once, for an hour.
+/// A code from the owner's Mac, which makes the first passkey or replaces it. It works on one device, for an hour.
 public struct SetupCode: Equatable, Sendable {
     /// As the service takes it: 16 letters and digits, in capitals.
     let text: String
@@ -250,18 +233,30 @@ private struct Request<Passkey: Encodable>: Encodable {
     }
 }
 
-private struct Challenge: Decodable {
-    let text: String
+private enum Challenge: Decodable {
+    /// What the passkey signs, and the ID of the one that counts, unless the device said a code.
+    case toSign(String, passkey: Data?)
+    /// The device that asked is in. If it said a code, that code did its work there.
+    case done
 
-    private enum CodingKeys: String, CodingKey {
-        case text = "challenge"
+    private enum CodingKeys: CodingKey {
+        case challenge, passkey, done
     }
 
     init(from decoder: any Decoder) throws {
-        text = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .text)
+        let answer = try decoder.container(keyedBy: CodingKeys.self)
+        if try answer.decodeIfPresent(Bool.self, forKey: .done) == true {
+            self = .done
+            return
+        }
+        let text = try answer.decode(String.self, forKey: .challenge)
         guard text.wholeMatch(of: /[0-9]{13}\.[0-9a-f]{32}\.[0-9a-f]{64}/) != nil else {
             throw DecodingError.brokenRule(in: decoder)
         }
+        let passkey = try answer.decodeIfPresent(String.self, forKey: .passkey)
+        let id = passkey.flatMap { Data(base64URL: $0) }
+        guard (id == nil) == (passkey == nil), id?.isEmpty != true else { throw DecodingError.brokenRule(in: decoder) }
+        self = .toSign(text, passkey: id)
     }
 }
 

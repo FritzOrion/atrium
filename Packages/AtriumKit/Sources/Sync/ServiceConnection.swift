@@ -64,8 +64,8 @@ struct ServiceConnection: Sendable {
 enum Refusal: Error, Equatable, CustomStringConvertible {
     /// Nobody answered, or the service is down.
     case cantConnect
-    /// The service doesn't know the device that signed, or the owner removed it.
-    case signedOut
+    /// The owner signed this device out here, or removed it on another one. The reason is `nil` if the service doesn't know it.
+    case signedOut(SignedOut?)
     /// The request was signed too far from the service's time. It's positive if this device's clock is ahead.
     case clockWrong(by: TimeInterval)
     /// The setup code is unknown, used or over an hour old.
@@ -85,7 +85,7 @@ enum Refusal: Error, Equatable, CustomStringConvertible {
         let said = try? JSONDecoder().decode(Said.self, from: reply.body)
         self =
             switch (reply.status, said?.error) {
-            case (401, "signedOut"): .signedOut
+            case (401, "signedOut"): .signedOut(said?.removedBy.flatMap { Self.reasons[$0] })
             case (401, "badClock"): said?.now.map { Self.clock(now, against: $0) } ?? .failed
             case (403, "wrongCode"): .wrongCode
             case (403, "wrongPasskey"): .wrongPasskey
@@ -109,6 +109,9 @@ enum Refusal: Error, Equatable, CustomStringConvertible {
         }
     }
 
+    /// `removedBy`, as the owner knows it.
+    private static let reasons = ["itself": SignedOut.byOwner, "another": .removed]
+
     /// If the clocks agree, the request was on its way for minutes, such as while the Mac slept. Then another one gets there.
     private static func clock(_ now: Date, against milliseconds: Int) -> Refusal {
         let difference = now.timeIntervalSince(Date(timeIntervalSince1970: Double(milliseconds) / 1000))
@@ -120,6 +123,8 @@ enum Refusal: Error, Equatable, CustomStringConvertible {
         let error: String
         /// The service's clock, which it says with `badClock`.
         let now: Int?
+        /// Who removed the device, which it says with `signedOut`.
+        let removedBy: String?
     }
 }
 

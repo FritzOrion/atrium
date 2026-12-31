@@ -226,10 +226,9 @@ final class BackupTests {
         for (contents, isAllowed) in [
             (list, true), (#"["0f8f","hq1.x"]"# + "\n", false), (list + "[1\n", false), (list + "{}\n", false),
         ] {
-            let header = BackupHeader(key: device.keyring.current, lockedCopy: nil)
-            var sealer = BackupSealer(header, key: device.keyring.current)
+            var sealer = try BackupSealer(with: device.keyring, lockedCopies: [])
             let body = try (Data(contents.utf8) as NSData).compressed(using: .zlib) as Data
-            try (header.bytes + sealer.seal(body) + sealer.finish()).write(to: file)
+            try (sealer.header + sealer.seal(body) + sealer.finish()).write(to: file)
             let restored = try device.another()
             if isAllowed {
                 try await restored.backup.restore(from: file)
@@ -263,11 +262,11 @@ final class BackupTests {
 
     @Test("Only the start of a file is read to see if it's a backup")
     func readsOnlyTheStart() throws {
-        try Data(repeating: 0x20, count: 100_000).write(to: file)
+        try Data(repeating: 0x20, count: 200_000).write(to: file)
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
         #expect(throws: BackupError.notABackup) { try BackupHeader(startOf: input) }
-        #expect(try input.offset() == 4096)
+        #expect(try input.offset() == 131_072)
     }
 
     // MARK: - Where it restores
@@ -320,17 +319,17 @@ final class BackupTests {
         let manager = KeyManager(
             store: store, database: newDevice.database, keys: newDevice.keys, mirror: MirrorFixture.mirror)
         let empty = try newDevice.everything()
-        await #expect(throws: BackupError.missingKey(device.keyring.current.id)) {
+        await #expect(throws: BackupError.missingKey) {
             try await newDevice.backup.restore(from: file)
         }
-        let lockedCopy = try #require(try await KeyBackup.read(fromBackupAt: file))
+        let copies = try await KeyBackup.read(fromBackupAt: file)
         await #expect(throws: KeyManagerError.lockedKeys(.wrongCode)) {
-            try await manager.recover(with: .generate(), from: lockedCopy)
+            try await manager.recover(with: .generate(), from: copies)
         }
         #expect(try store.keys().isEmpty)
         #expect(try newDevice.everything() == empty)
 
-        try await manager.recover(with: code, from: lockedCopy)
+        try await manager.recover(with: code, from: copies)
         try await newDevice.backup.restore(from: file)
 
         #expect(try newDevice.everything() == device.everything())
@@ -343,7 +342,7 @@ final class BackupTests {
         let device = try MirrorFixture()
         _ = try Items(in: device)
         try await device.backup.write(to: file)
-        #expect(try await KeyBackup.read(fromBackupAt: file) == nil)
+        #expect(try await KeyBackup.read(fromBackupAt: file) == [])
 
         let restored = try device.another()
         try await restored.backup.restore(from: file)
@@ -363,7 +362,7 @@ final class BackupTests {
         try await device.backup.write(to: file)
 
         let newDevice = try MirrorFixture(withKey: false)
-        let lockedCopy = try #require(try await KeyBackup.read(fromBackupAt: file))
+        let lockedCopy = try #require(try await KeyBackup.read(fromBackupAt: file).first)
         newDevice.keys.update(Keyring(current: try lockedCopy.lockedKeys.get().unlock(with: code)[0]))
         try await newDevice.backup.restore(from: file)
         #expect(try newDevice.values("lists", before)?["title"] == .text("Before"))
@@ -375,19 +374,84 @@ final class BackupTests {
         #expect(try newDevice.everything() == device.everything())
     }
 
-    @Test("The locked copy that was made later stays", arguments: [-1.0, 0, 1])
-    func laterLockedCopy(seconds: Double) async throws {
+    @Test("Either of two codes opens a backup, also if one covers a key that the other doesn't")
+    func twoCodes() async throws {
+        let device = try MirrorFixture()
+        let codes = [try device.saveLockedCopy(), .generate()]
+        let second = ContentKey.generate()
+        device.keys.update(Keyring(current: second, previous: [device.keyring.current]))
+        let list = UUID()
+        try device.edit(#"INSERT INTO "lists" ("id", "title") VALUES (?, 'After')"#, [list.lowercased])
+        // The later copy starts with the key that the other one lacks.
+        let copy = KeyBackup(
+            try LockedKeys.lock([second, device.keyring.current], with: codes[1]), madeAt: Self.codeMadeAt + 5,
+            replacing: [])
+        try await device.database.write { try KeyCopies(KeyCopies.read(from: $0).all + [copy]).save(in: $0) }
+        try await device.backup.write(to: file)
+
+        for code in codes {
+            let newDevice = try MirrorFixture(withKey: false)
+            let manager = KeyManager(
+                store: InMemoryKeyStore(), database: newDevice.database, keys: newDevice.keys,
+                mirror: MirrorFixture.mirror)
+            try await manager.recover(with: code, from: KeyBackup.read(fromBackupAt: file))
+            try await newDevice.backup.restore(from: file)
+            await manager.waitUntilWaitingRowsOpened()
+            #expect(try newDevice.lockedCopies() == device.lockedCopies())
+            #expect(try newDevice.values("lists", list)?["title"] == (code == codes[1] ? .text("After") : nil))
+        }
+    }
+
+    @Test("Each of two codes opens a backup, also if they cover no key in common")
+    func separateCodes() async throws {
+        let device = try MirrorFixture()
+        let codes = [try device.saveLockedCopy(), .generate()]
+        let second = ContentKey.generate()
+        device.keys.update(Keyring(current: device.keyring.current, previous: [second]))
+        let copy = KeyBackup(
+            try LockedKeys.lock([second], with: codes[1]), madeAt: Self.codeMadeAt + 5, replacing: [])
+        try await device.database.write { try KeyCopies(KeyCopies.read(from: $0).all + [copy]).save(in: $0) }
+        try await device.backup.write(to: file)
+        for code in codes {
+            let newDevice = try MirrorFixture(withKey: false)
+            let manager = KeyManager(
+                store: InMemoryKeyStore(), database: newDevice.database, keys: newDevice.keys,
+                mirror: MirrorFixture.mirror)
+            try await manager.recover(with: code, from: KeyBackup.read(fromBackupAt: file))
+            try await newDevice.backup.restore(from: file)
+            #expect(try newDevice.lockedCopies() == device.lockedCopies())
+        }
+    }
+
+    @Test("A restored device still knows which codes the owner replaced, so none of them works again")
+    func replacedCodes() async throws {
+        let device = try MirrorFixture()
+        try device.saveLockedCopy()
+        let old = try device.lockedCopies()
+        let locked = try LockedKeys.lock([device.keyring.current], with: .generate())
+        let new = KeyBackup(locked, madeAt: Self.codeMadeAt + 5, replacing: old)
+        try await device.database.write(KeyCopies([new]).save)
+        try await device.backup.write(to: file)
+        let restored = try device.another()
+        try await restored.database.write(KeyCopies(old).save)
+        try await restored.backup.restore(from: file)
+        #expect(try restored.lockedCopies() == [new])
+    }
+
+    @Test("The locked copies in the file join those on the device, and one that replaced another takes its place")
+    func besideLockedCopies() async throws {
         let device = try MirrorFixture()
         try device.saveLockedCopy()
         try await device.backup.write(to: file)
-        let restored = try device.another()
-        let there = KeyBackup(text: "hqr1.there", madeAt: Self.codeMadeAt + seconds)
-        try await restored.database.write { try there.save(in: $0) }
-
-        try await restored.backup.restore(from: file)
-
-        let expected = seconds > 0 ? there : try device.lockedCopy()
-        #expect(try restored.lockedCopy() == expected)
+        let backedUp = try device.lockedCopies()
+        let locked = try LockedKeys.lock([device.keyring.current], with: .generate())
+        for replacing in [[], backedUp] {
+            let restored = try device.another()
+            let there = KeyBackup(locked, madeAt: Self.codeMadeAt - 5, replacing: replacing)
+            try await restored.database.write(KeyCopies([there]).save)
+            try await restored.backup.restore(from: file)
+            #expect(try restored.lockedCopies() == (replacing.isEmpty ? backedUp + [there] : [there]))
+        }
     }
 
     @Test("A locked copy with a wrong date is still backed up, and one that's no copy at all doesn't stop a backup")
@@ -396,15 +460,15 @@ final class BackupTests {
         _ = try Items(in: device)
         for (date, kept) in [(-5.0, 0.0), (.infinity, 9_999_999_999.999)] {
             let copy = KeyBackup(text: "hqr2.newer", madeAt: Date(timeIntervalSince1970: date))
-            try await device.database.write { try copy.save(in: $0) }
+            try await device.database.write(KeyCopies([copy]).save)
             try await device.backup.write(to: file)
             let read = try await KeyBackup.read(fromBackupAt: file)
-            #expect(read == KeyBackup(text: "hqr2.newer", madeAt: Date(timeIntervalSince1970: kept)))
+            #expect(read == [KeyBackup(text: "hqr2.newer", madeAt: Date(timeIntervalSince1970: kept))])
         }
 
-        try await device.database.write { try KeyBackup(text: "two\nlines", madeAt: Date()).save(in: $0) }
+        try await device.database.write(KeyCopies([KeyBackup(text: "two\nlines", madeAt: Date())]).save)
         try await device.backup.write(to: file)
-        #expect(try await KeyBackup.read(fromBackupAt: file) == nil)
+        #expect(try await KeyBackup.read(fromBackupAt: file) == [])
         let restored = try device.another()
         try await restored.backup.restore(from: file)
         #expect(try restored.contents(restored.backup.tables) == device.contents(device.backup.tables))
@@ -448,16 +512,18 @@ final class BackupTests {
     /// From `scripts/sealing-reference.py`, written from docs/privacy/encryption-format.md. It's the backup in that
     /// page's test vectors, and `0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX` is its recovery code.
     static let independentBackup = """
-        YWIxLjkxNzBlNDFmLndNSEN3OFRGeHNmSXljckx6TTNPejlEUjB0UFUxZGJYMk5uYTI5emQzdDg9CmhxcjEuOTE3MGU0MWYub0tHaW82U2xw\
-        cWVvcWFxcjVDejRDaUZ2WWVORzdtdXd4MXpkY2dpclBYTW9xeHFhRTRjM1VkUmlhK24xN2Ivdk1NSFlLbG5obFRDdE81M0gKMTc5ODE1Njgw\
-        MDEyMwpw2EMp0E/+tj6/AHgzvqLzgmT2LvnfWkdo5zM732KpX5YPzluCBR9Nr3yaGTrXp+oYthtsAeZB9tWTuCq2xd24jr0CYrt0Pe1PboEh\
-        WITYvhYp+CuDSD9j3x4iwkiWBirUi7B0WqayleYfLUR9UBbZp/75Zi9GkSzTdFVMv/LAF0sy3sWBYPWh37MmNAofJAYuW4jf3GYJwuCFm004\
-        1dD/8VODfKcrivYlvt7WQRdn4qL/5ATwWcbW5W6eRP3pViIGVnyGz0mowrADOLoVwUGt0TCcKNbJaJTBSnlWHKFPHLcJRKTaLqsWP2nRz5NV\
-        nvpKXjoCWlzKszXjsTR15EacHgWrtQp0mJY/Emvn7+OAWczyY4ag94/qbSR16gPpfNs2IYY75fbOGbVkvvdYAtgrMlqKkOi4jQd/ycPjPza8\
-        JQ1YqHxtNR4fbBb5xKz3KAnIlyWBEBluxojfqGC4baTomqxImQLrh8Ii9qmu9AU0BnluMABQ2fSL7WmYSsJ19wyjv5ht57OJVdoXB2r8ymFE\
-        W3GJjLIyeam5Qr8rM0q9AgjiMBwrzXB0VXFj3aAvTOli6nHg07kYfvRodikb1bpCxf3/Z4zNQ/yfeOOuYGJAv0oFcO3okfV3OD7N7pQODJbi\
-        4qQRq7Y82GlIZ94RvdEAv71+aOdVm1sy2mMeUEy+C2GO+jeEhvR4w9MDkdhExPaI8u3c/qa60OQz+gv+bY6XZO6Nf4OGs/RezVFeMDyaIL9M\
-        0paBLxZGS+acJYC2BviBvGvCUBaqsrqcVIdqrZxHg3MKI/vQjcBs29TkxjHrJLs=
+        YWIxLndNSEN3OFRGeHNmSXljckx6TTNPejlEUjB0UFUxZGJYMk5uYTI5emQzdDg9CjkxNzBlNDFmIE1MM1ltV2J2QUgrY1FXU2k1VDBXUUdYN1g\
+        4K08zR1djT0ZvamF1VXdBUzAzZDhjMlRNS1VQMzU5YXdKY2hFZTQKYWQyYjVjNTIgTHVkd0M1Nnh1MnBSMi9UUW4rSzlXWGdVeEcwaE5nRDN4Um\
+        VJUTBoZm1heG51R1FlaExjK3VrcnpVck9OOEhzZQoKMTc5ODE1NjgwMDEyMyBocXIxLjkxNzBlNDFmLm9LR2lvNlNscHFlb3FhcXI1Q3o0Q2lGd\
+        lllTkc3bXV3eDF6ZGNnaXJQWE1vcXhxYUU0YzNVZFJpYStuMTdiL3ZNTUhZS2xuaGxUQ3RPNTNICjUgaHFyMi5hbnl0aGluZyBmYTJiNDg1OTBm\
+        ODg4MzlkOGY5ZjZkNTJiNWFjMDJkNiAxYjgzNDkwMmVkMDI0YWUzNzUxNDhmMjlmZTg1MmVjMgoKA+dcme/eAgYxAQj8Nfdw7K7VQBZZBUWArOY\
+        IYym5PP06Lf2JKrJoP634APVrCXWf79XwtuZCJKG2LzxEYFm4fhntfe7n90bHz+AGTjT6qvhf8segn4dDjYTd1hyiCSXdxJzWbvN72GuUZKUjyU\
+        CPFq9Dxo2i6HG6lyLc3Qjj3PiT5h4e9m7Z8eGQ5QuOZ/LTPYu7X7I/6qOD+dfSzwJHskBDFSoafmAjWvLenRrkzkL515DmN0FopWWLIweVexXIV\
+        ACXqVqWsWqlD11cljBZlFqxm6C/hsCugqnSEQvfFEB38kOd1aayhQiECRzINx5/6eQCVN+WfGc/K6F10tyIvF2FYWdsGNwszpESOF0Aei6KoqSe\
+        6FFchsZqn5VyhF8W809+JBAXQBQGARm8uRQP1ugyYVsy2NWsQrizhZsyjLSApsKomeyZRyyg+8MnwYQ8oXpOT30zw34K7sZtyM+7TPMPiOKYl7L\
+        LUgZgY36NxgOp0YNkQ8isuc6IrZ1ZDxGmK/GD1AfEWdbWHujqY5BjuKSArklbA/Yi+bX0XKYD5KZUVMEjCGfejWtWzF5lIti/6iMQAZrlyeCjmQ\
+        3p9o8UhxLhI3GBOca8aShKRSJ/ymxU398wHDTxlWCX8ZqcnMoeSMeCkDI3qPWeM5SCAARmaAi1QtKz/hrmfSXaBBGJz6OH6Z3jfy7FTTGWq1hfA\
+        8CALlvBwQEsi41r2DpOrMaJ+X4ZpRKSb2CZ2XbdzFVcJvyQGmTn45yDUvmEJWD2H9SvTrDIuP6gbyrvDHxcl+yI+ar32hZZIECLDEstEfVopCKS
         """
 
     @Test("A backup that an independent implementation made restores with its recovery code")
@@ -467,10 +533,10 @@ final class BackupTests {
         let store = InMemoryKeyStore()
         let manager = KeyManager(
             store: store, database: device.database, keys: device.keys, mirror: MirrorFixture.mirror)
-        let lockedCopy = try #require(try await KeyBackup.read(fromBackupAt: file))
-        #expect(lockedCopy.madeAt == Self.codeMadeAt)
+        let copies = try await KeyBackup.read(fromBackupAt: file)
+        #expect(copies.map(\.madeAt) == [Self.codeMadeAt, Date(timeIntervalSince1970: 0.005)])
         try await manager.recover(
-            with: try RecoveryCode(typed: "0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX"), from: lockedCopy)
+            with: try RecoveryCode(typed: "0123-4567-89AB-CDEF-GHJK-MNPQ-RSWX"), from: copies)
         try await device.backup.restore(from: file)
 
         let groceries = try #require(UUID(uuidString: "0f8fad5b-d9cb-469f-a165-70867728950e"))
@@ -492,6 +558,10 @@ final class BackupTests {
         #expect(title["base"] == "1798156740000-000000-fedcba9876543210")
         #expect(title["state"] == 1)
         #expect(try device.erasedRows() == ["sealedLists \(errands.lowercased)"])
+        #expect(try device.lockedCopies() == copies)
+        // The later version's copy says what it replaced: this one, and one that's gone. Both stay, because nobody can tell
+        // whether it holds the same key.
+        #expect(copies[1].replaces == [copies[0].id, "1b834902ed024ae375148f29fe852ec2"])
     }
 
     // MARK: - The file
@@ -699,13 +769,14 @@ extension MirrorFixture {
     @discardableResult
     fileprivate func saveLockedCopy() throws -> RecoveryCode {
         let code = RecoveryCode.generate()
-        let copy = KeyBackup(try LockedKeys.lock([keyring.current], with: code), madeAt: BackupTests.codeMadeAt)
-        try database.write { try copy.save(in: $0) }
+        let copy = KeyBackup(
+            try LockedKeys.lock([keyring.current], with: code), madeAt: BackupTests.codeMadeAt, replacing: [])
+        try database.write(KeyCopies([copy]).save)
         return code
     }
 
-    fileprivate func lockedCopy() throws -> KeyBackup? {
-        try database.read { try KeyBackup.read(from: $0) }
+    fileprivate func lockedCopies() throws -> [KeyBackup] {
+        try database.read(KeyCopies.read).all
     }
 
     /// Adds enough for a backup of four chunks: random text, because that barely compresses. It's too long for a sealed

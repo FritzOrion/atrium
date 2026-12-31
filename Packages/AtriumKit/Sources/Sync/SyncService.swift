@@ -24,7 +24,7 @@ extension SyncService {
             do throws(Refusal) {
                 return try await connection.post(path, body, signedWith: key)
             } catch {
-                if error == .signedOut { login.signOut(key) }
+                if case .signedOut(let reason) = error { login.signOut(key, reason ?? .removed) }
                 throw SyncProblem(error)
             }
         }

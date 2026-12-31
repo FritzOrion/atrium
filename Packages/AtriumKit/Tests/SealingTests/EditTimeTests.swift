@@ -30,6 +30,16 @@ struct EditTimeTests {
         #expect(EditTime(now: now, random: Self.random, replacing: replaced)?.text == time)
     }
 
+    @Test("A millisecond alone gives its first time, and one that doesn't fit gives the nearest")
+    func millisecondAlone() {
+        for (milliseconds, digits) in [
+            (1_798_156_800_123, "1798156800123"), (5, "0000000000005"), (-1, "0000000000000"), (.min, "0000000000000"),
+            (10_000_000_000_000, "9999999999999"), (.max, "9999999999999"),
+        ] {
+            #expect(EditTime(milliseconds: milliseconds).text == "\(digits)-000000-0000000000000000")
+        }
+    }
+
     @Test("Edits stay in order while the clock is an hour behind, and use it again once it catches up")
     func clockSetBack() throws {
         var last: EditTime?

@@ -31,7 +31,7 @@ Always run Wrangler through these commands. They read `local.env`, which keeps i
 | `src/request.ts` | Every rule for what a device may send, and the limits |
 | `src/login.ts` | Setup codes, sign-ins, signed requests and the list of devices |
 | `src/passkey.ts` | The check of a passkey, with [SimpleWebAuthn](https://simplewebauthn.dev) |
-| `src/keyCopy.ts` | The locked copy of the owner's keys |
+| `src/keyCopy.ts` | The locked copies of the owner's keys |
 | `src/sync.ts` | Edits, erases, pages and rewinds |
 | `src/kept.ts` | Text that lost a conflict, and the daily job that clears it |
 
@@ -54,13 +54,24 @@ Every route but Apple's takes a `POST` with `content-type: application/json`, an
 In this section, base64url has no padding, hex is lowercase, and texts "on a line each" are joined by one line feed, with none at the end.
 
 ### Getting in
-1. **A setup code** is 16 random characters, the letters and digits of a [recovery code](../../docs/privacy/encryption-format.md), sent in capitals with no spaces or hyphens. It's made by adding its SHA-256, in hex, and the time it ends to `setupCodes`, which takes the owner's Cloudflare login.
+1. **A setup code** is 16 random characters, the letters and digits of a [recovery code](../../docs/privacy/encryption-format.md), sent in capitals with no spaces or hyphens. It's made by adding its SHA-256, in hex, and the time it ends to `setupCodes`, which takes the owner's Cloudflare login. One device can use it, until it ends.
 2. **The first device** sends it to `/v1/set-up` with a new passkey.
 3. **Every other device** signs in at `/v1/sign-in` with that passkey, which iCloud Keychain brings to it.
 
-Each device first makes a P-256 key of its own, which never leaves it.
+Each device first makes a P-256 key of its own, which never leaves it. It keeps that key until the service says that it was removed, so a device is listed once, whatever answers get lost.
 
-**`POST /v1/challenge`** takes `{}` and answers `{ "challenge": "…" }`. Use it within 5 minutes.
+**`POST /v1/challenge`** comes first, with the device's ID: `{ "device": "<ID>" }`, and with the setup code before a set-up: `{ "device": "<ID>", "code": "…" }`. It uses nothing up. The answer is one of these:
+
+| Answer | When | What the device does |
+|---|---|---|
+| `{ "challenge": "…", "passkey": "…" }` | It isn't in yet | Has the passkey with that ID sign, within 5 minutes |
+| `{ "challenge": "…" }` | It sent a good code, and that hasn't done its work there yet | Makes a passkey, which signs within 5 minutes |
+| `{ "done": true }` | It's in already, and never heard so. With a code, only if that code did its work there. | Nothing more. It's in. |
+| 403 `wrongCode` | The code isn't good | Says so, and shows no sheet, so the owner makes no passkey for nothing |
+| 409 `notSetUp` | It sent no code, and there's no passkey yet | Offers the setup code |
+| 401 `signedOut` | Its key was removed | Makes a new key, and asks again |
+
+**A code did its work** if it made the passkey that counts, on this device. The service keeps that code until another one replaces the passkey.
 
 **The passkey signs the device's key.** The challenge to give Apple's sheet is the SHA-256 of these, on a line each: `atrium-sign-in-v1`, the service's challenge, the device's public key as sent, and its kind. So what the passkey signed is only good for that device. Ask the sheet for the host as the relying party, the algorithm ES256, no attestation, and user verification.
 
@@ -78,7 +89,9 @@ Each device first makes a P-256 key of its own, which never leaves it.
 - The parts of `passkey` are what Apple's sheet gave, in base64url.
 - Both answer `{ "device": "<ID>" }`. The ID is the SHA-256 of the key's 65 bytes, in hex.
 - **If the answer never came, send the same request again.** It gets the same answer, and changes nothing.
-- **There's one passkey at a time.** Another setup code replaces it, for an owner who lost it or fears that someone has it. Devices that are signed in stay so.
+- **One passkey counts at a time.** Another setup code replaces it, for an owner who lost it or fears that someone has it. Devices that are signed in stay so.
+- **Give every new passkey a random user ID.** iCloud Keychain keeps one passkey for each user ID at a host, so it then keeps them all. Whichever set-up arrives last makes the passkey that counts, and the owner has it.
+- **The same device can use its code again** until the code ends or the device is removed, such as when Apple's sheet made a passkey but the request never arrived. No other device can.
 - **A removed device's key never works again.** To sign in again, the device makes a new one.
 
 ### Signing a request
@@ -89,24 +102,61 @@ Authorization: Atrium <device ID>.<time>.<signature>
 - `signature` is ECDSA with SHA-256, as base64url of the 64 bytes that CryptoKit calls `rawRepresentation`. It signs these, on a line each: `atrium-request-v1`, the service's host, the path, the time, and the SHA-256 of the body's bytes in hex.
 - **A request is good until its time is 10 minutes from the service's clock.** Until then it can be sent again. Everything a device can ask is safe to repeat, so the service keeps no list of what it has seen.
 - **The service checks in this order:** the header, the device, the size, the signature, the time, and then what the request says. It never reads the body of a device it doesn't know.
+- **The time that counts is when the whole request has arrived,** for a setup code and a challenge too. If the body took over a tenth of a second, the service looks the device up again. So nobody gains anything by holding a request open, such as a device that's removed meanwhile.
 
 ### `POST /v1/devices`
-`{}` lists the devices that are signed in, in the order they signed in. `{ "remove": "<ID>" }` removes one before that. A device can remove itself, to sign out.
+`{}` lists the devices that are signed in, in the order they signed in. `{ "remove": "<ID>" }` removes one before that. A device can remove itself, to sign out. The service remembers which device removed it. The answer to a sign-out can be lost, and the device then hears later that it was itself.
 ```json
 { "devices": [{ "id": "…", "kind": "mac", "signedInAt": 1798000000000, "seenAt": 1798000000000, "isThis": true }] }
 ```
 `seenAt` can be up to 10 minutes behind, so that most requests write nothing.
 
 ### `POST /v1/key-copy`
-The copy of the owner's keys that only the recovery code opens. `{}` asks for it, and this replaces it:
+The copies of the owner's keys that only a recovery code opens. There's usually one. `{}` asks for them, and this changes them first:
 ```json
-{ "put": { "text": "hqr1.…", "madeAt": 1798000000000 }, "replaces": "hqr1.…" }
+{ "put": [{ "text": "hqr1.…", "madeAt": 1798000000000, "replaces": "", "signature": "as1.…" }],
+  "remove": [{ "text": "hqr1.…", "madeAt": 1797000000000, "replaces": "", "signature": "as1.…" }] }
 ```
-`replaces` is the copy that the device last saw here, or `null` if there was none. If the service holds something else, nothing changes. Either way, the answer is what it holds now:
+- **A copy is here once for each key that signed it.** Each of these rows stands for itself: one that differs in any of the four parts is another row.
+- `madeAt` is when the recovery code was made, in milliseconds since 1970.
+- `replaces` names the copies that the code was made to replace. It's `""` for the first code, and one space parts two names. A copy's name is the first 32 hex digits of its text's SHA-256.
+- `signature` shows that the copy, its date and `replaces` come from a device with one of the owner's keys ([how it's made](../../docs/privacy/encryption-format.md#signing-the-locked-copy)). The service can't check it. It keeps it for the devices that can.
+- `put` adds rows, up to 64 at once. One that's here already stays as it is. `remove` takes rows away, exactly as the service gave them, also up to 64. One that's in both stays.
+- Each part can be left out. All of a request happens, or none.
+
+The answer is what it holds after that, the last row put first:
 ```json
-{ "copy": { "text": "hqr1.…", "madeAt": 1798000000000 }, "isEmpty": false }
+{ "copies": [{ "text": "hqr1.…", "madeAt": 1798000000000, "replaces": "", "signature": "as1.…" }], "isFirst": false }
 ```
-`copy` is `null` if there's none. `isEmpty` says that no item was ever synced.
+- **A copy stays until a device removes it.** One that arrives never pushes another one out, because any of them may be the last way to a key. The one exception is a flood: 64 rows stay at most, always with the ones just put. Chance decides which of the others go, or a flood could push out the same row each time that its device puts it back. That's room for four copies with 16 keys each, and an owner has one or two keys.
+- **64 planted rows can hide the owner's,** until one of the owner's devices puts it here again. Whoever can plant them could also delete it.
+- **It leaves out what no device could have put here,** and the next put clears that away. Otherwise one damaged row could break every answer.
+- `isFirst` says that nobody used Atrium with this service before the device that asks. It's the only device that ever signed in, there's no copy, and there are no items. Removed devices count as others.
+
+**One rule decides what becomes of a copy: it goes only once another copy names it in `replaces` and lists all of its keys.** That needs no clock, and it doesn't matter who asks first or whose answer is lost. Two codes made without knowing of each other both work, on every device, until the owner makes another one.
+
+A device with a key keeps every copy that still counts, and checks each row here:
+
+| A row here | What the device does |
+|---|---|
+| Its signature is wrong | Never saves it, counts it among the changes that Atrium refused, and removes it |
+| Its signature needs a key or a version that the device doesn't have | Leaves it, because it may be the last copy of that key. It goes only if a copy on the device replaces it by that rule, and its signature doesn't name a key inside it. A device that has that key can still learn from it what the copy replaced, and then removes it. |
+| One of the device's keys signed it, and no copy replaces it | Saves the copy |
+| One of the device's keys signed it, and another copy replaces it | Removes it, here and on the device |
+
+**Then it looks after the rows of its own keys.** For each copy that it has, it puts a row here for each key inside that it has too, with the date and the names as it knows them. It removes what those keys signed that says something else, such as an earlier date. So if someone changes or deletes the owner's copy here, the next of the owner's devices puts it back.
+
+Rows of other keys belong to devices that have those keys, which may know something else about the same copy. Leaving them alone keeps two devices from undoing each other's work for ever. A device that has both keys learns what either knew: the later date and all of the names.
+
+After a change, the device goes through the answer in the same way, because another device may have changed something too. After four changes it gives up until the next look.
+
+**A copy that goes leaves its list behind.** Each copy that replaces another takes over all the names in that one's list, as far as 100 fit. So the service and the devices can forget a copy, and its code stays replaced when a device that was off all along brings it back.
+
+**A new code replaces every copy that its device could check:** those on the device, those it saw here, and all that these had replaced. The list holds 100 at most. A copy that it couldn't check isn't in the list, because anyone may have written it. A device looks here before it saves a new code. If it can't, the code is made without knowing of what's here, and both codes work.
+
+**A device without a key** can't check the signatures. It tries the owner's code on every copy, the latest first. It keeps the copy that the code opens, whatever stands beside it. If no key inside signed that, it counts as from now and replaces nothing. If the device has a locked copy of its own, or `isFirst` is false, it waits for the key and offers the recovery code. Otherwise, or if it can't ask the service, it asks the owner whether they've used Atrium on another device. The service can't know: that may have been before Atrium could sync.
+
+**A device looks** after a sync that went well, if it hasn't since Atrium opened, since its keys or its recovery code changed, or for an hour. It also looks before it tries a code that the owner typed, and before it saves a new one. A look that failed is tried again a minute later at the soonest, and never makes the sync a failed one.
 
 ### `POST /v1/sync`
 Every request has an `epoch` and a `mark`, both `""` on a new device. It also has exactly one of `edits`, `erases` and `since`.
@@ -163,7 +213,7 @@ Values that lost to an edit or erase whose author hadn't seen them. A kept value
 - **List:** `{ "since": null, "limit": 200 }` answers `{ "kept": [{ "table", "id", "column", "time", "value", "signature" }], "cursor": …, "more": … }`. For the next page, send the cursor back as `since`.
 - **Remove:** `{ "remove": [{ "table", "id", "column", "time" }] }` answers `{}`. Removing one that's gone already is fine.
 
-Each day, a job removes what was kept for items whose erase came over 30 days ago, and the setup codes that ended. The 30 days start when the service takes the erase, even if a device made it long before.
+Each day, a job removes what was kept for items whose erase came over 30 days ago, and the setup codes that ended unused. The 30 days start when the service takes the erase, even if a device made it long before.
 
 ### What each part must look like
 | Part | Rule |
@@ -176,7 +226,10 @@ Each day, a job removes what was kept for items whose erase came over 30 days ag
 | `seen` | JSON with no spaces outside its strings and no column twice |
 | Setup code | 16 of `0` to `9` and `A` to `Z` without `I`, `L`, `O` and `U` |
 | Device ID | 64 lowercase hex digits |
-| Locked copy | `hqr`, a version number, `.`, then ASCII with no spaces |
+| Locked copy | `hqr`, a version number, `.`, then 1 to 5,000 ASCII characters with no spaces |
+| `madeAt` | A whole number from 0 to 9999999999999 |
+| `replaces` | Up to 100 names of 32 lowercase hex digits, with one space between two, or `""` |
+| `remove` in `/v1/key-copy` | Up to 64 rows, with any texts and whole numbers in them. They're only compared, so whatever someone wrote here can be removed. |
 
 A push can't hold the same item twice, or an item the same field twice. One mistake refuses the whole request.
 
@@ -186,14 +239,14 @@ Anything but 200 comes with `{ "error": "<code>" }`, which never quotes the requ
 | Status | Code | What it means | What the device does |
 |---|---|---|---|
 | 400 | `badJSON`, `badRequest` (not exactly one thing asked), `repeatedItem`, `repeatedField`, or the part that broke a rule | A bug in the app | Stops |
-| 401 | `signedOut` | The service doesn't know the device, or it was removed | Asks the owner to sign in, with a new key |
+| 401 | `signedOut`, with `removedBy` if the device was removed: `itself` or `another` | The service doesn't know the device, or it was removed | Asks the owner to sign in, with a new key. If another device removed it, it says so. |
 | 401 | `wrongSignature` | It knows the device, but the signature is wrong | Stops: a bug, or someone changed the request |
 | 401 | `badClock`, with `now` | The request was signed over 10 minutes from `now`, the service's clock | Tells the owner that its clock is off |
-| 403 | `wrongCode` | The setup code is unknown, used or too old. It's one code for all three, so it tells a guesser nothing. | Says so |
+| 403 | `wrongCode` | The setup code is unknown, too old, or another device used it. It's one answer for all three, so it tells a guesser nothing. | Says so |
 | 403 | `wrongPasskey` | It isn't the owner's passkey, or what it signed doesn't hold | Says so |
 | 404, 405, 415 | `notFound`, `postOnly`, `getOnly`, `jsonOnly` | The app asked in a way that no route takes | Stops |
 | 409 | `notSetUp` | There's no passkey yet | Offers the setup code |
-| 410 | `tooLate` | The challenge ended, or isn't this service's | Starts again by itself, once |
+| 410 | `tooLate` | The challenge ended or isn't this service's | Starts again by itself, once |
 | 413 | `tooLarge` | The request is over the [limit](#sizes) | Stops |
 | 500 | `failed` | Nothing was written | Tries again later |
 | 503 | `notReady` | A setting is missing | Tries again later |
@@ -216,18 +269,18 @@ The engine (`Sources/Persistence` and `Sources/Sync` in `Packages/AtriumKit`) is
 
 - **`test/worker.ts` wraps the service for those tests,** and signs their requests. The service itself has no test routes.
   - It has 8 databases, so that tests can run side by side. The first part of a path picks one.
-  - The time comes from the path, because `answer(request, env, now)` takes it from its caller.
-  - It can empty a database, copy it and put it back in time, store forged rows, show what's stored, run the daily job, and answer with things that aren't the service's.
+  - The time comes from the path, because `answer(request, env, clock)` takes its clock from its caller.
+  - It can empty a database, copy it and put it back in time, store forged rows, write or remove the locked copies as someone who broke in could, show what's stored, run the daily job, and answer with things that aren't the service's.
   - It's in no `wrangler.toml`, so deploying the service never deploys it, and it answers only on this Mac.
 - **`make test-sync`** runs written cases and 40 random histories. Each history has four devices, lost requests and answers, and overlapping syncs, and half have a rewind. A history that fails names its seed, and `make test-sync SEEDS=37` runs that one again.
-- **`make test-sync-breaks`** takes one safeguard at a time out of the engine or this service, in a copy, and fails if no test notices. Run it when either changes. It takes about 40 minutes. The login's safeguards are at the end of its list, and only need this service's own tests.
+- **`make test-sync-breaks`** takes one safeguard at a time out of the engine or this service, in a copy, and fails if no test notices. Run it when either changes. It takes about two and a half hours. The safeguards of the login and of the locked copy's route are at the end of its list, and only need this service's own tests.
 - **`make sync-speed`** times 5,000 notes and counts the rows D1 reads and writes.
 
 **A lost reply can leave a spare copy.** If another device replaces a text before its push is sent again, the text is kept, though the owner had seen it. The service can't tell the two apart.
 
 ## Before it goes online (S8)
-The login's service side is built and tested on this Mac, with a made-up passkey. What's left:
-- **The device's side:** its key in the Secure Enclave, signed requests, Apple's passkey sheet, and the locked copy of the owner's keys. Then the engine's tests can sign in for themselves.
+The login is built on the service and on the device, and so is the way of the locked copies between them. Both are tested on this Mac, with a made-up passkey, and seven rounds of independent review tried to break them ([what they found](../../docs/decisions/0025-signing-in-to-the-sync-service.md#what-the-independent-review-changed)). What's left:
+- **What only a signed build can show:** a device's key in the Secure Enclave, Apple's passkey sheet with two passkeys side by side, and how soon iCloud Keychain brings the owner's key to a new device.
 - **The screens:** signing in, and the list of devices in Settings › Sync.
 - **The deploy:**
   - `wrangler.toml` needs real database IDs, the host and the app's ID, from private settings. `workers.dev` and preview addresses go off.

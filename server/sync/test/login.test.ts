@@ -19,14 +19,14 @@ let mac: DeviceKey, phone: DeviceKey, passkey: MadeUpPasskey
 
 beforeEach(async () => {
   await service.empty()
-  await service.login.batch(['setupCodes', 'passkey', 'devices', 'keyCopy'].map((table) => service.login.prepare(`DELETE FROM ${table}`)))
+  await service.login.batch(['setupCodes', 'passkey', 'devices', 'keyCopies'].map((table) => service.login.prepare(`DELETE FROM ${table}`)))
   mac = await DeviceKey.make()
   phone = await DeviceKey.make()
   passkey = new MadeUpPasskey()
 })
 after(service.close)
 
-type Answer = [status: number, reply: { error?: string; device?: string; challenge?: string; now?: number }]
+type Answer = [status: number, reply: { error?: string; device?: string; challenge?: string; passkey?: string; now?: number; removedBy?: string }]
 
 /** Asks without signing, as a device does before it's signed in, and as a stranger would. */
 async function ask(path: string, body: unknown): Promise<Answer> {
@@ -34,16 +34,21 @@ async function ask(path: string, body: unknown): Promise<Answer> {
   return [response.status, (await response.json()) as Answer[1]]
 }
 
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+
 /** A new setup code, as the owner's command will make it. */
 async function newCode(until = Date.now() + HOUR): Promise<string> {
   const code = Array.from({ length: 16 }, () => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[randomInt(32)]).join('')
-  await service.login.prepare('INSERT INTO setupCodes VALUES (?, ?, NULL)').bind(createHash('sha256').update(code).digest('hex'), until).run()
+  await service.login.prepare('INSERT INTO setupCodes VALUES (?, ?, NULL)').bind(sha256(code), until).run()
   return code
 }
 
+/** Something to sign. Any good code gets one, also before there's a passkey. */
 async function newChallenge(): Promise<string> {
-  const [status, { challenge }] = await ask('/v1/challenge', {})
+  const code = await newCode()
+  const [status, { challenge }] = await ask('/v1/challenge', { code, device: sha256(newID()) })
   assert.equal(status, 200)
+  await service.login.prepare('DELETE FROM setupCodes WHERE hash = ?').bind(sha256(code)).run()
   return challenge!
 }
 
@@ -82,11 +87,34 @@ const check = async (device: DeviceKey) => {
 }
 const IN = [200, 'startAgain']
 const OUT = [401, 'signedOut']
+const REMOVED = [401, { error: 'signedOut', removedBy: 'another' }]
+
+/**
+ * The answer to a request that its sender holds open: the last letter comes `later`, in ms, and `meanwhile` something happens.
+ * The service reads a body only once it has looked up the device that sends it.
+ */
+async function askSlowly(path: string, body: object, later: number, meanwhile: () => Promise<unknown>, device?: DeviceKey): Promise<Answer> {
+  const [text, sent] = [JSON.stringify(body), Date.now()]
+  const headers = { 'content-type': 'application/json', ...(device && { authorization: await device.authorization(path, text, sent) }) }
+  const parts = [text.slice(0, -1), text.slice(-1)]
+  let now = sent
+  const pull = async (controller: ReadableStreamDefaultController) => {
+    if (parts.length === 1) {
+      await meanwhile()
+      now += later
+    }
+    controller.enqueue(new TextEncoder().encode(parts.shift()))
+    if (parts.length === 0) controller.close()
+  }
+  const init = { method: 'POST', headers, body: new ReadableStream({ pull }, { highWaterMark: 0 }), duplex: 'half' }
+  const response = await answer(new Request(new URL(path, service.url), init), { DB: service.db, LOGIN: service.login, ...SETTINGS }, () => now)
+  return [response.status, (await response.json()) as Answer[1]]
+}
 
 /** The service with something in between: another moment, or something that happens at the same time. It runs on Node, with the real databases. */
 async function askWith(path: string, body: unknown, { now = Date.now(), login = service.login }): Promise<Answer> {
   const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-  const response = await answer(new Request(new URL(path, service.url), init), { DB: service.db, LOGIN: login, ...SETTINGS }, now)
+  const response = await answer(new Request(new URL(path, service.url), init), { DB: service.db, LOGIN: login, ...SETTINGS }, () => now)
   return [response.status, (await response.json()) as Answer[1]]
 }
 
@@ -117,6 +145,44 @@ describe('the setup code', () => {
     assert.equal((await ask('/v1/sign-in', await signIn()))[0], 200)
   })
 
+  test('is checked before the owner makes a passkey for it, and that uses nothing up', async () => {
+    const [code, used] = [await newCode(), await newCode()]
+    assert.equal((await ask('/v1/set-up', await setUp(used)))[0], 200)
+    const device = phone.id
+    for (const _ of [1, 2]) assert.equal((await ask('/v1/challenge', { code, device }))[0], 200)
+    for (const wrong of ['W3RT6YBNC8JV4TAE', used, await newCode(Date.now() - 1)]) {
+      assert.deepEqual(await ask('/v1/challenge', { code: wrong, device }), [403, { error: 'wrongCode' }])
+    }
+    for (const wrong of ['', 'w3rt', null, 5]) assert.deepEqual(await ask('/v1/challenge', { code: wrong, device }), [400, { error: 'badCode' }])
+    assert.equal((await ask('/v1/set-up', await setUp(code, { device: phone })))[0], 200)
+  })
+
+  test('needs no second passkey on the device that used it, which hears so as long as it is in', async () => {
+    const [used, unused, ended] = [await newCode(), await newCode(), await newCode(Date.now() - 1)]
+    assert.equal((await ask('/v1/set-up', await setUp(used)))[0], 200)
+    await ask('/v1/sign-in', await signIn())
+    assert.deepEqual(await ask('/v1/challenge', { code: used, device: mac.id }), [200, { done: true }])
+    assert.deepEqual(await ask('/v1/challenge', { code: used, device: phone.id }), [403, { error: 'wrongCode' }])
+    assert.deepEqual(await ask('/v1/challenge', { code: ended, device: mac.id }), [403, { error: 'wrongCode' }])
+    const [status, reply] = await ask('/v1/challenge', { code: unused, device: mac.id })
+    assert.ok(status === 200 && reply.challenge)
+    await listed(phone, { remove: mac.id })
+    for (const code of [used, unused]) assert.deepEqual(await ask('/v1/challenge', { code, device: mac.id }), REMOVED)
+  })
+
+  test('is done only while the passkey it made is the one that counts', async () => {
+    const first = await newCode()
+    const asks = (code: string) => ask('/v1/challenge', { code, device: mac.id })
+    assert.equal((await ask('/v1/set-up', await setUp(first)))[0], 200)
+    await service.tidy(Date.now() + 365 * 24 * HOUR)
+    assert.deepEqual(await asks(first), [200, { done: true }], 'The owner may type it again much later')
+    const second = await newCode()
+    passkey = new MadeUpPasskey()
+    assert.equal((await ask('/v1/set-up', await setUp(second)))[0], 200)
+    assert.deepEqual(await asks(first), [403, { error: 'wrongCode' }])
+    assert.deepEqual(await asks(second), [200, { done: true }])
+  })
+
   test('lets one device in when two use it at the same moment', async () => {
     const code = await newCode()
     const tries = [{ device: mac, passkey }, { device: phone, passkey: new MadeUpPasskey() }]
@@ -138,6 +204,38 @@ describe('the setup code', () => {
     const before = await listed(mac)
     assert.deepEqual(await ask('/v1/set-up', request), [200, { device: mac.id }])
     assert.deepEqual(await listed(mac), before)
+    // Also once the code has ended. But then it makes no other passkey, and nobody hears that it did.
+    await service.login.prepare('UPDATE setupCodes SET until = 1').run()
+    assert.deepEqual(await ask('/v1/set-up', request), [200, { device: mac.id }])
+    const other = await setUp(request.code, { passkey: new MadeUpPasskey() })
+    assert.deepEqual(await ask('/v1/set-up', other), [403, { error: 'wrongCode' }])
+  })
+
+  test('makes the passkey that counts, whichever arrives last, and a new device hears which one that is', async () => {
+    // One device that gave up on its first request, then two devices with a sheet and a code each.
+    for (const [first, second] of [[mac, mac], [mac, phone], [phone, mac]] as const) {
+      for (const isTurned of [false, true]) {
+        const code = await newCode()
+        const requests = [
+          await setUp(code, { device: first, passkey: new MadeUpPasskey() }),
+          await setUp(first === second ? code : await newCode(), { device: second, passkey: new MadeUpPasskey() }),
+        ]
+        if (isTurned) requests.reverse()
+        for (const request of requests) assert.equal((await ask('/v1/set-up', request))[0], 200)
+        const [, { challenge, passkey }] = await ask('/v1/challenge', { device: (await DeviceKey.make()).id })
+        assert.ok(challenge && passkey === requests[1]!.passkey.id)
+      }
+    }
+  })
+
+  test("stays known when somebody else tries one that isn't good", async () => {
+    const used = await newCode()
+    assert.equal((await ask('/v1/set-up', await setUp(used)))[0], 200)
+    const stranger = { device: await DeviceKey.make(), passkey: new MadeUpPasskey() }
+    for (const code of ['W3RT6YBNC8JV4TAE', used]) assert.deepEqual(await ask('/v1/set-up', await setUp(code, stranger)), [403, { error: 'wrongCode' }])
+    // The same passkey with a wrong code, as a device that mistyped it would.
+    assert.deepEqual(await ask('/v1/set-up', await setUp('W3RT6YBNC8JV4TAE')), [403, { error: 'wrongCode' }])
+    assert.deepEqual(await ask('/v1/challenge', { code: used, device: mac.id }), [200, { done: true }])
   })
 
   test('replaces the passkey, and every device stays signed in', async () => {
@@ -149,6 +247,7 @@ describe('the setup code', () => {
     assert.deepEqual([await check(mac), await check(phone)], [IN, IN])
     // A copy of the first request doesn't bring its passkey back.
     assert.deepEqual(await ask('/v1/set-up', first), [403, { error: 'wrongCode' }])
+    assert.equal((await ask('/v1/challenge', { device: ipad.id }))[1].passkey, passkey.id)
     assert.deepEqual(await ask('/v1/sign-in', await signIn({ device: ipad, passkey: stolen })), [403, { error: 'wrongPasskey' }])
     assert.deepEqual(await ask('/v1/sign-in', await signIn({ device: ipad })), [200, { device: ipad.id }])
   })
@@ -177,8 +276,15 @@ describe('the setup code', () => {
 })
 
 describe('signing in', () => {
-  test('needs a passkey first', async () => {
-    assert.deepEqual(await ask('/v1/sign-in', await signIn()), [409, { error: 'notSetUp' }])
+  test('needs a passkey first, and the device hears which one before it asks the owner for it', async () => {
+    assert.deepEqual(await ask('/v1/challenge', { device: phone.id }), [409, { error: 'notSetUp' }])
+    assert.deepEqual(await ask('/v1/sign-in', await signIn()), [403, { error: 'wrongPasskey' }])
+    assert.equal((await ask('/v1/set-up', await setUp(await newCode())))[0], 200)
+    const [status, { challenge, ...rest }] = await ask('/v1/challenge', { device: phone.id })
+    assert.deepEqual([status, rest], [200, { passkey: passkey.id }])
+    assert.ok(challenge)
+    // Before a set-up there's none to use.
+    assert.deepEqual(Object.keys((await ask('/v1/challenge', { code: await newCode(), device: phone.id }))[1]), ['challenge'])
   })
 
   describe('is refused with', () => {
@@ -208,6 +314,17 @@ describe('signing in', () => {
     }
   })
 
+  test('needs no passkey on a device that is in and never heard so, and says so to one that was removed', async () => {
+    const asks = (device: unknown) => ask('/v1/challenge', { device })
+    await bothSignIn()
+    assert.deepEqual([await asks(mac.id), await asks(phone.id)], [[200, { done: true }], [200, { done: true }]])
+    await listed(mac, { remove: phone.id })
+    assert.deepEqual(await asks(phone.id), REMOVED)
+    await listed(mac, { remove: mac.id })
+    assert.deepEqual(await asks(mac.id), [401, { error: 'signedOut', removedBy: 'itself' }])
+    for (const wrong of [undefined, null, '', 'mac', mac.key]) assert.deepEqual(await asks(wrong), [400, { error: 'badDevice' }])
+  })
+
   test('works for a request whose answer was lost, and a copy of it lets nobody else in', async () => {
     assert.equal((await ask('/v1/set-up', await setUp(await newCode())))[0], 200)
     const request = await signIn()
@@ -230,6 +347,18 @@ describe('signing in', () => {
     const code = await newCode()
     const late = await setUp(code)
     assert.deepEqual(await askWith('/v1/set-up', late, { now: Number(late.challenge.slice(0, 13)) + 1 }), [410, { error: 'tooLate' }])
+  })
+
+  test('counts the time until all of it is there, so nobody can hold a set-up open until its code or challenge has ended', async (t) => {
+    t.mock.method(console, 'log', () => {})
+    assert.equal((await ask('/v1/set-up', await setUp(await newCode())))[0], 200)
+    const stranger = { device: await DeviceKey.make(), passkey: new MadeUpPasskey() }
+    const nothing = async () => {}
+    assert.deepEqual(await askSlowly('/v1/set-up', await setUp(await newCode(Date.now() + MINUTE), stranger), 2 * MINUTE, nothing), [403, { error: 'wrongCode' }])
+    assert.deepEqual(await askSlowly('/v1/set-up', await setUp(await newCode(), stranger), 6 * MINUTE, nothing), [410, { error: 'tooLate' }])
+    assert.deepEqual(await askSlowly('/v1/sign-in', await signIn(), 6 * MINUTE, nothing), [410, { error: 'tooLate' }])
+    assert.deepEqual([await check(stranger.device), await check(phone)], [OUT, OUT])
+    assert.deepEqual(await askSlowly('/v1/sign-in', await signIn(), 4 * MINUTE, nothing), [200, { device: phone.id }])
   })
 
   test('refuses a challenge that the service never made, and one that was given more time', async () => {
@@ -294,8 +423,12 @@ describe('what a stranger can send', () => {
     // A real request is far from that limit.
     assert.ok(JSON.stringify(await setUp(await newCode())).length < 2000)
     assert.ok(JSON.stringify(await signIn()).length < 2000)
-    const lines = await service.logged(newChallenge)
-    assert.deepEqual(lines.map(({ code, written }) => [code, written]), [['ok', 0]])
+    const codes = [await newCode(), 'W3RT6YBNC8JV4TAE', await newCode(Date.now() - 1)]
+    const lines = await service.logged(async () => {
+      await ask('/v1/challenge', { device: mac.id })
+      for (const code of codes) await ask('/v1/challenge', { code, device: mac.id })
+    })
+    assert.deepEqual(lines.map(({ code, written }) => [code, written]), [['notSetUp', 0], ['ok', 0], ['wrongCode', 0], ['wrongCode', 0]])
   })
 })
 
@@ -349,7 +482,7 @@ describe('a request that a device must sign', () => {
       ]
       for (const [what, code, body, authorization] of refused) {
         const [status, { error, now: serviceTime, ...rest }] = await send(path, body, authorization)
-        assert.deepEqual([status, error, rest], [401, code, {}], what)
+        assert.deepEqual([status, error, rest], [401, code, what === 'a removed device' ? { removedBy: 'another' } : {}], what)
         // The device needs the service's time to tell the owner what's wrong.
         assert.ok(code === 'badClock' ? Math.abs(serviceTime! - Date.now()) < 5000 : serviceTime === undefined, what)
       }
@@ -367,11 +500,20 @@ describe('a request that a device must sign', () => {
       const authorization = await device.authorization('/v1/sync', long, old)
       const init = { method: 'POST', headers: { 'content-type': 'application/json', authorization }, body: long }
       const request = new Request(new URL('/v1/sync', service.url), init)
-      const response = await answer(request, { DB: service.db, LOGIN: service.login, ...SETTINGS }, Date.now())
+      const response = await answer(request, { DB: service.db, LOGIN: service.login, ...SETTINGS }, Date.now)
       assert.deepEqual([((await response.json()) as Answer[1]).error, request.bodyUsed], [code, isKnown])
     }
     // Only the device itself hears that its clock is off.
     assert.equal((await send('/v1/sync', '{ }', await mac.authorization('/v1/sync', '{}', old)))[1].error, 'wrongSignature')
+  })
+
+  test('is good for ten minutes until all of it is there, however early it began', async (t) => {
+    t.mock.method(console, 'log', () => {})
+    await bothSignIn()
+    const nothing = async () => {}
+    const [status, { error }] = await askSlowly('/v1/devices', {}, 11 * MINUTE, nothing, phone)
+    assert.deepEqual([status, error], [401, 'badClock'])
+    assert.equal((await askSlowly('/v1/devices', {}, 9 * MINUTE, nothing, phone))[0], 200)
   })
 
   test('writes when the device was seen at most every ten minutes', async () => {
@@ -393,15 +535,26 @@ describe('a device that was removed', () => {
     assert.deepEqual([await check(phone), await check(mac)], [OUT, IN])
   })
 
+  test("can't finish a request that it held open meanwhile", async (t) => {
+    t.mock.method(console, 'log', () => {})
+    await bothSignIn()
+    const removed = () => listed(mac, { remove: phone.id })
+    for (const [path, body] of [['/v1/devices', { remove: mac.id }], ['/v1/sync', { epoch: '', mark: '', since: 0 }], ['/v1/kept', { since: null }], ['/v1/key-copy', {}]] as const) {
+      await service.login.prepare('UPDATE devices SET removedAt = NULL').run()
+      assert.deepEqual(await askSlowly(path, body, 200, removed, phone), REMOVED, path)
+    }
+    assert.deepEqual([await check(mac), await check(phone)], [IN, OUT])
+  })
+
   test('can never sign in with that key again, and can with a new one', async () => {
     assert.equal((await ask('/v1/set-up', await setUp(await newCode())))[0], 200)
     const earlier = await signIn()
     assert.equal((await ask('/v1/sign-in', earlier))[0], 200)
     await listed(mac, { remove: phone.id })
     const code = await newCode()
-    assert.deepEqual(await ask('/v1/sign-in', earlier), [401, { error: 'signedOut' }])
-    assert.deepEqual(await ask('/v1/sign-in', await signIn()), [401, { error: 'signedOut' }])
-    assert.deepEqual(await ask('/v1/set-up', await setUp(code, { device: phone, kind: 'iphone' })), [401, { error: 'signedOut' }])
+    assert.deepEqual(await ask('/v1/sign-in', earlier), REMOVED)
+    assert.deepEqual(await ask('/v1/sign-in', await signIn()), REMOVED)
+    assert.deepEqual(await ask('/v1/set-up', await setUp(code, { device: phone, kind: 'iphone' })), REMOVED)
     assert.deepEqual(await check(phone), OUT)
     const newKey = await DeviceKey.make()
     assert.deepEqual(await ask('/v1/sign-in', await signIn({ device: newKey })), [200, { device: newKey.id }])
@@ -409,10 +562,23 @@ describe('a device that was removed', () => {
     assert.deepEqual(await ask('/v1/set-up', await setUp(code, { device: await DeviceKey.make() })).then(([status]) => status), 200)
   })
 
-  test('can be the one that asks, to sign out', async () => {
+  test('can be the one that asks, to sign out, and hears that it was', async () => {
     await bothSignIn()
     assert.deepEqual((await listed(phone, { remove: phone.id })).map(({ id }) => id), [mac.id])
     assert.deepEqual([await check(phone), await check(mac)], [OUT, IN])
+    // Its answer may have been lost, and the owner may remove it on another device as well.
+    await listed(mac, { remove: phone.id })
+    const hears = (path: string, body: object) => service.post<Answer[1]>(path, body, phone)
+    for (const [path, body] of [['/v1/devices', { remove: phone.id }], ['/v1/sync', { epoch: '', mark: '', since: 0 }]] as const) {
+      assert.deepEqual(await hears(path, body), { status: 401, reply: { error: 'signedOut', removedBy: 'itself' } })
+    }
+    assert.deepEqual(await ask('/v1/sign-in', await signIn()), [401, { error: 'signedOut', removedBy: 'itself' }])
+  })
+
+  test('hears that another one removed it, also if it asked to sign out a moment later', async () => {
+    await bothSignIn()
+    await listed(mac, { remove: phone.id })
+    assert.deepEqual(await service.post('/v1/devices', { remove: phone.id }, phone), { status: REMOVED[0], reply: REMOVED[1] })
   })
 
   test('has to be named by its ID', async () => {
@@ -425,78 +591,177 @@ describe('a device that was removed', () => {
   })
 })
 
-describe('the locked copy of the key', () => {
-  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1_798_000_000_000 }
-  const LATER = { text: 'hqr1.0a1b2c3d+4e5f6a7b.REVG', madeAt: 1_798_000_000_001 }
-  const keyCopy = async (body: object = {}, device = mac) => (await service.post('/v1/key-copy', body, device)).reply
+describe('the locked copies of the key', () => {
+  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1_798_000_000_000, replaces: '', signature: 'as1.0a1b2c3d.QUJD' }
+  const LATER = { text: 'hqr1.0a1b2c3d+4e5f6a7b.REVG', madeAt: 1_798_000_000_001, replaces: `${'0a'.repeat(16)} ${'1b'.repeat(16)}`, signature: 'as1.0a1b2c3d.REVG' }
+  const keyCopy = async (body: object = {}, device = mac) =>
+    (await service.post<{ copies: { text: string }[] }>('/v1/key-copy', body, device)).reply
+  const held = async (body?: object, device?: DeviceKey) => (await keyCopy(body, device)).copies
+  /** As someone who took over the database could. */
+  const write = (text: string, madeAt: number | bigint, signature: string, replaces = '') =>
+    service.login.prepare(`INSERT INTO keyCopies VALUES (?, ${madeAt}, ?, ?)`).bind(text, replaces, signature).run()
   beforeEach(bothSignIn)
 
-  test('reaches every device, and replaces only the copy that its sender had seen', async () => {
-    assert.deepEqual(await keyCopy(), { copy: null, isEmpty: true })
-    assert.deepEqual(await keyCopy({ put: COPY, replaces: null }), { copy: COPY, isEmpty: true })
-    // The iPhone thought there was none, so it hears of the Mac's instead.
-    assert.deepEqual(await keyCopy({ put: LATER, replaces: null }, phone), { copy: COPY, isEmpty: true })
-    assert.deepEqual(await keyCopy({ put: LATER, replaces: COPY.text }, phone), { copy: LATER, isEmpty: true })
-    // Sent again because the answer was lost, or late.
-    assert.deepEqual(await keyCopy({ put: LATER, replaces: COPY.text }, phone), { copy: LATER, isEmpty: true })
-    assert.deepEqual(await keyCopy({ put: COPY, replaces: null }), { copy: LATER, isEmpty: true })
-    assert.deepEqual(await keyCopy(), { copy: LATER, isEmpty: true })
+  test('stay until a device removes one, and the newest comes first', async () => {
+    assert.deepEqual(await held(), [])
+    assert.deepEqual(await held({ put: [COPY] }), [COPY])
+    assert.deepEqual(await held({ put: [LATER] }, phone), [LATER, COPY])
+    // Sent again because the answer was lost.
+    assert.deepEqual(await held({ put: [LATER] }, phone), [LATER, COPY])
+    for (const device of [phone, mac]) assert.deepEqual(await held({ remove: [COPY] }, device), [LATER])
+    assert.deepEqual(await held({ put: [COPY], remove: [LATER] }), [COPY])
+    assert.deepEqual(await held({ put: [LATER, COPY], remove: [COPY] }), [COPY, LATER])
   })
 
-  test('has only one that wins when two devices make one at the same moment', async () => {
-    const answers = await Promise.all([keyCopy({ put: COPY, replaces: null }), keyCopy({ put: LATER, replaces: null }, phone)])
-    assert.deepEqual(answers[0], answers[1])
+  test('are here once for each signature, date and list, and each goes by itself', async () => {
+    const others = [{ signature: 'as1.4e5f6a7b.QUJD' }, { madeAt: 5 }, { replaces: '0a'.repeat(16) }].map((change) => ({ ...COPY, ...change }))
+    const all = [COPY, ...others]
+    assert.deepEqual(await held({ put: all }), all.toReversed())
+    for (const [index, one] of all.entries()) {
+      assert.deepEqual(await held({ remove: [one] }, phone), all.slice(index + 1).toReversed())
+    }
   })
 
-  test('comes with whether anything was ever synced', async () => {
-    const id = newID()
-    const { reply } = await service.post<Reply>('/v1/sync', { epoch: '', mark: '', since: 0 }, mac)
-    const push = (ask: object) => service.post<Reply>('/v1/sync', { epoch: reply.epoch, mark: '', ...ask }, mac)
-    assert.equal((await push({ edits: [edit(id, at(1), { title: 'Trip' })] })).reply.status, 'ok')
-    assert.deepEqual(await keyCopy({}, phone), { copy: null, isEmpty: false })
-    await push({ erases: [erase(id, at(2), { title: at(1) })] })
-    assert.deepEqual(await keyCopy({}, phone), { copy: null, isEmpty: false })
+  test('both stay when two devices put one at the same moment', async () => {
+    await Promise.all([held({ put: [COPY] }), held({ put: [LATER] }, phone)])
+    assert.deepEqual(new Set((await held()).map(({ text }) => text)), new Set([COPY.text, LATER.text]))
   })
 
-  test('has to be locked, and say when it was made and what it replaces', async () => {
-    const [text, madeAt] = [COPY.text, COPY.madeAt]
-    const bad = [null, {}, { text }, { madeAt }, { text: 'my key', madeAt }, { text: 'hq1.x.QUJD', madeAt }, { text, madeAt: -1 }, { text, madeAt: '1' }]
-    for (const put of bad) assert.deepEqual(await keyCopy({ put, replaces: null }), { error: 'badCopy' }, JSON.stringify(put))
-    for (const replaces of [undefined, '', 5, 'my key']) assert.deepEqual(await keyCopy({ put: COPY, replaces }), { error: 'badCopy' })
-    assert.deepEqual(await keyCopy(), { copy: null, isEmpty: true })
+  test('have to be locked and signed, and say when they were made and what they replace', async () => {
+    const wrongs = [
+      { text: undefined }, { text: 'my key' }, { text: 'hq1.x.QUJD' }, { text: `hqr1.${'x'.repeat(5001)}` },
+      { madeAt: undefined }, { madeAt: -1 }, { madeAt: '1' }, { madeAt: 1e13 },
+      { replaces: undefined }, { replaces: 'hqr1.x' }, { replaces: `${LATER.replaces} ` }, { replaces: Array(101).fill('0a'.repeat(16)).join(' ') },
+    ]
+    for (const wrong of wrongs) assert.deepEqual(await keyCopy({ put: [{ ...COPY, ...wrong }] }), { error: 'badCopy' }, JSON.stringify(wrong))
+    for (const signature of [undefined, '', ' as1.x', 'as1.x as1.y', 'as1.x\nas1.y', 'x'.repeat(201)]) assert.deepEqual(await keyCopy({ put: [{ ...COPY, signature }] }), { error: 'badSignature' })
+    for (const put of [COPY, 'hqr1.x', [null], Array(65).fill(COPY)]) assert.deepEqual(await keyCopy({ put }), { error: 'badCopy' })
+    for (const remove of [COPY, Array(65).fill(COPY), [COPY.text], [null], [{ ...COPY, madeAt: '1' }], [{ text: COPY.text }], { 0: COPY }]) assert.deepEqual(await keyCopy({ put: [COPY], remove }), { error: 'badCopy' })
+    assert.deepEqual(await held(), [])
+  })
+
+  test('are never something that no device could have put there, and the next put clears that away', async () => {
+    const { text, madeAt, signature } = COPY
+    for (const wrong of ['', 'my key', 'hqr1.', `${text}\n`, `${text}\u0000x`, 'hqr1.ключ', `hqr1.${'x'.repeat(1_900_000)}`]) await write(wrong, madeAt, signature)
+    for (const wrong of [-1, 1e13, 9_223_372_036_854_775_807n]) await write(`hqr1.${wrong}`, wrong, signature)
+    for (const wrong of ['', 'as1.x as1.y', 'x'.repeat(201)]) await write(`hqr1.signed${wrong.length}`, madeAt, wrong)
+    for (const wrong of ['hqr1.x', 'a'.repeat(4001), 'a\nb', '\u0000']) await write(`hqr1.replaces${wrong.length}`, madeAt, signature, wrong)
+    // Text that isn't UTF-8.
+    await service.login.prepare("INSERT INTO keyCopies VALUES (CAST(X'687172312e78ff78' AS TEXT), 1, '', 'x')").run()
+    assert.deepEqual(await held(), [])
+    assert.deepEqual(await held({ put: [COPY] }), [COPY])
+    assert.deepEqual(await service.login.prepare('SELECT count(*) AS rows FROM keyCopies').first(), { rows: 1 })
+  })
+
+  test('can all be removed, also one that a device would not be allowed to put', async () => {
+    await write('hqr1x.y', 1, 'x')
+    await write(`hqr1.${'x'.repeat(5500)}`, 0, '"', 'a')
+    const odd = await held()
+    assert.equal(odd.length, 2)
+    assert.deepEqual(await held({ put: [COPY], remove: odd }), [COPY])
+  })
+
+  test('are 64 at most, and a flood of others never hides those that were just put', async () => {
+    const texts = async (put: object[], device = mac) => (await held({ put }, device)).map(({ text }) => text)
+    for (const batch of [0, 1]) await held({ put: Array.from({ length: 40 }, (_, count) => ({ ...LATER, text: `hqr1.${batch}x${count}` })) }, phone)
+    assert.equal((await texts([], phone)).length, 64)
+    // Whoever writes into the database can make theirs look newer than any that comes later: SQLite has no rowid after these.
+    const flood = (from: number) => service.login.prepare(`WITH RECURSIVE numbers (number) AS (SELECT ${from} UNION ALL SELECT number + 1 FROM numbers WHERE number < ${from + 999})
+      INSERT INTO keyCopies (rowid, text, madeAt, replaces, signature) SELECT 9223372036854775807 - number, 'hqr1.last' || number, 1, '', 'x' FROM numbers`).run()
+    await flood(0)
+    const after = await texts([COPY, LATER])
+    assert.ok(after.length === 64 && after.includes(COPY.text) && after.includes(LATER.text))
+    // Two devices that each miss their own copy there end up with both, instead of pushing each other's out for ever.
+    await flood(1000)
+    let puts = 0
+    for (let hour = 0; hour < 50; hour++) {
+      for (const [device, copy] of [[mac, COPY], [phone, LATER]] as const) {
+        if ((await texts([], device)).includes(copy.text)) continue
+        await texts([copy], device)
+        puts++
+      }
+    }
+    const end = await texts([])
+    assert.ok(end.length === 64 && end.includes(COPY.text) && end.includes(LATER.text) && puts < 25, `${puts} puts`)
   })
 })
 
-test('putting the data back in time changes nothing about who is signed in, nor the locked copy', async () => {
-  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1 }
+describe('whether a device is the first', () => {
+  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1, replaces: '', signature: 'as1.0a1b2c3d.QUJD' }
+  const isFirst = async (device = mac, body = {}) => (await service.post<{ isFirst: boolean }>('/v1/key-copy', body, device)).reply.isFirst
+  const push = async (ask: object) => {
+    const { reply } = await service.post<Reply>('/v1/sync', { epoch: '', mark: '', since: 0 }, mac)
+    assert.equal((await service.post<Reply>('/v1/sync', { epoch: reply.epoch, mark: '', ...ask }, mac)).reply.status, 'ok')
+  }
+  beforeEach(async () => {
+    assert.deepEqual(await ask('/v1/set-up', await setUp(await newCode())), [200, { device: mac.id }])
+  })
+
+  test('it is until another one signs in, and not again once that one is removed', async () => {
+    assert.equal(await isFirst(), true)
+    // Asking changes nothing.
+    assert.equal(await isFirst(), true)
+    await ask('/v1/sign-in', await signIn())
+    assert.deepEqual([await isFirst(), await isFirst(phone)], [false, false])
+    await listed(mac, { remove: phone.id })
+    assert.equal(await isFirst(), false)
+  })
+
+  test("it isn't once there is a locked copy, its own too", async () => {
+    assert.equal(await isFirst(mac, { put: [COPY] }), false)
+    assert.equal(await isFirst(), false)
+  })
+
+  test("it isn't once anything was ever synced, also if that was erased", async () => {
+    const id = newID()
+    await push({ edits: [edit(id, at(1), { title: 'Trip' })] })
+    assert.equal(await isFirst(), false)
+    await push({ erases: [erase(id, at(2), { title: at(1) })] })
+    assert.equal(await isFirst(), false)
+  })
+
+  test('putting the data back in time forgets the items, and neither the devices nor the copy', async () => {
+    const before = await service.copy()
+    await push({ edits: [edit(newID(), at(1), { title: 'Trip' })] })
+    await service.rewind(before)
+    // As far as the service can tell, nobody used Atrium with it before the Mac.
+    assert.equal(await isFirst(), true)
+    await ask('/v1/sign-in', await signIn())
+    await service.rewind(before)
+    assert.deepEqual([await isFirst(), await isFirst(phone)], [false, false])
+  })
+})
+
+test('putting the data back in time changes nothing about who is signed in, nor the locked copies', async () => {
+  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1, replaces: '', signature: 'as1.0a1b2c3d.QUJD' }
   const before = await service.copy()
   await bothSignIn()
   await listed(mac, { remove: phone.id })
-  await service.post('/v1/key-copy', { put: COPY, replaces: null }, mac)
+  await service.post('/v1/key-copy', { put: [COPY] }, mac)
   const devices = await listed(mac)
   await service.rewind(before)
   assert.deepEqual(await listed(mac), devices)
   assert.deepEqual([await check(mac), await check(phone)], [IN, OUT])
-  assert.deepEqual((await service.post('/v1/key-copy', {}, mac)).reply, { copy: COPY, isEmpty: true })
+  assert.deepEqual((await service.post('/v1/key-copy', {}, mac)).reply, { copies: [COPY], isFirst: false })
 })
 
-test('the daily job clears the setup codes that ended, and leaves the rest of the login alone', async () => {
+test('the daily job clears the setup codes that ended unused, and leaves the rest of the login alone', async () => {
   await bothSignIn()
   const now = Date.now()
   const [ended, good] = [await newCode(now + MINUTE), await newCode(now + HOUR)]
   const codes = async () => (await service.login.prepare('SELECT hash FROM setupCodes').all<{ hash: string }>()).results.map(({ hash }) => hash)
-  const hash = (code: string) => createHash('sha256').update(code).digest('hex')
   await service.tidy(now + MINUTE)
-  assert.ok((await codes()).includes(hash(ended)))
+  assert.ok((await codes()).includes(sha256(ended)))
   await service.tidy(now + MINUTE + 1)
-  assert.ok(!(await codes()).includes(hash(ended)) && (await codes()).includes(hash(good)))
+  assert.ok(!(await codes()).includes(sha256(ended)) && (await codes()).includes(sha256(good)))
+  assert.equal((await codes()).length, 2, 'The one that made the passkey stays too')
   assert.deepEqual([await check(mac), await check(phone)], [IN, IN])
   assert.equal((await ask('/v1/set-up', await setUp(good)))[0], 200)
 })
 
 test('the log says what happened, with no ID, key, code or challenge', async () => {
   const code = await newCode()
-  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1 }
+  const COPY = { text: 'hqr1.0a1b2c3d.QUJD', madeAt: 1, replaces: '', signature: 'as1.0a1b2c3d.REVG' }
   const settingUp = await setUp(code)
   const signingIn = await signIn()
   const authorization = await mac.authorization('/v1/devices', '{ }', Date.now())
@@ -504,7 +769,7 @@ test('the log says what happened, with no ID, key, code or challenge', async () 
     await ask('/v1/set-up', settingUp)
     await ask('/v1/sign-in', signingIn)
     await ask('/v1/sign-in', { ...signingIn, passkey: { ...signingIn.passkey, signature: 'noise' } })
-    await service.post('/v1/key-copy', { put: COPY, replaces: null }, mac)
+    await service.post('/v1/key-copy', { put: [COPY] }, mac)
     await service.fetch('/v1/devices', { method: 'POST', headers: { 'content-type': 'application/json', authorization }, body: '{}' })
     await listed(mac, { remove: phone.id })
     await check(phone)
@@ -519,7 +784,7 @@ test('the log says what happened, with no ID, key, code or challenge', async () 
     ['/v1/sync', 401, 'signedOut', 0],
   ])
   const log = JSON.stringify(service.harness.getLogs())
-  const secrets = [mac.id, mac.key, phone.id, phone.key, passkey.id, code, createHash('sha256').update(code).digest('hex'), COPY.text]
+  const secrets = [mac.id, mac.key, phone.id, phone.key, passkey.id, code, sha256(code), COPY.text, COPY.signature]
   for (const text of [...secrets, settingUp.challenge, settingUp.passkey.attestation, signingIn.passkey.signature, authorization.split('.')[2]!]) {
     assert.ok(!log.includes(text), text)
   }

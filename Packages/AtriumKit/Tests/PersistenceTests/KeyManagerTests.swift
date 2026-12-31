@@ -29,8 +29,18 @@ struct KeyManagerTests {
             fixture.keys.keyring?.current.id
         }
 
-        func saved() throws -> KeyBackup? {
-            try fixture.database.read { try KeyBackup.read(from: $0) }
+        /// The locked copies in the database.
+        func saved() throws -> [KeyBackup] {
+            try fixture.database.read(KeyCopies.read).all
+        }
+
+        /// Puts locked copies in the database, in place of what was there.
+        func save(_ copies: [KeyBackup]) throws {
+            try fixture.database.write(KeyCopies(copies).save)
+        }
+
+        func save(_ copies: KeyBackup...) throws {
+            try save(copies)
         }
     }
 
@@ -198,7 +208,8 @@ struct KeyManagerTests {
 
         let secondCode = RecoveryCode.generate()
         #expect(try await setup.manager.saveRecoveryCode(secondCode).backup == .complete(madeAt: Self.monday))
-        let lockedKeys = try #require(try setup.saved()).lockedKeys.get()
+        #expect(try setup.saved().count == 1)
+        let lockedKeys = try #require(try setup.saved().first).lockedKeys.get()
         #expect(lockedKeys.keyIDs == [older.id, newer.id])
         #expect(try lockedKeys.unlock(with: secondCode) == [older, newer])
         #expect(throws: LockedKeysError.wrongCode) { try lockedKeys.unlock(with: firstCode) }
@@ -208,7 +219,7 @@ struct KeyManagerTests {
     func saveWithoutKeys() async throws {
         let setup = try Setup()
         await #expect(throws: KeyManagerError.noKeys) { try await setup.manager.saveRecoveryCode(.generate()) }
-        #expect(try setup.saved() == nil)
+        #expect(try setup.saved() == [])
     }
 
     @Test("More keys than a copy holds are refused, not dropped")
@@ -244,12 +255,10 @@ struct KeyManagerTests {
             StoredKey(key: first, madeAt: Self.monday), StoredKey(key: second, madeAt: Self.tuesday),
         ])
         try await before.manager.saveRecoveryCode(code)
-        let backup = try #require(try before.saved())
-
-        try await setup.fixture.database.write { try backup.save(in: $0) }
+        try setup.save(before.saved())
         let list = UUID()
         try setup.fixture.fromSync("sealedLists", list, sealing: ["title": .text("Groceries")])
-        #expect(try await setup.manager.refresh() == KeyState(keys: .missing, backup: .complete(madeAt: Self.monday)))
+        #expect(try await setup.manager.refresh() == KeyState(keys: .missing, backup: .missingKey(madeAt: Self.monday)))
 
         let state = try await setup.manager.recover(with: code)
         await setup.manager.waitUntilWaitingRowsOpened()
@@ -262,22 +271,25 @@ struct KeyManagerTests {
         #expect(try setup.fixture.values("lists", list)?["title"] == .text("Groceries"))
     }
 
-    @Test("A locked copy from a backup file brings its keys back, and leaves the one in the database alone")
+    @Test("Locked copies from a backup file bring their keys back, and leave the one in the database alone")
     func recoverFromElsewhere() async throws {
         let setup = try Setup()
-        let another = KeyBackup(try LockedKeys.lock([.generate()], with: .generate()), madeAt: Self.monday)
-        try await setup.fixture.database.write { try another.save(in: $0) }
         let (key, code) = (ContentKey.generate(), RecoveryCode.generate())
-        let backup = KeyBackup(try LockedKeys.lock([key], with: code), madeAt: Self.tuesday)
+        let here = KeyBackup(try LockedKeys.lock([key], with: .generate()), madeAt: Self.monday, replacing: [])
+        try setup.save(here)
+        let backups = try [code, .generate()].map {
+            KeyBackup(try LockedKeys.lock([key], with: $0), madeAt: Self.tuesday, replacing: [])
+        }
         await #expect(throws: KeyManagerError.lockedKeys(.wrongCode)) {
-            try await setup.manager.recover(with: .generate(), from: backup)
+            try await setup.manager.recover(with: .generate(), from: backups)
         }
         #expect(setup.currentKey == nil)
 
-        let state = try await setup.manager.recover(with: code, from: backup)
-        #expect(state == KeyState(keys: .present([key.id]), backup: .incomplete(madeAt: Self.monday)))
+        let state = try await setup.manager.recover(with: code, from: backups)
+        #expect(state == KeyState(keys: .present([key.id]), backup: .complete(madeAt: Self.monday)))
         #expect(setup.currentKey == key.id)
         #expect(try setup.store.keys().map(\.key) == [key])
+        #expect(try setup.saved() == [here])
     }
 
     @Test("A wrong code, a missing copy or an unreadable one recovers nothing")
@@ -286,14 +298,14 @@ struct KeyManagerTests {
         await #expect(throws: KeyManagerError.noBackup) { try await setup.manager.recover(with: .generate()) }
 
         let code = RecoveryCode.generate()
-        let backup = KeyBackup(try LockedKeys.lock([.generate()], with: code), madeAt: Self.monday)
-        try await setup.fixture.database.write { try backup.save(in: $0) }
+        let backup = KeyBackup(try LockedKeys.lock([.generate()], with: code), madeAt: Self.monday, replacing: [])
+        try setup.save(backup)
         await #expect(throws: KeyManagerError.lockedKeys(.wrongCode)) {
             try await setup.manager.recover(with: .generate())
         }
 
         let newer = KeyBackup(text: "hqr2" + backup.text.dropFirst(4), madeAt: Self.tuesday)
-        try await setup.fixture.database.write { try newer.save(in: $0) }
+        try setup.save(newer)
         #expect(try await setup.manager.refresh().backup == .unreadable(madeAt: Self.tuesday))
         await #expect(throws: KeyManagerError.lockedKeys(.unsupportedVersion("hqr2"))) {
             try await setup.manager.recover(with: code)
@@ -306,8 +318,7 @@ struct KeyManagerTests {
     func recoverIntoFailingStore() async throws {
         let setup = try Setup()
         let code = RecoveryCode.generate()
-        let backup = KeyBackup(try LockedKeys.lock([.generate()], with: code), madeAt: Self.monday)
-        try await setup.fixture.database.write { try backup.save(in: $0) }
+        try setup.save(KeyBackup(LockedKeys.lock([.generate()], with: code), madeAt: Self.monday, replacing: []))
         setup.store.fail(with: .unavailable)
         await #expect(throws: KeyManagerError.keyStore(.unavailable)) { try await setup.manager.recover(with: code) }
     }

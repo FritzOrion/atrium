@@ -44,8 +44,12 @@ package struct DeviceKey: Equatable, Sendable {
     }
 
     /// The key that `handle` stands for, in this device's Secure Enclave.
+    ///
+    /// - Throws: If that key can't sign here, such as after the device was erased and restored from a backup. CryptoKit reads
+    ///   such a handle without complaint.
     init(inEnclave handle: Data) throws {
         self.init(.inEnclave(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: handle)))
+        _ = try sign("")
     }
 
     init(inMemory handle: Data) throws {
@@ -81,6 +85,13 @@ extension Data {
     /// Base64 with `-` and `_`, and no padding, as the login writes its bytes.
     package var base64URL: String {
         base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+    }
+
+    /// - Returns: `nil` if `text` isn't base64 of that kind.
+    package init?(base64URL text: String) {
+        guard text.wholeMatch(of: /[A-Za-z0-9_-]*/) != nil else { return nil }
+        let padding = String(repeating: "=", count: (4 - text.count % 4) % 4)
+        self.init(base64Encoded: text.replacing("-", with: "+").replacing("_", with: "/") + padding)
     }
 }
 

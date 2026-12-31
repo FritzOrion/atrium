@@ -3,7 +3,7 @@ import Foundation
 import GRDB
 import Sealing
 
-/// Writes everything that syncs to one encrypted file, and restores it (ADR 0024). With the file and the recovery code,
+/// Writes everything that syncs to one encrypted file, and restores it (ADR 0024). With the file and a recovery code,
 /// a new device gets everything back. The format is in `docs/privacy/encryption-format.md` ("Backups").
 ///
 /// A restored device is one that was offline since the backup was made. So a backup copies the sealed tables and the
@@ -11,8 +11,8 @@ import Sealing
 /// triggers open each row, or list it as waiting if its key isn't there.
 ///
 /// With only the file and the code:
-/// 1. `KeyBackup.read(fromBackupAt:)` gives the locked copy of the keys.
-/// 2. `KeyManager.recover(with:from:)` unlocks it and stores the keys.
+/// 1. `KeyBackup.read(fromBackupAt:)` gives the locked copies of the keys.
+/// 2. `KeyManager.recover(with:from:)` unlocks the one that the code opens, and stores its keys.
 /// 3. `restore(from:)` restores the file.
 ///
 /// The work runs off the main thread, so any actor can call this. A failure to read or write the file or the database is
@@ -71,19 +71,12 @@ public struct Backup: Sendable {
     }
 
     private func write(_ db: Database, to file: URL, sealingWith keyring: Keyring) throws {
-        let lockedCopy = try KeyBackup.read(from: db)
-        // A key that the recovery code unlocks, so the file and the code are enough. The current key can be one the code
-        // doesn't lock yet (`KeyState.Backup.incomplete`).
-        let lockedIDs = (try? lockedCopy?.lockedKeys.get().keyIDs) ?? []
-        let key = lockedIDs.lazy.compactMap { keyring.keys(withID: $0).first }.first ?? keyring.current
-        let header = BackupHeader(key: key, lockedCopy: lockedCopy?.inBackup)
-
-        try header.bytes.write(to: file)
+        var sealer = try BackupSealer(with: keyring, lockedCopies: KeyCopies.read(from: db).all.compactMap(\.inBackup))
+        try sealer.header.write(to: file)
         let output = try FileHandle(forWritingTo: file)
         defer { try? output.close() }
         try output.seekToEnd()
 
-        var sealer = BackupSealer(header, key: key)
         let deflate = try OutputFilter(.compress, using: .zlib) { data in
             if let data { try output.write(contentsOf: sealer.seal(data)) }
         }
@@ -114,11 +107,11 @@ public struct Backup: Sendable {
 
     /// Restores the backup at `file` into an empty Atrium, all of it or none.
     ///
-    /// The header's locked copy of the keys goes into the database too, unless the one there was made later. The keys
-    /// themselves are never stored.
+    /// The header's locked copies of the keys go into the database too, beside those that are there. The keys themselves are
+    /// never stored.
     ///
     /// - Throws: `BackupError`: `.notABackup`, `.newerVersion` or `.damaged` for a file it can't restore, `.missingKey` if
-    ///   the backup's key isn't on this device, and `.notEmpty` if Atrium holds anything.
+    ///   no key that opens the backup is on this device, and `.notEmpty` if Atrium holds anything.
     @concurrent
     public func restore(from file: URL) async throws {
         try await database.write { db in
@@ -166,10 +159,7 @@ public struct Backup: Sendable {
             text = Data(text)
         }
 
-        if let lockedCopy = header.lockedCopy.map(KeyBackup.init) {
-            let current = try KeyBackup.read(from: db)
-            if current.map({ $0.madeAt <= lockedCopy.madeAt }) ?? true { try lockedCopy.save(in: db) }
-        }
+        try KeyCopies(KeyCopies.read(from: db).all + header.lockedCopies.map(KeyBackup.init)).save(in: db)
         try SyncState.createIfMissing(in: db)
     }
 
@@ -198,25 +188,25 @@ private struct BackupTable: Codable {
 }
 
 extension KeyBackup {
-    /// The locked copy of the keys in the backup at `file`, or `nil` if there was no recovery code when it was made.
-    /// Reading it needs no key.
+    /// The locked copies of the keys in the backup at `file`, or none if there was no recovery code when it was made.
+    /// Reading them needs no key.
     ///
     /// - Throws: `BackupError.notABackup`, `.newerVersion` or `.damaged` if the file doesn't start as a backup does.
     @concurrent
-    public static func read(fromBackupAt file: URL) async throws -> KeyBackup? {
+    public static func read(fromBackupAt file: URL) async throws -> [KeyBackup] {
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
-        return try BackupHeader(startOf: input).lockedCopy.map(KeyBackup.init)
+        return try BackupHeader(startOf: input).lockedCopies.map(KeyBackup.init)
     }
 
     fileprivate init(_ copy: BackupHeader.LockedCopy) {
-        self.init(text: copy.text, madeAt: Date(timeIntervalSince1970: Double(copy.madeAt) / 1000))
+        self.init(
+            text: copy.text, milliseconds: Int(copy.madeAt), replaces: Self.replaces(from: copy.replaces) ?? [])
     }
 
     /// The copy as a backup's header holds it, or `nil` if its text is damaged so badly that it wouldn't fit there.
     fileprivate var inBackup: BackupHeader.LockedCopy? {
-        let milliseconds = (madeAt.timeIntervalSince1970 * 1000).rounded()
-        return BackupHeader.LockedCopy(text: text, madeAt: Int64(min(max(milliseconds, 0), 9_999_999_999_999)))
+        BackupHeader.LockedCopy(text: text, madeAt: Int64(milliseconds), replaces: replacesText)
     }
 }
 

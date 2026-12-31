@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Takes one safeguard of the sync engine or the sync service out at a time, and checks that the tests notice.
 
-    make test-sync-breaks               all of them, in about 40 minutes
+    make test-sync-breaks               all of them, in about two and a half hours
     make test-sync-breaks BREAKS="3 7"  only these
 
-A safeguard of the service is checked with the service's own tests too. Those of its login, at the end of the list, need only
-them, which takes seconds.
+A safeguard of the service is checked with the service's own tests too. Those of its login and of the locked copies it holds, at
+the end of the list, need only them, which takes seconds.
 
 It works in three copies at once, in the system's temporary folder, so the repo never holds a broken line. They stay there,
 about 2 GB each with their builds, so that the next run starts sooner. Delete them when you're done.
@@ -34,6 +34,7 @@ ITEM = f"{PACKAGE}/Sources/Persistence/ServiceItem.swift"
 LOG = f"{PACKAGE}/Sources/Persistence/ChangeLog.swift"
 TRIGGERS = f"{PACKAGE}/Sources/Persistence/MirroredTable+SQL.swift"
 BACKUP = f"{PACKAGE}/Sources/Persistence/Backup.swift"
+BACKUP_FORMAT = f"{PACKAGE}/Sources/Sealing/BackupFormat.swift"
 TRASH = f"{PACKAGE}/Sources/Persistence/Trash.swift"
 CONVERSATION = f"{PACKAGE}/Sources/Sync/Conversation.swift"
 MESSAGES = f"{PACKAGE}/Sources/Sync/Messages.swift"
@@ -41,19 +42,28 @@ CONNECTION = f"{PACKAGE}/Sources/Sync/ServiceConnection.swift"
 SIGNING = f"{PACKAGE}/Sources/Sync/SyncService.swift"
 ACCESS = f"{PACKAGE}/Sources/Sync/DeviceAccess.swift"
 DEVICE_LOGIN = f"{PACKAGE}/Sources/Persistence/DeviceLogin.swift"
+DEVICE_KEY = f"{PACKAGE}/Sources/Persistence/DeviceKey.swift"
 MODEL = f"{PACKAGE}/Sources/Sync/SyncModel.swift"
 SCHEDULE = f"{PACKAGE}/Sources/Sync/SyncSchedule.swift"
 SYNCHRONIZER = f"{PACKAGE}/Sources/Sync/Synchronizer.swift"
 KEPT = f"{PACKAGE}/Sources/Sync/KeptTexts.swift"
+KEY_COPIES = f"{PACKAGE}/Sources/Persistence/KeyCopies.swift"
+KEY_BACKUP = f"{PACKAGE}/Sources/Persistence/KeyBackup.swift"
+KEY_MANAGER = f"{PACKAGE}/Sources/Persistence/KeyManager.swift"
+KEY_LOOK = f"{PACKAGE}/Sources/Sync/KeyCopyConversation.swift"
+ENCRYPTION = f"{PACKAGE}/Sources/Encryption/EncryptionModel.swift"
+ENCRYPTION_ERROR = f"{PACKAGE}/Sources/Encryption/EncryptionError.swift"
+APP = f"{PACKAGE}/Sources/Shell/AppModel.swift"
 SERVICE = "server/sync/src/sync.ts"
 DAILY = "server/sync/src/kept.ts"
 LOGIN = "server/sync/src/login.ts"
 PASSKEY = "server/sync/src/passkey.ts"
 KEY_COPY = "server/sync/src/keyCopy.ts"
+REQUESTS = "server/sync/src/request.ts"
 ROUTES = "server/sync/src/service.ts"
 STAND_IN = "server/sync/test/stand-in.ts"
 # What only the service's own tests cover.
-OF_THE_LOGIN = {LOGIN, PASSKEY, KEY_COPY, ROUTES, STAND_IN}
+OF_THE_LOGIN = {LOGIN, PASSKEY, KEY_COPY, REQUESTS, ROUTES, STAND_IN}
 
 DEVICE_IGNORES_UNSEEN = (RECEIVING, "guard edits.allSatisfy({", "guard true || edits.allSatisfy({")
 HEALS_NOTHING = (RECEIVING, "for edit in edits where edit.state == .sent &&", "for edit in edits where false && edit.state == .sent &&")
@@ -195,11 +205,16 @@ BREAKS = [
     # A device's own side of the login
     ("any 401 signs the device out", (CONNECTION, 'case (401, "signedOut"): .signedOut', "case (401, _): .signedOut")),
     ("a late answer about the last key signs out the new one",
-     (DEVICE_LOGIN, "guard state.login == .signedIn(key) else", "guard case .signedIn = state.login else")),
+     (DEVICE_LOGIN, 'case .signedIn(key): next =', 'case .signedIn: next =')),
+    ("a late answer about the last key brings that back", (DEVICE_LOGIN, "            default: return false\n            }\n            return true",
+      "            default: try Self.save(.signedIn(key), in: store, as: &login)\n            }\n            return true"),
+     (DEVICE_LOGIN, "            case .signedIn: break\n", "")),
     ("a sign-out is forgotten at the next start",
-     (DEVICE_LOGIN, "try store.save(login)\n                return nil", "if false { try store.save(login) }\n                return nil")),
+     (DEVICE_LOGIN, 'try store.save(next)\n                return nil', 'if false { try store.save(next) }\n                return nil')),
     ("a sign-out whose answer was lost looks like a removal",
-     (DEVICE_LOGIN, "state.leaving == key ? .byOwner : .removed", "false ? .byOwner : .removed")),
+     (CONNECTION, '.signedOut(said?.removedBy.flatMap { Self.reasons[$0] })', '.signedOut(nil)')),
+    ("a device keeps trying with a key that was removed",
+     (DEVICE_LOGIN, 'case .signedOut(let earlier, tried: key): next = .signedOut(earlier, tried: nil)', 'case .signedOut(_, tried: key): return nil')),
     ("a login that can't be read looks like a sign-out",
      (SIGNING, "throw .failed", "throw .signedOut")),
     ("a request that took minutes to arrive blames the clock",
@@ -208,24 +223,186 @@ BREAKS = [
      (ACCESS, "catch Refusal.cantConnect {\n            reply = try await connection.post(path, body)",
       "catch Refusal.cantConnect {\n            throw Refusal.cantConnect")),
     ("a challenge that ended isn't replaced", (ACCESS, "for _ in 1...2 where", "for _ in 1...1 where")),
-    ("a device forgets which key it tried", (ACCESS, "try login.willTry(key)\n", "")),
-    ("a device that got in unheard asks for the passkey again", (ACCESS, "try await isIn(tried) {", "try await isIn(tried), false {")),
-    ("a wrong clock hides that a device got in", (ACCESS, "case .clockWrong: return true", "case .clockWrong: return false")),
+    ("a mistyped setup code makes a passkey for nothing",
+     (ACCESS, '"code": code?.text]', '"cod": code?.text]')),
+    ("a device forgets which key it tried when Atrium starts again",
+     (DEVICE_LOGIN, "try Self.save(.signedOut(reason, tried: key), in: store, as: &login)", "login = .signedOut(reason, tried: key)")),
+    ("a device that got in unheard, or tried twice at once, is in the list twice",
+     (DEVICE_LOGIN, "case .signedIn(let key), .signedOut(_, tried: let key?): return key", "case .signedIn, .signedOut(_, tried: .some): break")),
+    ("a new passkey takes the place of the last one in iCloud Keychain, though the service may never hear of it",
+     (ACCESS, "SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }", "Data(connection.host.utf8)")),
+    ("a device that was erased and restored signs with a key that no longer works", (DEVICE_KEY, '        _ = try sign("")\n', "")),
     ("an answer about another device lets this one in", (ACCESS, ".device == key.id else", '.device != "" else')),
-    ("whoever answers for the service can say that a device got in", (ACCESS, "{ $0.id == key.id && $0.isThis }", "{ _ in true }")),
     ("a signed-out device keeps trying to sync", (SCHEDULE, "{ hasKey && !isSignedOut }", "{ hasKey }")),
     ("signing out leaves iOS waiting for a sync that never ends",
      (MODEL, "plan()\n        endWaiting()\n    }\n", "plan()\n    }\n")),
     ("signing in waits for the next check",
      (MODEL, "if !isSignedOut { schedule.ask(at: clock.uptime()) }\n", "")),
+    # The locked copies of the keys: what becomes of each
+    ("a new code takes the place of one that holds a key it lacks", (KEY_COPIES, "Set(mine.keyIDs).isSuperset(of: others.keyIDs)", "true")),
+    ("a new code takes the place of one that its device never knew",
+     (KEY_COPIES, "guard replaces.contains(other.id), case", "guard other < self, case")),
+    ("a copy that a newer Atrium made goes though nobody can tell its keys",
+     (KEY_COPIES, "        else { return false }\n        return Set(mine.keyIDs)", "        else { return replaces.contains(other.id) }\n        return Set(mine.keyIDs)")),
+    ("a device takes a copy that nobody signed",
+     (KEY_COPIES, 'KeyCopies(all + signed.map(\\.unproven))', 'KeyCopies(all + (signed + refused).map(\\.unproven))')),
+    ("a device takes a copy that it can't check yet",
+     (KEY_COPIES, 'KeyCopies(all + signed.map(\\.unproven))', 'KeyCopies(all + (signed + unchecked).map(\\.unproven))')),
+    ("a copy that a device can't check yet counts as refused",
+     (KEY_COPIES, "let refused = checked[.notSignedByOwner] ?? []", "let refused = (checked[.notSignedByOwner] ?? []) + unchecked")),
+    ("a copy stays as someone changed it on the service",
+     (KEY_COPIES, 'put: mine.filter { !theirs.contains($0) }', 'put: mine.filter { one in !theirs.contains { $0.text == one.text } }')),
+    ("a damaged copy is offered to the service",
+     (KEY_COPIES, 'case .failure: []\n            }\n        return', 'case .failure: keyring.all\n            }\n        return')),
+    ("a copy goes to the service each time",
+     (KEY_COPIES, 'put: mine.filter { !theirs.contains($0) }', 'put: mine')),
+    ("what a copy replaces stays on the service",
+     (KEY_COPIES, 'refused + signed.filter { !mine.contains($0) }', 'refused')),
+    ("a fake copy stays on the service",
+     (KEY_COPIES, 'refused + signed.filter {', 'signed.filter {')),
+    ("devices with different keys undo each other's work",
+     (KEY_COPIES, "!copy.namesKeyInside && ours.all.contains { $0.covers(copy.unproven) }",
+      "ours.all.contains { $0.covers(copy.unproven) || $0.text == copy.text }")),
+    ("a replaced copy goes before the device whose key signed it has learned its list",
+     (KEY_COPIES, "!copy.namesKeyInside && ours.all", "ours.all")),
+    ("a replaced copy stays for a key that it doesn't hold", (KEY_COPIES, "return copy.keyIDs.contains(signer)", "return true")),
+    ("a copy that nobody here can check stays though a new code replaced it",
+     (KEY_COPIES, "+ unchecked.filter { copy in !copy.namesKeyInside && ours.all.contains { $0.covers(copy.unproven) } }", "")),
+    ("a replaced code works again once the copy that replaced it is gone",
+     (KEY_COPIES, "known = before.mapValues { copy in copy.inheriting(from: before.values.filter(copy.covers)) }", "known = before")),
+    ("a copy takes over only the lists of the copies that it names itself", (KEY_COPIES, "} while known != before", "} while false")),
+    ("what a copy takes over pushes out what it names",
+     (KEY_COPIES, "replaces: replaces.union(more.prefix(Self.mostReplaces - replaces.count)))", "replaces: replaces.union(more))")),
+    ("of what two devices know about a copy, one half is lost",
+     (KEY_COPIES, "replaces: replaces.union(other.replaces))", "replaces: replaces)")),
+    ("a device keeps only the latest copy", (KEY_COPIES, "for copy in all {", "for copy in all.prefix(1) {")),
+    ("a new code replaces only the copies that are still around",
+     (KEY_BACKUP, "Set((known + before).prefix(", "Set(known.prefix(")),
+    ("a list that's too long for the service leaves out a copy that's still around",
+     (KEY_BACKUP, "Set((known + before).prefix(", "Set((before + known).prefix(")),
+    ("a list that's too long for the service is made all the same",
+     (KEY_BACKUP, "replaces.count <= Self.mostReplaces ? replaces : Set(replaces.sorted().prefix(Self.mostReplaces))", "replaces")),
+    ("a copy's signature doesn't cover when it was made",
+     (KEY_BACKUP, "time: time, value:", "time: EditTime(milliseconds: 0), value:")),
+    ("a copy's signature doesn't cover which ones it replaces", (KEY_BACKUP, r'value: "\(replacesText)\n\(text)"', "value: text")),
+    ("whoever a copy's code lets in can't check it",
+     (KEY_COPIES, 'copy.keyIDs.flatMap { keyring.keys(withID: $0) }', 'copy.keyIDs.isEmpty ? [] : [keyring.current]')),
+    ("a device that has only one of a copy's keys can't check it",
+     (KEY_COPIES, 'copy.keyIDs.flatMap { keyring.keys(withID: $0) }', 'copy.keyIDs.prefix(1).flatMap { keyring.keys(withID: $0) }')),
+    ("a newer Atrium's copy isn't offered to the service",
+     (KEY_COPIES, 'case .failure(.unsupportedVersion): keyring.all', 'case .failure(.unsupportedVersion): []')),
+    ("a new code doesn't replace a copy whose key came after the last look",
+     (KEY_MANAGER, ".settled(with: uncheckedThere, keyring: keyring).ours.all", ".settled(with: [], keyring: keyring).ours.all")),
+    ("a new code replaces copies that this device can't check",
+     (KEY_MANAGER, "madeAt: date, replacing: copies)", "madeAt: date, replacing: copies + uncheckedThere.map(\\.unproven))")),
+    ("a new code doesn't replace the copies here", (KEY_MANAGER, "madeAt: date, replacing: copies)", "madeAt: date, replacing: [])")),
+    ("a refused copy isn't counted", (KEY_MANAGER, "for copy in settlement.refused {", "for copy in settlement.refused where false {")),
+    ("the owner doesn't hear of a refused copy",
+     (KEY_MANAGER, "if !settlement.refused.isEmpty { try db.notifyChanges(in: Table(SyncState.table)) }", "")),
+    ("a device without a key saves a copy that it can't check",
+     (KEY_MANAGER, "guard let keyring = keys.keyring else { return nil }",
+      "guard let keyring = keys.keyring else {\n"
+      "            try? await database.write { try KeyCopies(there.map(\\.unproven)).save(in: $0) }\n            return nil\n        }")),
+    ("Atrium doesn't ask for a new code when one lacks a key",
+     (KEY_MANAGER, "guard held.allSatisfy(here.isSubset(of:)) else", "guard held.contains(where: here.isSubset(of:)) else")),
+    ("a key that's missing here goes unnoticed", (KEY_MANAGER, "if !here.isSuperset(of: held.joined()) {", "if false {")),
+    # The locked copies: recovering, and settling with the service
+    ("the code opens only the copies on this device", (KEY_MANAGER, "readCopies().all + there.map(\\.unproven)", "readCopies().all")),
+    ("the code opens only the latest copy",
+     (KEY_MANAGER, 'uniquingKeysWith: max).values.sorted(by: >) {', 'uniquingKeysWith: max).values.sorted(by: >).prefix(1) {')),
+    ("a copy that someone damaged hides that the code was wrong",
+     (KEY_MANAGER, "if failure == .noBackup || error == .wrongCode {", "if failure == .noBackup {")),
+    ("a recovered device doesn't look at the service's other copies", (KEY_MANAGER, "_ = try? await settle(with: there)", "")),
+    ("a copy that the code opened is lost if someone changed what stands beside it",
+     (KEY_MANAGER, 'let copy = try await keep(opened, from: there, opening: recovered)\n        try store(recovered, from: copy)\n', 'try store(recovered, from: opened)\n')),
+    ("a copy that the code opened is kept only once all its keys are",
+     (KEY_MANAGER, 'let copy = try await keep(opened, from: there, opening: recovered)\n        try store(recovered, from: copy)\n', 'try store(recovered, from: opened)\n        _ = try await keep(opened, from: there, opening: recovered)\n')),
+    ("a date that nobody signed decides which key seals what the owner types",
+     (KEY_MANAGER, "known = [KeyBackup(text: copy.text, madeAt: date)]", "known = [KeyBackup(text: copy.text, milliseconds: copy.milliseconds)]")),
+    ("a list that nobody signed counts once the code has opened the copy",
+     (KEY_MANAGER, '$0.text == copy.text && $0.check(with: keyring) == .signedByOwner', '$0.text == copy.text')),
+    ("a copy that the code opened loses its list though the owner signed it",
+     (KEY_MANAGER, '$0.check(with: keyring) == .signedByOwner }', '$0.check(with: keyring) == .signedByOwner && false }')),
+    ("the screen for the code goes though a key is still missing",
+     (ENCRYPTION, "if !isKeyMissing { isRecovering = false }", "isRecovering = false")),
+    ("a code that doesn't bring the missing key back looks as if it had",
+     (ENCRYPTION, "if wasKeyMissing, isKeyMissing { throw .keyStillMissing }", "_ = wasKeyMissing")),
+    ("the screen for the code stays on a new device whose code brought one of two keys",
+     (ENCRYPTION, "if wasKeyMissing, isKeyMissing { throw .keyStillMissing }\n            isRecovering = false\n",
+      "if wasKeyMissing, isKeyMissing { throw .keyStillMissing }\n")),
+    ("Atrium doesn't look for a key that's still missing", (ENCRYPTION, "case .ready(_, .missingKey): true", "case .ready(_, .missingKey): false")),
+    ("Today doesn't say that a key is missing", (ENCRYPTION, "case .missingKey: return isRecovering ? nil : .keyMissing", "case .missingKey: return nil")),
+    ("a device gives up once another one was quicker", (KEY_LOOK, "in 1...Self.mostChanges", "in 1...1")),
+    ("a device asks for as long as the service changes nothing", (KEY_LOOK, "in 1...Self.mostChanges", "in 1...100")),
+    ("a sync that failed makes a device look",
+     (MODEL, "            await afterSync?()\n        }\n", "        }\n        await afterSync?()\n")),
+    ("a good sync doesn't make a device look",
+     (APP, "sync?.afterSync = { [weak encryption] in await encryption?.syncEnded() }", "")),
+    ("every check of sync looks at the copy too", (ENCRYPTION, "if let nextLook, uptime() < nextLook { return }", "")),
+    ("a look that failed waits an hour", (ENCRYPTION, "uptime() + .seconds(60)", "uptime() + .seconds(3600)")),
+    ("a new code is made without asking what other devices made",
+     (ENCRYPTION, "await lookAndShow()\n            do throws(KeyManagerError) {\n                apply(", "do throws(KeyManagerError) {\n                apply(")),
+    ("a new code waits an hour before the service hears of it",
+     (ENCRYPTION, "nextLook = nil\n        if newCode == pending {", "if newCode == pending {")),
+    ("a code made during a look waits an hour", (ENCRYPTION, "if nextLook == nextTry { nextLook =", "if true { nextLook =")),
+    ("a new key doesn't make a device look again", (ENCRYPTION, "if case .ready(keys, _) = status {} else { nextLook = nil }", "")),
+    ("what a look brought shows only later", (ENCRYPTION, "_ = try? await look()\n        await refresh()", "_ = try? await look()")),
+    ("Settings checks a code that another device has replaced",
+     (ENCRYPTION, 'let (there, problem) = await askForCopies()\n            await refresh()\n', 'let (there, problem) = ([SignedKeyCopy](), KeyCopyProblem?.none)\n')),
+    ("Settings calls a code wrong that opens a key which isn't here", (ENCRYPTION, "} catch .noBackup, .lockedKeys {", "} catch .noBackup {")),
+    ("without a connection, Atrium says that there's no code", (ENCRYPTION_ERROR, "case (.noBackup, let problem?), (", "case (")),
+    ("without a connection, Atrium calls the newest code wrong",
+     (ENCRYPTION_ERROR, "case (.lockedKeys(.wrongCode), let problem?): .notOpenedHere(problem)\n", "")),
+    ("the screen of a new code says that the old one stops working, though only that opens a missing key",
+     (ENCRYPTION, "case .missingKey: return .mayOpenMissingKey", "case .missingKey: return .stops")),
+    ("the screen of a new code says that older ones stop working, though another device's opens a missing key",
+     (ENCRYPTION, "isNeeded == true ? .mayOpenMissingKey : problem", "problem")),
+    ("the first code's screen says nothing of older codes", (ENCRYPTION, "        isChecking = false\n        askAboutOlderCodes()\n    }\n", "        isChecking = false\n        if reason != .setup { askAboutOlderCodes() }\n    }\n")),
+    ("the screen of a new code counts only the copies on this device",
+     (KEY_MANAGER, "(readCopies().all + uncheckedThere.map(\\.unproven)).contains", "readCopies().all.contains")),
+    ("the screen of a new code forgets the code of a newer Atrium",
+     (KEY_MANAGER, "case .failure(.unsupportedVersion): true\n", "case .failure(.unsupportedVersion): false\n")),
+    ("a damaged copy makes the owner keep codes for nothing",
+     (KEY_MANAGER, "            case .failure: false\n            }\n        }\n", "            case .failure: true\n            }\n        }\n")),
+    ("the screen of a new code says that the old one stops working before the service has answered",
+     (ENCRYPTION, "olderCodes = keyCopies == nil ? .stops : nil", "olderCodes = .stops")),
+    ("without a connection, the screen of a new code says that the old one stops working",
+     (ENCRYPTION, "problem == nil ? .stops : .neededUntilSynced", ".stops")),
+    # Backups
+    ("only one of a device's keys opens its backup", (BACKUP_FORMAT, "keyring.all.map {", "keyring.all.prefix(1).map {")),
+    ("a restored device forgets which codes the owner replaced", (BACKUP, "replaces: Self.replaces(from: copy.replaces) ?? [])", "replaces: [])")),
+    # Whether Atrium was set up before
+    ("a second device asks the owner whether it's the first", (ENCRYPTION, "status == .noKey, !reply.isFirst else", "status == .noKey, false else")),
+    ("the first device waits for a key that nobody may have", (ENCRYPTION, "status == .noKey, !reply.isFirst else", "status == .noKey else")),
+    ("the question shows while the service is asked", (ENCRYPTION, "return isAskingService ? nil : .ask", "return .ask")),
+    ("the service answers for the owner, who went back to the question",
+     (ENCRYPTION, "isRecovering = false\n        isAnswered = true\n", "isRecovering = false\n")),
+    ("signing in leaves the question on the screen", (ENCRYPTION, "nextLook = nil\n        answerQuestion()\n", "nextLook = nil\n")),
+    ("a signed-out device hides the question to ask the service",
+     (ENCRYPTION, "guard isSignedIn else { return }", "guard keyCopies != nil else { return }")),
+    ("a device that has a locked copy can make a second key, if the service says that it's the first",
+     (ENCRYPTION, "answerQuestion(isUsed: state.backup != .none)", "answerQuestion()")),
     # The login: requests that a device signs
     ("a request's signature isn't checked", (LOGIN, "if (!(await crypto.subtle.verify(ECDSA,", "if (false && !(await crypto.subtle.verify(ECDSA,")),
     ("a signed request is good forever", (LOGIN, "if (Math.abs(now - Number(claim.time)) > CLOCK_ALLOWANCE)", "if (false)")),
     ("a removed device is answered",
-     (LOGIN, "SELECT publicKey, seenAt FROM devices WHERE id = ?1 AND removedAt IS NULL", "SELECT publicKey, seenAt FROM devices WHERE id = ?1")),
+     (LOGIN, '  signedIn(id, device)\n  return device\n', '  return device\n')),
+    ("the owner's own sign-out looks like another device's",
+     (LOGIN, "removedBy === id ? 'itself' : 'another'", "'another'")),
+    ("the service forgets who removed a device",
+     (LOGIN, 'removedBy = ?3 WHERE', 'removedBy = nullif(?3, ?3) WHERE')),
+    ("a device that was removed already gets another name for who did it",
+     (LOGIN, "WHERE id = ?1 AND removedAt IS NULL'\nconst LIST", "WHERE id = ?1'\nconst LIST")),
     ("a stranger's body is read",
-     (LOGIN, "  if (!device) throw new Refusal(401, 'signedOut')\n  const body = await readBody(request, MAX_BODY)\n",
-      "  const body = await readBody(request, MAX_BODY)\n  if (!device) throw new Refusal(401, 'signedOut')\n")),
+     (LOGIN, "  const device = await activeDevice(login, claim.device)\n  const known = clock()\n  const body = await readBody(request, MAX_BODY)\n",
+      "  const body = await readBody(request, MAX_BODY)\n  const device = await activeDevice(login, claim.device)\n  const known = clock()\n")),
+    ("a device that was removed while it held a request open is answered",
+     (LOGIN, "if (now - known > MOMENT) await activeDevice(login, claim.device)", "")),
+    ("a device can hold a request open for longer than one is good for",
+     (LOGIN, "  const body = await readBody(request, MAX_BODY)\n  const now = clock()\n", "  const now = clock()\n  const body = await readBody(request, MAX_BODY)\n")),
+    ("a setup code or a challenge can be used after it ended, by holding the request open",
+     (ROUTES, "      const body = await readBody(request, MAX_OPEN_BODY)\n      return route.answer({ ...shared, now: clock() }, parsed(body))",
+      "      const now = clock()\n      return route.answer({ ...shared, now }, parsed(await readBody(request, MAX_OPEN_BODY)))")),
     ("a route for devices answers anyone",
      (ROUTES, "'/v1/key-copy': {\n    for: 'device',", "'/v1/key-copy': {\n    for: 'anyone',\n    method: 'POST',")),
     ("every check writes when the device was seen", (LOGIN, "if (device.seenAt < now - SEEN_LASTS) ", "")),
@@ -241,10 +418,26 @@ BREAKS = [
     ("a made-up challenge counts", (LOGIN, "!isOurs || now > Number(until)", "now > Number(until)")),
     ("a passkey that was just replaced signs in a device",
      (LOGIN, "FROM passkey WHERE id = ?5 AND publicKey = ?6", "FROM passkey WHERE ?5 <> ?6")),
-    # The login: setup codes, removed devices and the locked copy
-    ("a setup code works twice", (LOGIN, "usedBy IS NULL AND until", "until")),
+    # The login: setup codes, removed devices and the locked copies
+    ("a setup code works on two devices",
+     (LOGIN, '(usedBy IS NULL OR usedBy = ?3)', '?3 = ?3')),
+    ("a device can't use its code again when its first set-up got lost",
+     (LOGIN, '(usedBy IS NULL OR usedBy = ?3)', 'usedBy IS NULL')),
+    ("a stranger's wrong code makes the service forget the one that worked",
+     (LOGIN, 'AND EXISTS (SELECT 1 ${GOOD_CODE})`', 'AND (1 OR EXISTS (SELECT 1 ${GOOD_CODE}))`')),
+    ("a device that got in unheard asks for the passkey again",
+     (LOGIN, "if (hash ? isDone : known) return", "if (hash && isDone) return")),
+    ("a setup code that worked asks for another passkey on the device that used it",
+     (LOGIN, "if (hash ? isDone : known) return", "if (!hash && known) return")),
+    ("a setup code does nothing on a device that's in already",
+     (LOGIN, "if (hash ? isDone : known) return", "if (isDone || known) return")),
+    ("a device hears nothing of which passkey counts", (LOGIN, ", ...(!hash && { passkey: passkey!.id }) }", " }")),
+    ("a device without a code isn't told that there's no passkey yet",
+     (LOGIN, "if (!hash && !passkey) throw new Refusal(409, 'notSetUp')", "if (!hash && !passkey) throw new Refusal(403, 'wrongPasskey')")),
+    ("a removed device hears that its setup code is wrong",
+     (LOGIN, '  if (known) signedIn(device, known)\n', '')),
     ("a setup code never ends", (LOGIN, " AND until >= ?2", "")),
-    ("an old setup still counts once its passkey was replaced",
+    ("a used code says that another passkey works",
      (LOGIN, "EXISTS (SELECT 1 FROM passkey WHERE id = ?3 AND publicKey = ?4)", "?3 <> ?4")),
     ("a removed device comes back by signing in again",
      (LOGIN, "AND publicKey = ?6 ON CONFLICT DO NOTHING", "AND publicKey = ?6 ON CONFLICT DO UPDATE SET removedAt = NULL")),
@@ -252,7 +445,36 @@ BREAKS = [
      (LOGIN, "\n  AND NOT EXISTS (SELECT 1 FROM devices WHERE id = ?3 AND removedAt IS NOT NULL)`", "`")),
     ("a key that can't check a signature is stored",
      (LOGIN, "await publicKey(key).catch(() => { throw new Refusal(400, 'badKey') })", "")),
-    ("a device replaces a locked copy it hadn't seen", (KEY_COPY, "WHERE (SELECT text FROM keyCopy) IS ?3", "WHERE ?3 IS ?3")),
+    ("a mistyped setup code gets as far as Apple's sheet", (LOGIN, "if (hash && !isGood) throw new Refusal(403, 'wrongCode')", "")),
+    ("a wrong code looks as if it had worked, on the device that made the passkey",
+     (LOGIN, "WHERE hash = ?1 AND usedBy = ?3) AS isDone", "WHERE ?1 = ?1 AND usedBy = ?3) AS isDone")),
+    ("a code that another device used looks as if it had worked", (LOGIN, "WHERE hash = ?1 AND usedBy = ?3) AS isDone", "WHERE hash = ?1) AS isDone")),
+    ("the daily job forgets the code that made the passkey", (LOGIN, "WHERE until < ?1 AND usedBy IS NULL'", "WHERE until < ?1'")),
+    ("a setup code looks as if it had just worked, though another one replaced its passkey",
+     (LOGIN, "[FORGET_EARLIER_CODES, hash, now, id]", "[SECRET]")),
+    ("a copy takes the place of the others", (KEY_COPY, "    for (const { text, madeAt,", "    changes.push(['DELETE FROM keyCopies'])\n    for (const { text, madeAt,")),
+    ("what a device removes stays", (KEY_COPY, "if (remove.length > 0)", "if (remove.length < 0)")),
+    ("removing one key's signature takes the others with it",
+     (KEY_COPY, 'DELETE FROM keyCopies WHERE ${IS_NAMED}`\nconst PUT', "DELETE FROM keyCopies WHERE text IN (SELECT value ->> 'text' FROM json_each(?1))`\nconst PUT")),
+    ("a device can't remove what someone else wrote",
+     (REQUESTS, "=== 'string') && Number", "=== 'string') && RULES.keyCopy.pattern.test(String(text)) && Number")),
+    ("a copy that nothing can read breaks every reply",
+     (KEY_COPY, "FROM keyCopies WHERE ${IS_COPY} ORDER BY rowid DESC LIMIT ${MOST}`", "FROM keyCopies ORDER BY rowid DESC LIMIT ${MOST}`")),
+    ("a copy with a list that nothing can read breaks every reply", (KEY_COPY, "AND ${isPlain('replaces', 0, 4000, '0-9a-f ')} ", "")),
+    ("copies pile up without end",
+     (KEY_COPY, '    changes.push([TIDY, JSON.stringify(put)])\n', '')),
+    ("a flood of copies pushes out the one that was just put",
+     (KEY_COPY, "WHERE NOT ${IS_NAMED}\n  AND rowid NOT IN (SELECT rowid FROM keyCopies WHERE NOT ${IS_NAMED} AND ${IS_COPY} ORDER BY random() LIMIT ${MOST} - json_array_length(?1))`",
+      "WHERE ?1 = ?1\n  AND rowid NOT IN (SELECT rowid FROM keyCopies WHERE ${IS_COPY} ORDER BY random() LIMIT ${MOST})`")),
+    ("a flood that knows the order pushes out the same copy each time", (KEY_COPY, "ORDER BY random()", "ORDER BY rowid DESC")),
+    ("a device can put or remove as many copies as it likes", (REQUESTS, " || copies.length > MOST_COPIES", "")),
+    ("a locked copy is stored without a signature",
+     (REQUESTS, "replaces: text(input, 'replaces'), signature: text(input, 'signature') }", "replaces: text(input, 'replaces'), signature: String(input.signature) }")),
+    ("a device is the first though others signed in", (KEY_COPY, " && !other.found", "")),
+    ("a device is the first though another one was removed", (KEY_COPY, "WHERE id <> ?1", "WHERE id <> ?1 AND removedAt IS NULL")),
+    ("no device is ever the first", (KEY_COPY, "WHERE id <> ?1", "WHERE ?1 = ?1")),
+    ("a device is the first though there's a locked copy", (KEY_COPY, " && copies.length === 0", "")),
+    ("a device is the first though items were synced", (KEY_COPY, "!item.found && ", "")),
     ("setup codes that ended stay", (ROUTES, "await tidyCodes(login, now)", "")),
     # The login: what's online
     ("a stranger can send as much as a device", (ROUTES, "readBody(request, MAX_OPEN_BODY)", "readBody(request, 1_900_000)")),
@@ -262,10 +484,13 @@ BREAKS = [
      (STAND_IN, " && ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname)", "")),
 ]  # fmt: skip
 
-TESTS = r"^(SyncTests|PersistenceTests\.(Sending|Receiving|Trash|MirrorEdit)Tests)"
+PERSISTENCE_TESTS = (
+    "Sending", "Receiving", "Trash", "MirrorEdit", "KeyCopies", "KeyCopySignature", "Settling", "KeyManager", "DeviceLogin", "Backup")
+TESTS = rf"^(SyncTests|EncryptionTests|ShellTests\.SyncShellTests|PersistenceTests\.({'|'.join(PERSISTENCE_TESTS)})Tests)"
 # The tests of one layer, with made-up answers. The other tests in `SyncTests` use the real service.
-LAYER_TESTS = [f"PersistenceTests/{name}Tests.swift" for name in ("Sending", "Receiving", "Trash", "MirrorEdit")] + [
-    "SyncTests/ConversationTests.swift", "SyncTests/RefusalTests.swift"]
+LAYER_TESTS = [f"PersistenceTests/{name}Tests.swift" for name in ("Sending", "Receiving", "Trash", "MirrorEdit", "KeyCopies", "KeyManager", "DeviceLogin", "Backup")] + [
+    "SyncTests/ConversationTests.swift", "SyncTests/RefusalTests.swift", "SyncTests/KeyCopyTests.swift", "SyncTests/SyncModelTests.swift",
+    "EncryptionTests/EncryptionModelTests.swift", "EncryptionTests/KeyCopyModelTests.swift", "ShellTests/SyncShellTests.swift"]
 HISTORY = "Every device ends with the same items, and nothing the owner typed is lost"
 
 
@@ -291,7 +516,10 @@ def run_tests(copy: Path) -> tuple[list[str], str]:
     """The names of the tests that failed, and everything they printed."""
     environment = os.environ | {"ATRIUM_SYNC_SEEDS": "1-5", "ATRIUM_SYNC_TEST_MINUTES": "10"}
     command = ["pnpm", "--silent", "with-service", "swift", "test", "--skip-build", "--package-path", copy / PACKAGE, "--filter", TESTS]
-    done = subprocess.run(command, cwd=copy / "server/sync", env=environment, capture_output=True, text=True)
+    # Each run leaves its databases behind, and there are hundreds of runs.
+    subprocess.run([REPO / "scripts/clear-test-databases.sh"], check=True)
+    # Tests that run out of time are cut off anywhere, also inside a character.
+    done = subprocess.run(command, cwd=copy / "server/sync", env=environment, capture_output=True, text=True, errors="replace")
     output = re.sub(r"\x1b\[[0-9;]*m", "", done.stdout + done.stderr)
     failed = set(re.findall(r'✘ Test "(.+?)" (?:with \d+ test cases? )?failed after', output))
     if done.returncode != 0 and not failed:
@@ -352,12 +580,14 @@ def main() -> None:
         copy = copies.get()
         for file, text in files.items():
             (copy / file).write_text(text)
-        if run_tests in suites(number) and (error := build(copy)):
-            raise SystemExit(f"{number}. {what}: it doesn't compile\n{error[-4000:]}")
-        results = {run: run(copy) for run in suites(number)}
+        error = build(copy) if run_tests in suites(number) else None
+        results = {} if error else {run: run(copy) for run in suites(number)}
         for file in files:
             (copy / file).write_text(sources[file])
         copies.put(copy)
+        if error:
+            print(f"NOT TRIED {number}. {what}: it doesn't compile\n{error[-4000:]}", flush=True)
+            return False
 
         noticed_by, names = [], []
         if run_tests in results:

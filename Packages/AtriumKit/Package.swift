@@ -81,7 +81,8 @@ let appleTargets: [Target] = [
     .testTarget(name: "DesignSystemTests", dependencies: ["Core", "DesignSystem"]),
     .testTarget(name: "ModuleKitTests", dependencies: ["Core", "DesignSystem", "ModuleKit"]),
     .testTarget(
-        name: "ShellTests", dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Shell", "Sync"]),
+        name: "ShellTests",
+        dependencies: ["Core", "DesignSystem", "Encryption", "ModuleKit", "Persistence", "Shell", "Sync"]),
     .testTarget(
         name: "PersistenceTests",
         dependencies: [
@@ -93,7 +94,7 @@ let appleTargets: [Target] = [
     .testTarget(
         name: "SyncTests",
         dependencies: [
-            "DesignSystem", "Persistence", "Sealing", "Sync",
+            "DesignSystem", "Encryption", "Persistence", "Sealing", "Sync",
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]

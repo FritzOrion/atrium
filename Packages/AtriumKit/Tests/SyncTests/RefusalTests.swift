@@ -16,9 +16,14 @@ struct RefusalTests {
         let body: String
         let refusal: Refusal
         let problem: SyncProblem
+        /// Why the device is signed out then.
+        let reason: SignedOut?
 
-        init(_ status: Int, _ body: String, _ refusal: Refusal = .failed, _ problem: SyncProblem = .failed) {
-            (self.status, self.body, self.refusal, self.problem) = (status, body, refusal, problem)
+        init(
+            _ status: Int, _ body: String, _ refusal: Refusal = .failed, _ problem: SyncProblem = .failed,
+            _ reason: SignedOut? = nil
+        ) {
+            (self.status, self.body, self.refusal, self.problem, self.reason) = (status, body, refusal, problem, reason)
         }
 
         var testDescription: String { "\(status) \(body)" }
@@ -27,7 +32,10 @@ struct RefusalTests {
     /// Every error in the contract (`server/sync/README.md`, "Errors").
     static let contract: [Case] =
         [
-            Case(401, #"{"error":"signedOut"}"#, .signedOut, .signedOut),
+            Case(401, #"{"error":"signedOut"}"#, .signedOut(nil), .signedOut, .removed),
+            Case(401, removed(by: "another"), .signedOut(.removed), .signedOut, .removed),
+            Case(401, removed(by: "itself"), .signedOut(.byOwner), .signedOut, .byOwner),
+            Case(401, removed(by: "someone new"), .signedOut(nil), .signedOut, .removed),
             Case(401, #"{"error":"wrongSignature"}"#),
             Case(401, badClock(ahead: 660), .clockWrong(by: 660), .clockWrong(by: 660)),
             Case(401, badClock(ahead: -90_000), .clockWrong(by: -90_000), .clockWrong(by: -90_000)),
@@ -61,6 +69,10 @@ struct RefusalTests {
         // The request was on its way for so long that the clocks agree again.
         + [0, -600].map { Case(401, badClock(ahead: $0), .cantConnect, .cantConnect) }
 
+    static func removed(by remover: String) -> String {
+        #"{"error":"signedOut","removedBy":"\#(remover)"}"#
+    }
+
     static func badClock(ahead: TimeInterval) -> String {
         #"{"error":"badClock","now":\#((now - ahead).milliseconds)}"#
     }
@@ -70,7 +82,7 @@ struct RefusalTests {
         arguments: contract + strangers)
     func meaning(of answer: Case) async throws {
         let login = DeviceLogin(store: InMemoryLoginStore())
-        let key = try login.keyToSignIn()
+        let key = try login.keyToTry()
         try login.signIn(with: key)
         let connection = ServiceConnection(host: MadeUpPasskey.host, now: { Self.now }) { _, _, _ in
             .init(status: answer.status, body: Data(answer.body.utf8))
@@ -79,24 +91,25 @@ struct RefusalTests {
         await #expect(throws: answer.problem) {
             try await SyncService(connection, login: login).post("v1/sync", Data())
         }
-        #expect(login.signedOut == (answer.problem == .signedOut ? .removed : nil))
-        #expect(try login.read() == (answer.problem == .signedOut ? .signedOut(.removed, tried: nil) : .signedIn(key)))
+        #expect(try login.read() == answer.reason.map { .signedOut($0, tried: nil) } ?? .signedIn(key))
     }
 
     @Test("An answer that comes late, about a key from before, doesn't sign out the new one")
     func lateAnswer() async throws {
         let login = DeviceLogin(store: InMemoryLoginStore())
-        try login.signIn(with: login.keyToSignIn())
-        let newKey = DeviceKey.newInMemory()
+        let key = try login.keyToTry()
+        try login.signIn(with: key)
         let connection = ServiceConnection(host: MadeUpPasskey.host, now: { Self.now }) { _, _, _ in
             // Meanwhile the owner signed out, and in again.
-            try? login.signIn(with: newKey)
+            login.signOut(key, .byOwner)
+            _ = try? login.signIn(with: login.keyToTry())
             return .init(status: 401, body: Data(#"{"error":"signedOut"}"#.utf8))
         }
         await #expect(throws: SyncProblem.signedOut) {
             try await SyncService(connection, login: login).post("v1/sync", Data())
         }
-        #expect(try login.read() == .signedIn(newKey))
+        #expect(login.signedOut == nil)
+        #expect(try login.keyToTry() != key)
     }
 
     @Test("A login that can't be read is a problem to fix, not a sign-out, and is read again the next time")
@@ -127,14 +140,11 @@ struct RefusalTests {
 @Suite("Getting in when something is wrong")
 struct SignInTests {
     typealias Reply = ServiceConnection.Reply
-    static let challenge =
-        #"{"challenge":"1798000000000.\#(String(repeating: "a", count: 32)).\#(String(repeating: "b", count: 64))"}"#
+    static let passkey = MadeUpPasskey()
+    static let toSign = "1798000000000.\(String(repeating: "a", count: 32)).\(String(repeating: "b", count: 64))"
+    static let challenge = #"{"challenge":"\#(toSign)","passkey":"\#(passkey.id.base64URL)"}"#
     let store = InMemoryLoginStore()
-    let passkeys = MadeUpPasskeys()
-
-    init() {
-        passkeys.passkey = MadeUpPasskey()
-    }
+    let passkeys = MadeUpPasskeys(holding: [passkey])
 
     /// A device that gets `answer` for each request, or no answer if that's `nil`.
     func access(_ answer: @escaping @Sendable (_ path: String, _ body: Data) -> Reply?) -> DeviceAccess {
@@ -155,14 +165,15 @@ struct SignInTests {
             struct Device: Decodable { let key: String }
         }
         let key = (try? JSONDecoder().decode(Request.self, from: body))?.device.key ?? ""
-        let base64 = key.replacing("-", with: "+").replacing("_", with: "/") + "="
-        return DeviceKey.id(of: Data(base64Encoded: base64) ?? Data())
+        return DeviceKey.id(of: Data(base64URL: key) ?? Data())
     }
 
     @Test(
         "The owner sees no sheet for a challenge that isn't one",
         arguments: [
             "", "<!doctype html>", "{}", #"{"challenge":""}"#, #"{"challenge":"sign this"}"#, #"{"challenge":5}"#,
+            #"{"challenge":"\#(toSign)"}"#, #"{"challenge":"\#(toSign)","passkey":""}"#,
+            #"{"challenge":"\#(toSign)","passkey":"not base64"}"#, #"{"challenge":"\#(toSign)","passkey":5}"#,
         ])
     func badChallenge(body: String) async throws {
         let access = access { _, _ in Self.ok(body) }
@@ -186,8 +197,8 @@ struct SignInTests {
     func cantSave() async throws {
         let signedIn = Mutex<[String]>([])
         let access = access { [store] path, body in
-            if path == "v1/challenge" { return Self.ok(Self.challenge) }
-            if path == "v1/devices" { return Self.ok(Self.list(signedIn.withLock { $0[0] })) }
+            let isIn = signedIn.withLock { !$0.isEmpty }
+            if path == "v1/challenge" { return Self.ok(isIn ? #"{"done":true}"# : Self.challenge) }
             store.fail(with: .failed(-1))
             let device = Self.device(in: body)
             signedIn.withLock { $0.append(device) }
@@ -202,17 +213,16 @@ struct SignInTests {
     }
 
     @Test(
-        "Only a list with this device in it says that an earlier try got it in",
-        arguments: ["", "<!doctype html>", #"{"devices":[]}"#, list(String(repeating: "0", count: 64))])
-    func notInTheList(list: String) async throws {
+        "A device tries again with the key from its last try, whose request may still be on its way, until the service has removed it",
+        arguments: [nil, "itself", "another"])
+    func triesAgain(remover: String?) async throws {
         let tried = DeviceKey.newInMemory()
         try store.save(.signedOut(.removed, tried: tried))
         let access = access { path, body in
-            switch path {
-            case "v1/devices": Self.ok(list)
-            case "v1/challenge": Self.ok(Self.challenge)
-            default: Self.ok(#"{"device":"\#(Self.device(in: body))"}"#)
-            }
+            guard path == "v1/challenge" else { return Self.ok(#"{"device":"\#(Self.device(in: body))"}"#) }
+            let isTried = String(decoding: body, as: UTF8.self).contains(tried.id)
+            guard let remover, isTried else { return Self.ok(Self.challenge) }
+            return Reply(status: 401, body: Data(RefusalTests.removed(by: remover).utf8))
         }
         try await access.signIn()
         #expect(passkeys.count == 1)
@@ -220,20 +230,36 @@ struct SignInTests {
             Issue.record("It isn't in")
             return
         }
-        #expect(key != tried)
+        #expect((key == tried) == (remover == nil))
     }
 
-    /// The service's answer to a device that's the only one in.
-    static func list(_ id: String) -> String {
-        #"{"devices":[{"id":"\#(id)","kind":"iphone","signedInAt":1,"seenAt":1,"isThis":true}]}"#
+    @Test(
+        "An answer that doesn't say whether the device is in stops the try, so it's never listed twice",
+        arguments: [
+            ok(""), ok("<!doctype html>"), ok(#"{"done":false}"#), Reply(status: 429, body: Data("busy".utf8)),
+            Reply(status: 401, body: Data()), Reply(status: 403, body: Data()),
+        ], [true, false])
+    func strangeAnswer(answer: Reply, hasCode: Bool) async throws {
+        let tried = Login.signedOut(.neverSignedIn, tried: .newInMemory())
+        try store.save(tried)
+        let access = access { path, _ in
+            #expect(path == "v1/challenge")
+            return answer
+        }
+        let code = try #require(SetupCode(typed: "0000-0000-0000-0000"))
+        await #expect(throws: SignInProblem.failed) {
+            if hasCode { try await access.setUp(with: code) } else { try await access.signIn() }
+        }
+        #expect(passkeys.count == 0)
+        #expect(try access.login.read() == tried)
     }
 
     @Test("A key that can't be saved never reaches the service, or a lost answer would leave a stranger in the list")
     func cantSaveTry() async throws {
-        let access = access { [store] path, _ in
-            store.fail(with: .failed(-1))
-            #expect(path == "v1/challenge")
-            return Self.ok(Self.challenge)
+        store.fail(with: .failed(-1))
+        let access = access { _, _ in
+            Issue.record("The service heard of a key that Atrium would forget")
+            return nil
         }
         await #expect(throws: SignInProblem.failed) { try await access.signIn() }
     }
@@ -241,10 +267,9 @@ struct SignInTests {
     @Test("The device was removed just as it signed in, so it gets in with another key")
     func removedMeanwhile() async throws {
         let keys = Mutex<[String]>([])
-        let removed = Reply(status: 401, body: Data(#"{"error":"signedOut"}"#.utf8))
+        let removed = Reply(status: 401, body: Data(RefusalTests.removed(by: "another").utf8))
         let access = access { path, body in
             if path == "v1/challenge" { return Self.ok(Self.challenge) }
-            if path == "v1/devices" { return removed }
             let device = Self.device(in: body)
             let isFirst = keys.withLock { keys in
                 keys.append(device)

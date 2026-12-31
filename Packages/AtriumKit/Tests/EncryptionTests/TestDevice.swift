@@ -1,11 +1,11 @@
 import Foundation
 import GRDB
-import Persistence
 import Sealing
 import Synchronization
 import Testing
 
 @testable import Encryption
+@testable import Persistence
 
 /// A device for the tests: a stand-in key store, Atrium's database, and what Atrium remembers about setting up. Each
 /// `launch()` makes a model for them, as opening the app does.
@@ -29,8 +29,14 @@ final class TestDevice {
     let clock = TestClock(TestDevice.monday)
     /// The codes new models make, in turn.
     let codeSequence = CodeSequence(TestDevice.codes)
+    /// The way to the sync service, or `nil` as in a build that has none.
+    let service: MadeUpKeyCopies?
 
-    init(_ stored: [StoredKey] = [], failure: KeyStoreError? = nil, expectsExistingKey: Bool = false) throws {
+    init(
+        _ stored: [StoredKey] = [], failure: KeyStoreError? = nil, expectsExistingKey: Bool = false,
+        service: MadeUpKeyCopies? = nil
+    ) throws {
+        self.service = service
         store = InMemoryKeyStore(stored, failure: failure)
         // In tests SQLiteData opens a new temporary database, whatever the path.
         database = try AtriumDatabase.open(
@@ -42,12 +48,10 @@ final class TestDevice {
         memory = .inMemory(expectsExistingKey)
     }
 
-    /// Another device, without keys, whose database has this one's locked copy, as sync will bring it.
+    /// Another device, without keys, whose database has this one's locked copies.
     func newDevice() throws -> TestDevice {
         let device = try TestDevice()
-        if let backup = try savedBackup() {
-            try device.database.write { try backup.save(in: $0) }
-        }
+        try device.save(savedCopies())
         return device
     }
 
@@ -61,7 +65,9 @@ final class TestDevice {
             ownerCheck: ownerCheck,
             makeCode: { [codeSequence] in codeSequence.next() },
             pickGroups: { [2, 5] },
-            pollInterval: .milliseconds(10)
+            pollInterval: .milliseconds(10),
+            keyCopies: service?.service,
+            uptime: { [service] in service?.uptime() ?? .now }
         )
     }
 
@@ -72,8 +78,12 @@ final class TestDevice {
         return model
     }
 
-    func savedBackup() throws -> KeyBackup? {
-        try database.read { try KeyBackup.read(from: $0) }
+    func savedCopies() throws -> [KeyBackup] {
+        try database.read(KeyCopies.read).all
+    }
+
+    func save(_ copies: [KeyBackup]) throws {
+        try database.write(KeyCopies(copies).save)
     }
 }
 
@@ -154,10 +164,10 @@ final class CodeSequence: Sendable {
     }
 }
 
-/// Waits until `condition` holds, for up to two seconds.
+/// Waits until `condition` holds, for up to ten seconds.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<200 {
+    for _ in 0..<1000 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
     }

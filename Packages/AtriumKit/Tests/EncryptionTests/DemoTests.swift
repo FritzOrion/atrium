@@ -127,7 +127,7 @@ struct ErrorMessageTests {
             .notACode(.typo), .notACode(.invalidCharacter), .notACode(.wrongLength(3)), .groupsDontMatch([0]),
             .keys(.noBackup), .keys(.lockedKeys(.malformed)), .keys(.lockedKeys(.invalidKeyCount(0))),
             .keys(.keyStore(.unavailable)), .keys(.keyStore(.failed(-25300))), .keys(.database), .keys(.noKeys),
-            .keys(.tooManyKeys(17)), .notReady, .busy,
+            .keys(.tooManyKeys(17)), .keyStillMissing, .notReady, .busy,
         ]
         for error in errors {
             #expect(!error.message.isEmpty)
