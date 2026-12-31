@@ -13,7 +13,7 @@ struct RecoveryCodeScreen: View {
     @Environment(\.atriumStyle) private var style
 
     var body: some View {
-        ScreenLayout(
+        AtriumScreenLayout(
             back: newCode.canCancel ? .cancel(model.cancelNewCode) : nil,
             title: "Your recovery code",
             message: message
@@ -35,13 +35,13 @@ struct RecoveryCodeScreen: View {
             Button {
                 RecoveryCodePrinter.print(newCode.code)
             } label: {
-                WideLabel("Print", systemImage: "printer")
+                AtriumWideLabel("Print", systemImage: "printer")
             }
             .buttonStyle(.atriumSecondary)
             Button {
                 model.codeWrittenDown()
             } label: {
-                WideLabel("I've written it down")
+                AtriumWideLabel("I've written it down")
             }
             .buttonStyle(.atriumPrimary(.today))
         }

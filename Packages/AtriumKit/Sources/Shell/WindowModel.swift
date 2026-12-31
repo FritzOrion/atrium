@@ -192,9 +192,16 @@ public final class WindowModel {
                     systemImage: notice.systemImage,
                     kind: notice.kind,
                     actionTitle: notice.actionTitle,
-                    action: { [weak self] in self?.showSettings(syncPages: notice.pages) }
+                    action: { [weak self] in self?.act(on: notice) }
                 )
             }
+    }
+
+    private func act(on notice: SyncModel.Notice) {
+        switch notice.action {
+        case .open(let pages): showSettings(syncPages: pages)
+        case .signIn: app.sync?.signIn?.open(in: .window)
+        }
     }
 
     /// What a module gets from the shell.

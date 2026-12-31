@@ -73,6 +73,7 @@ public final class AppModel {
         self.clockPhase = launch.dayPhase ?? DayPhase.at(now(), calendar: calendar(), schedule: schedule)
         // Neither knows the other, and the locked copy of the keys goes where sync goes.
         sync?.afterSync = { [weak encryption] in await encryption?.syncEnded() }
+        sync?.signIn?.whenIn = { [weak encryption] in await encryption?.signedIn() }
     }
 
     /// The time of day the design shows.

@@ -55,7 +55,7 @@ public struct EncryptionSettingsView: View {
         .sheet(isPresented: $isCheckingCode) {
             CheckCodeSheet(model: model)
         }
-        .encryptionScreens(model, in: .settings)
+        .encryptionScreensInSettings(model)
     }
 
     private var explanation: String {
@@ -142,7 +142,7 @@ struct CheckCodeSheet: View {
     @Environment(\.atriumForcedAccessibility) private var forced
 
     var body: some View {
-        ScreenLayout(
+        AtriumScreenLayout(
             back: .cancel { dismiss() },
             title: "Check your recovery code",
             message:
@@ -157,14 +157,14 @@ struct CheckCodeSheet: View {
                 Button {
                     dismiss()
                 } label: {
-                    WideLabel("Done")
+                    AtriumWideLabel("Done")
                 }
                 .buttonStyle(.atriumPrimary(.today))
             } else {
                 Button {
                     Task { await check() }
                 } label: {
-                    WorkingLabel("Check", isWorking: model.isWorking)
+                    AtriumWorkingLabel("Check", isWorking: model.isWorking)
                 }
                 .buttonStyle(.atriumPrimary(.today))
                 .disabled(text.isEmpty || model.isWorking)

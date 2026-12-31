@@ -138,10 +138,16 @@ private struct SyncNoticeSheet: View {
         let here = ItemNow.State.here(text: "Leave by nine.", editedAt: nil, isInTrash: false)
         let cabin = KeptEntry("Cabin weekend", state: here)
         let fern = KeptEntry("Water the fern", key: .fern, state: here)
+        let ipad = SignedInDevice(
+            id: "1", kind: .ipad, signedInAt: SyncWords.snapshots.now - 180, seenAt: SyncWords.snapshots.now,
+            isThis: false)
         return [
+            .signIn(on: "iPhone"),
+            .removed("iPhone"),
             .paused(clockWrongBy: 14 * 60, on: "iPhone", words: .snapshots),
             .refused(1, words: .snapshots),
             .refused(3, words: .snapshots),
+            .signedIn([ipad], words: .snapshots),
             .kept([cabin]),
             .kept([cabin, fern]),
         ].compactMap(\.self)

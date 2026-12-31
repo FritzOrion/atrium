@@ -33,11 +33,26 @@ struct SyncWords {
         return day(date)
     }
 
+    /// The day alone, in a sentence: "today at 8:02 AM", "yesterday", "Mar 2" or "Dec 30, 2026".
+    func shortDay(_ date: Date) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return self.date(date, isInSentence: true) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+            calendar.isDate(date, inSameDayAs: yesterday)
+        {
+            return "yesterday"
+        }
+        return dayAlone(date)
+    }
+
     /// When a text was written: "Mar 2 at 6:15 PM", or "Dec 30, 2026 at 6:15 PM" in another year.
     func day(_ date: Date) -> String {
+        "\(dayAlone(date)) at \(time(date))"
+    }
+
+    private func dayAlone(_ date: Date) -> String {
         let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
         let day = style.month(.abbreviated).day()
-        return "\(date.formatted(isThisYear ? day : day.year())) at \(time(date))"
+        return date.formatted(isThisYear ? day : day.year())
     }
 
     /// Such as "1 change" or "1,200 changes".
@@ -83,15 +98,19 @@ struct SyncCard: Equatable {
         case .checking:
             self.init("Checking", .info, "Atrium is checking for changes from your other devices.")
         case .signedOut(let reason):
-            let what =
-                switch reason {
-                case .neverSignedIn: "This \(device) isn't signed in to sync yet."
-                case .byOwner: "You signed out on this \(device). Everything on it is still here."
-                case .removed: "This \(device) was removed from your devices. Everything on it is still here."
-                }
-            self.init(
-                reason == .neverSignedIn ? "Not signed in" : "Signed out", .warning,
-                "\(what) Your changes go to your other devices once you sign in.")
+            switch reason {
+            case .neverSignedIn:
+                self.init("Not signed in", .warning, "This \(device) shows only what's already on it.")
+            case .byOwner:
+                self.init(
+                    "Signed out", .warning,
+                    "You signed out on this \(device), so it no longer syncs. Everything on it is still here.")
+            case .removed:
+                self.init(
+                    "Signed out", .warning,
+                    "This \(device) was removed from your devices, so it no longer syncs. Everything on it is still here."
+                )
+            }
         case .upToDate:
             self.init(
                 "Up to date", .success, "While Atrium is open, your changes go to your other devices on their own.")
@@ -213,17 +232,27 @@ extension SyncModel {
         public let systemImage: String
         public let kind: AtriumStatusKind
         public let actionTitle: String
-        /// The pages of Settings that its button opens, one on top of the other.
-        public let pages: [SyncPage]
+        /// What its button does.
+        public let action: Action
+    }
+
+    public enum Action: Equatable, Sendable {
+        /// Opens Settings with these pages, one on top of the other.
+        case open([SyncPage])
+        /// Shows the screen for signing in.
+        case signIn
     }
 
     public var notices: [Notice] {
         let words = SyncWords(now: clock.now(), locale: .current, calendar: .current, timeZone: .current)
         var notices: [Notice] = []
+        if signIn?.isPutOff == true { notices.append(.signIn(on: DeviceName.current)) }
+        if status == .signedOut(.removed) { notices.append(.removed(DeviceName.current)) }
         if case .clockWrong(let difference) = status {
             notices.append(.paused(clockWrongBy: difference, on: DeviceName.current, words: words))
         }
         if let refused { notices.append(.refused(refused.count, words: words)) }
+        if let signedIn = Notice.signedIn(signIn?.newDevices ?? [], words: words) { notices.append(signedIn) }
         if let kept = Notice.kept(unseenKept) { notices.append(kept) }
         return notices
     }
@@ -234,7 +263,7 @@ extension SyncModel.Notice {
         Self(
             id: "sync.paused", title: "Sync is paused",
             message: "This \(device)'s clock is \(words.clock(wrongBy: difference)).", systemImage: "clock",
-            kind: .warning, actionTitle: "Details", pages: [.sync])
+            kind: .warning, actionTitle: "Details", action: .open([.sync]))
     }
 
     static func refused(_ count: Int, words: SyncWords) -> Self {
@@ -244,7 +273,7 @@ extension SyncModel.Notice {
             message: count == 1
                 ? "It wasn't signed with your key. Your data is as you left it."
                 : "They weren't signed with your key. Your data is as you left it.",
-            systemImage: "exclamationmark.triangle", kind: .warning, actionTitle: "Details", pages: [.sync])
+            systemImage: "exclamationmark.triangle", kind: .warning, actionTitle: "Details", action: .open([.sync]))
     }
 
     /// - Returns: `nil` if `entries` is empty.
@@ -265,13 +294,15 @@ extension SyncModel.Notice {
             id: "sync.kept",
             title: entries.count == 1 ? "Atrium kept a text for you" : "Atrium kept \(entries.count) texts for you",
             message: message, systemImage: "note.text", kind: .info,
-            actionTitle: entries.count == 1 ? "See it" : "See them", pages: [.sync, .keptTexts])
+            actionTitle: entries.count == 1 ? "See it" : "See them", action: .open([.sync, .keptTexts]))
     }
 }
 
 /// A page about sync in Settings.
 public enum SyncPage: Hashable, Sendable {
     case sync
+    /// One of the devices that are signed in, by its ID. On the Mac they're on the same page as the rest.
+    case device(SignedInDevice.ID)
     /// The list of kept texts. On the Mac they're on the same page as the rest.
     case keptTexts
     case keptText(KeptKey)

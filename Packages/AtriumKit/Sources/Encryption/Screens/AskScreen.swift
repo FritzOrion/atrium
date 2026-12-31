@@ -10,7 +10,7 @@ struct AskScreen: View {
 
     var body: some View {
         let spacing = style.theme.spacing
-        ScreenLayout(
+        AtriumScreenLayout(
             glyph: "lock",
             title: "Set up encryption",
             message:
@@ -35,13 +35,13 @@ struct AskScreen: View {
             Button {
                 Task { await setUp() }
             } label: {
-                WorkingLabel("No, this is my first", isWorking: model.isWorking)
+                AtriumWorkingLabel("No, this is my first", isWorking: model.isWorking)
             }
             .buttonStyle(.atriumPrimary(.today))
             Button {
                 model.waitForKey()
             } label: {
-                WideLabel("Yes, I have")
+                AtriumWideLabel("Yes, I have")
             }
             .buttonStyle(.atriumSecondary)
             Text("Not sure? Choose “Yes, I have”. Waiting is always safe.")

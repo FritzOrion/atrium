@@ -9,7 +9,7 @@ struct WaitingScreen: View {
 
     var body: some View {
         let spacing = style.theme.spacing
-        ScreenLayout(
+        AtriumScreenLayout(
             back: .back(model.backToQuestion),
             glyph: "key.horizontal",
             title: "Waiting for your key",
@@ -36,7 +36,7 @@ struct WaitingScreen: View {
             .accessibilityElement(children: .combine)
         } actions: {
             Button(action: model.showRecovery) {
-                WideLabel("Use my recovery code")
+                AtriumWideLabel("Use my recovery code")
             }
             .buttonStyle(.atriumSecondary)
             Button("Look around meanwhile", action: model.hideWaitingScreen)

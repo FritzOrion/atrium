@@ -28,7 +28,7 @@ struct SyncShellTests {
         let window = Fixtures.window(in: await app(.today, encryption: .banner))
         #expect(
             window.context(for: "today").notices.map(\.id)
-                == ["encryption.waiting-for-key", "sync.paused", "sync.refused", "sync.kept"])
+                == ["encryption.waiting-for-key", "sync.paused", "sync.refused", "sync.new-device", "sync.kept"])
     }
 
     @Test("Up to date with every kept text seen, Today has no notice about sync")
@@ -39,14 +39,9 @@ struct SyncShellTests {
         #expect(Fixtures.window(in: app).context(for: "today").notices.isEmpty)
     }
 
-    @Test("After a good sync, encryption looks at the service's locked copy of the keys", .timeLimit(.minutes(1)))
-    func looksAtCopy() async throws {
-        let (looks, look) = AsyncStream.makeStream(of: Void.self)
-        let keyCopies = KeyCopyService(login: DeviceLogin(store: InMemoryLoginStore())) { _ in
-            look.yield()
-            return KeyCopyReply(copies: [], isFirst: false)
-        }
-        let encryption = EncryptionModel(
+    /// Encryption on a device without a key, which asks the service with `keyCopies`.
+    private func encryption(asking keyCopies: KeyCopyService, expectsKey: Bool) -> EncryptionModel {
+        EncryptionModel(
             open: {
                 let shared = SharedDatabase(at: {
                     URL.temporaryDirectory.appending(path: "Atrium-test-\(UUID().uuidString).sqlite")
@@ -55,7 +50,67 @@ struct SyncShellTests {
                 return KeyManager(
                     store: InMemoryKeyStore(), database: opened.database, keys: opened.keys, mirror: opened.mirror)
             },
-            memory: .inMemory(true), ownerCheck: DeviceOwnerCheck(), keyCopies: keyCopies)
+            memory: .inMemory(expectsKey), ownerCheck: DeviceOwnerCheck(), keyCopies: keyCopies)
+    }
+
+    @Test("A new device signs in first, and what encryption needs follows without the sheet closing in between")
+    func screens() async throws {
+        let sync = SyncModel.demo(.signIn, timeZone: .gmt)
+        let signIn = try #require(sync.signIn)
+        let (looks, look) = AsyncStream.makeStream(of: Void.self)
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        let keyCopies = KeyCopyService(login: try #require(sync.access?.login)) { _ in
+            look.yield()
+            for await _ in answers {}
+            return KeyCopyReply(copies: [], isFirst: false)
+        }
+        let encryption = encryption(asking: keyCopies, expectsKey: false)
+        let app = AppModel(registry: Fixtures.registry(), encryption: encryption, sync: sync)
+        #expect(app.setupScreens == nil)
+        await app.startData()
+        #expect(encryption.screen == .ask)
+        #expect(app.setupScreens == .signIn)
+        #expect(app.canCloseSetupScreens)
+
+        let signingIn = Task { await signIn.signIn() }
+        var iterator = looks.makeAsyncIterator()
+        _ = await iterator.next()
+        // The service is being asked whether another device came first, so encryption has nothing to show yet.
+        #expect(encryption.screen == nil)
+        #expect(app.setupScreens == .signIn)
+        #expect(!app.canCloseSetupScreens)
+        app.closeSetupScreens()
+        #expect(app.setupScreens == .signIn)
+        answer.finish()
+        await signingIn.value
+        #expect(encryption.screen == .waiting)
+        #expect(app.setupScreens == .encryption)
+        app.closeSetupScreens()
+        #expect(app.setupScreens == nil)
+    }
+
+    @Test("“Not now” goes on to what encryption asks, and Today's button brings the screen back")
+    func notNow() async throws {
+        let app = await app(.signIn, encryption: .setup)
+        #expect(app.setupScreens == .signIn)
+        app.closeSetupScreens()
+        #expect(app.setupScreens == .encryption)
+        #expect(!app.canCloseSetupScreens)
+        let window = Fixtures.window(in: app)
+        let notice = try #require(window.context(for: "today").notices.first { $0.id == "sync.sign-in" })
+        notice.action()
+        #expect(app.setupScreens == .signIn)
+        #expect(!window.isSettingsPresented)
+    }
+
+    @Test("After a good sync, encryption looks at the service's locked copy of the keys", .timeLimit(.minutes(1)))
+    func looksAtCopy() async throws {
+        let (looks, look) = AsyncStream.makeStream(of: Void.self)
+        let keyCopies = KeyCopyService(login: DeviceLogin(store: InMemoryLoginStore())) { _ in
+            look.yield()
+            return KeyCopyReply(copies: [], isFirst: false)
+        }
+        let encryption = encryption(asking: keyCopies, expectsKey: true)
         await encryption.start()
         let sync = SyncModel.demo(.ready, timeZone: .gmt)
         let app = AppModel(registry: Fixtures.registry(), encryption: encryption, sync: sync)
@@ -74,7 +129,9 @@ struct SyncShellTests {
     }
 
     #if os(macOS)
-    @Test("A notice's button opens the Sync tab of Settings", arguments: ["sync.paused", "sync.refused", "sync.kept"])
+    @Test(
+        "A notice's button opens the Sync tab of Settings",
+        arguments: ["sync.paused", "sync.refused", "sync.new-device", "sync.kept"])
     func button(id: String) async throws {
         let window = Fixtures.window(in: await app(.today))
         let notice = try #require(window.context(for: "today").notices.first { $0.id == id })

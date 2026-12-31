@@ -1,4 +1,5 @@
 import DesignSystem
+import Persistence
 import SwiftUI
 
 /// Settings › Sync: how sync stands, and what the owner can do about it. On the Mac the kept texts are on the same page.
@@ -18,6 +19,7 @@ public struct SyncSettingsView: View {
         }
         .navigationTitle("Sync")
         .task { await model.openKept() }
+        .signInScreensInSettings(model.signIn)
     }
 }
 
@@ -37,6 +39,7 @@ public struct SyncPageView: View {
     public var body: some View {
         switch page {
         case .sync: SyncSettingsView(model: model, openEncryption: openEncryption)
+        case .device(let id): DeviceView(model: model, id: id)
         case .keptTexts: KeptTextsView(model: model)
         case .keptText(let id): KeptTextView(model: model, id: id)
         }
@@ -107,12 +110,23 @@ private struct SyncForm: View {
                     LabeledContent(
                         "Waiting to be sent",
                         value: model.unsentCount == 0 ? "Nothing" : words.changes(model.unsentCount))
-                    Button(buttonTitle) { model.syncNow() }
-                        .foregroundStyle(style.accent(.today))
-                        .disabled(isStopped)
+                    if isSignedOut, let signIn = model.signIn {
+                        Button("Sign in") { signIn.open(in: .settings) }
+                            .foregroundStyle(style.accent(.today))
+                    } else {
+                        Button(buttonTitle) { model.syncNow() }
+                            .foregroundStyle(style.accent(.today))
+                            .disabled(model.status == .waitingForKey)
+                    }
                 } footer: {
                     if case .clockWrong = model.status { Text(Self.clockAdvice(on: DeviceName.current)) }
+                    if case .signedOut(let reason) = model.status {
+                        Text(Self.signedOutNote(reason, on: DeviceName.current))
+                    }
                 }
+            }
+            if let signIn = model.signIn, !isSignedOut {
+                DevicesSection(model: model, signIn: signIn, words: words)
             }
             if showsKept {
                 #if os(macOS)
@@ -167,12 +181,13 @@ private struct SyncForm: View {
         }
     }
 
-    /// Whether asking for a sync would do nothing.
-    private var isStopped: Bool {
-        switch model.status {
-        case .signedOut, .waitingForKey: true
-        default: false
-        }
+    private var isSignedOut: Bool {
+        if case .signedOut = model.status { true } else { false }
+    }
+
+    private static func signedOutNote(_ reason: SignedOut, on device: String) -> String {
+        "Your changes stay on this \(device). They go to your other devices once you sign in"
+            + (reason == .neverSignedIn ? "." : " again.")
     }
 
     private static func clockAdvice(on device: String) -> String {
@@ -186,8 +201,10 @@ private struct SyncForm: View {
 
     /// While something needs the owner, the kept texts show only if there are any.
     private var showsKept: Bool {
-        if case .clockWrong = model.status { return model.kept?.isEmpty == false }
-        return model.refused == nil || model.kept?.isEmpty == false
+        switch model.status {
+        case .clockWrong, .signedOut: model.kept?.isEmpty == false
+        default: model.refused == nil || model.kept?.isEmpty == false
+        }
     }
 
     #if os(iOS)

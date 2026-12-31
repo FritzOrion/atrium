@@ -17,7 +17,7 @@ struct RecoverScreen: View {
     }
 
     var body: some View {
-        ScreenLayout(
+        AtriumScreenLayout(
             back: .back(model.backToWaiting),
             title: "Enter your recovery code",
             message: "The 28 characters from your paper. Capitals, spaces and dashes don't matter."
@@ -27,7 +27,7 @@ struct RecoverScreen: View {
             Button {
                 Task { await unlock() }
             } label: {
-                WorkingLabel("Unlock", isWorking: model.isWorking)
+                AtriumWorkingLabel("Unlock", isWorking: model.isWorking)
             }
             .buttonStyle(.atriumPrimary(.today))
             .disabled(text.isEmpty)
@@ -55,7 +55,7 @@ struct RecoveryCodeField: View {
     var body: some View {
         AtriumCard {
             VStack(alignment: .leading, spacing: style.theme.spacing.small) {
-                CodeTextField(
+                AtriumCodeField(
                     "Recovery code",
                     text: $text,
                     isFocused: isFocused,
@@ -69,5 +69,9 @@ struct RecoveryCodeField: View {
             }
         }
         .onAppear { isFocused = true }
+        .onChange(of: error) {
+            // The field lost the keyboard while Atrium tried the code, and the owner types it again.
+            if error != nil { isFocused = true }
+        }
     }
 }

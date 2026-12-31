@@ -4,8 +4,8 @@ import Encryption
 import ModuleKit
 import SwiftUI
 
-/// The root of every Atrium window: the sidebar layout on Mac and iPad, tabs on iPhone, and ⌘K on top. The
-/// encryption screens show over it when Atrium needs them.
+/// The root of every Atrium window: the sidebar layout on Mac and iPad, tabs on iPhone, and ⌘K on top. The screens for
+/// signing in and for encryption show over it when Atrium needs them.
 ///
 /// Each window gets its own `WindowModel`, so windows navigate independently.
 public struct RootView: View {
@@ -46,7 +46,7 @@ public struct RootView: View {
             .focusedSceneValue(window)
             .modifier(SettingsPresentation(app: app, window: window))
             .modifier(HostWindowTracking(window: window))
-            .encryptionScreens(app.encryption, in: .window)
+            .setupScreens(of: app)
             .atriumDesignRoot(phase: app.phase, forcing: app.forcedAccessibility)
     }
 }

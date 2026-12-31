@@ -1,4 +1,5 @@
 import Core
+import DesignSystem
 import Foundation
 import GRDB
 import Observation
@@ -52,6 +53,8 @@ public final class SyncModel {
 
     /// How this device signs in and out, or `nil` if its service takes anyone, as the sync test app's does.
     public let access: DeviceAccess?
+    /// The screens for that, and the list of devices. It's there whenever `access` is.
+    public let signIn: SignInModel?
 
     @ObservationIgnored let clock: SyncClock
     @ObservationIgnored private let open: @Sendable () async throws -> (SharedDatabase.Opened, Synchronizer)
@@ -82,11 +85,15 @@ public final class SyncModel {
     @ObservationIgnored var demoSteps: (@MainActor (SyncModel) async -> Void)?
 
     init(
-        clock: SyncClock = .system, access: DeviceAccess? = nil,
+        clock: SyncClock = .system, access: DeviceAccess? = nil, memory: SignInMemory = .inMemory(),
+        unlockMethod: String = DeviceName.unlockMethod,
         open: @escaping @Sendable () async throws -> (SharedDatabase.Opened, Synchronizer)
     ) {
         self.clock = clock
         self.access = access
+        signIn = access.map {
+            SignInModel(access: $0, memory: memory, unlockMethod: unlockMethod, uptime: clock.uptime)
+        }
         self.open = open
     }
 
@@ -95,7 +102,9 @@ public final class SyncModel {
         guard let connection = ServiceConnection(host: host) else { return nil }
         let login = DeviceLogin(store: KeychainLoginStore(host: host))
         let access = DeviceAccess(connection: connection, login: login, passkeys: ApplePasskeys(), kind: .current)
-        return SyncModel(database: database, service: SyncService(connection, login: login), access: access)
+        return SyncModel(
+            database: database, service: SyncService(connection, login: login), access: access,
+            memory: .stored(in: .standard, for: host))
     }
 
     /// The sync test app's model: `database` syncs through the service at a port of this Mac, which asks for no sign-in.
@@ -107,8 +116,10 @@ public final class SyncModel {
         return SyncModel(database: database, service: SyncService(onThisMac: url), access: nil)
     }
 
-    private convenience init(database: SharedDatabase, service: SyncService, access: DeviceAccess?) {
-        self.init(access: access) {
+    private convenience init(
+        database: SharedDatabase, service: SyncService, access: DeviceAccess?, memory: SignInMemory = .inMemory()
+    ) {
+        self.init(access: access, memory: memory) {
             let opened = try await database.open()
             return (
                 opened,
@@ -324,6 +335,7 @@ public final class SyncModel {
         endWaiting()
         if outcome == .done {
             await readKeptIfNeeded()
+            await signIn?.syncEnded()
             await afterSync?()
         }
     }

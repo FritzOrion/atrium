@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import LocalAuthentication
 
@@ -14,22 +15,7 @@ public protocol OwnerCheck: Sendable {
 public struct DeviceOwnerCheck: OwnerCheck {
     public init() {}
 
-    public var method: String {
-        let context = LAContext()
-        // The biometry type is known only after asking whether it can be used.
-        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-        switch context.biometryType {
-        case .faceID: return "Face ID"
-        case .touchID: return "Touch ID"
-        case .opticID: return "Optic ID"
-        default:
-            #if os(macOS)
-            return "your password"
-            #else
-            return "your passcode"
-            #endif
-        }
-    }
+    public var method: String { DeviceName.unlockMethod }
 
     public func confirm(reason: String) async -> Bool {
         let context = LAContext()

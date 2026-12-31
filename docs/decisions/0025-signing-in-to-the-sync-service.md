@@ -37,6 +37,7 @@ The service checks the code before Apple's sheet shows, so the owner never makes
 - **The service keeps no list of used requests.** Everything a device can ask is safe to repeat, and such a list would cost a write for each check.
 - **The service remembers who removed a device.** Only then can that device tell the owner's own sign-out from another device's, because the answer to its own can get lost.
 - **Any device can remove another.** The service then refuses its key for good. What the removed device already has stays on it, because nothing the service says may destroy data. For a lost device, that's Find My's job.
+- **Today tells of each new device,** on every other one, until the owner has seen the list. So a sign-in that wasn't theirs doesn't go unseen. Each device remembers which others the owner has seen, and asks for the list once an hour while it syncs.
 
 ### Choices that aren't obvious
 - **One passkey counts at a time.** Another setup code replaces it, for an owner who lost it or fears that someone has it. One owner needs no more, and a list of passkeys would need a screen of its own.

@@ -174,8 +174,8 @@ while IFS= read -r device; do
     shoot "$udid" "$device" "encryption-$state" morning -AtriumEncryption "$state"
   done
 
-  # Sync (ADR 0024): each state, the kept texts, Today's notices and the row in Settings.
-  for state in ready offline paused refused failed kept text today settings; do
+  # Sync (ADR 0024): signing in (ADR 0025), each state, one device, the kept texts, Today's notices and the row in Settings.
+  for state in sign-in set-up ready offline paused refused failed signed-out device kept text today settings; do
     shoot "$udid" "$device" "sync-$state" morning -AtriumSync "$state"
   done
 

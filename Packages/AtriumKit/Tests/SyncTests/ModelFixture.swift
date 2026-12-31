@@ -94,31 +94,32 @@ final class ModelFixture {
     let time = MadeUpTime()
     let service: MadeUpService
     private(set) var model: SyncModel
+    /// What Atrium remembers about signing in, also after it starts again.
+    let memory: SignInMemory
     private let log = RequestLog()
 
     private final class RequestLog: Sendable {
-        let requests = Mutex<[(kind: Device.Request.Kind?, at: Double)]>([])
+        let requests = Mutex<[(path: String, kind: Device.Request.Kind?, at: Double)]>([])
     }
 
     /// - Parameter kind: What the device signs in as. If it's `nil`, the service takes anyone.
-    init(hasKey: Bool = true, signingInAs kind: DeviceKind? = nil) throws {
+    init(hasKey: Bool = true, signingInAs kind: DeviceKind? = nil, memory: SignInMemory.State = .init()) throws {
+        self.memory = .inMemory(memory)
         device = try world.device(hasKey: hasKey, signingInAs: kind)
         service = MadeUpService(now: world.time)
         model = SyncModel { throw CancellationError() }
-        let answer = { @Sendable [log, time, service] (request: Device.Request) async throws(SyncProblem) in
-            log.requests.withLock { $0.append((request.kind, time.now)) }
-            return try await service.service.post(request.path, request.body)
+        let note = { @Sendable [log, time] (request: Device.Request) in
+            log.requests.withLock { $0.append((request.path, request.kind, time.now)) }
         }
         if kind == nil {
-            device.onRequest { request, _ in try await answer(request) }
+            device.onRequest { [service] request, _ in
+                note(request)
+                return try await service.service.post(request.path, request.body)
+            }
         } else {
-            device.onLine { path, body, _ in
-                do throws(SyncProblem) {
-                    return .init(status: 200, body: try await answer(Device.Request(path: path, body: body)))
-                } catch {
-                    guard error == .signedOut else { throw Device.Unreachable() }
-                    return .init(status: 401, body: Data(#"{"error":"signedOut"}"#.utf8))
-                }
+            device.onLine { [service] path, body, _ in
+                note(Device.Request(path: path, body: body))
+                return try await service.reply(to: path, body)
             }
         }
         model = makeModel()
@@ -128,7 +129,7 @@ final class ModelFixture {
     private func makeModel() -> SyncModel {
         let opened = SharedDatabase.Opened(database: device.database, keys: device.keys, mirror: device.mirror)
         let access = device.kind.map { _ in device.access }
-        return SyncModel(clock: time.clock { [device] in device.time }, access: access) { [device] in
+        return SyncModel(clock: time.clock { [device] in device.time }, access: access, memory: memory) { [device] in
             (opened, device.makeSynchronizer())
         }
     }
@@ -143,6 +144,15 @@ final class ModelFixture {
 
     func count(of kind: Device.Request.Kind) -> Int {
         log.requests.withLock { $0.count { $0.kind == kind } }
+    }
+
+    func count(at path: String) -> Int {
+        log.requests.withLock { $0.count { $0.path == path } }
+    }
+
+    /// Counts a request that a test answers itself.
+    nonisolated func note(_ path: String) {
+        log.requests.withLock { $0.append((path, nil, time.now)) }
     }
 
     /// Starts Atrium in front of the owner, and waits until the first sync has ended.

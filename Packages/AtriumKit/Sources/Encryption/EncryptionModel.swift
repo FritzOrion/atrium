@@ -82,6 +82,8 @@ public final class EncryptionModel {
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var watchingLogin: Task<Void, Never>?
+    /// Asks the service the question. `isAskingService` says whether it's under way.
+    @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private(set) var isSignedIn = false
     /// Whether the service has answered the question since Atrium started or the device signed in, or the owner went back to it.
     @ObservationIgnored private var isAnswered = false
@@ -467,7 +469,7 @@ public final class EncryptionModel {
         guard isSignedIn else { return }
         isAnswered = true
         isAskingService = true
-        Task {
+        asking = Task {
             defer { isAskingService = false }
             guard let reply = try? await look(), status == .noKey, !reply.isFirst else { return }
             waitForKey()
@@ -489,6 +491,14 @@ public final class EncryptionModel {
     /// Reads the login off the main thread. If that fails, the service can't be asked either.
     @concurrent private static func read(_ login: DeviceLogin) async {
         _ = try? login.read()
+    }
+
+    /// The owner has just signed in. It returns once the service has said whether another device came first, so the next screen
+    /// follows the last one.
+    public func signedIn() async {
+        guard let login = keyCopies?.login else { return }
+        note(isSignedIn: login.signedOut == nil)
+        await asking?.value
     }
 
     /// The device signed in or out. Signing in answers the question that's on the screen.

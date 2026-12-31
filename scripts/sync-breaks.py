@@ -44,6 +44,7 @@ ACCESS = f"{PACKAGE}/Sources/Sync/DeviceAccess.swift"
 DEVICE_LOGIN = f"{PACKAGE}/Sources/Persistence/DeviceLogin.swift"
 DEVICE_KEY = f"{PACKAGE}/Sources/Persistence/DeviceKey.swift"
 MODEL = f"{PACKAGE}/Sources/Sync/SyncModel.swift"
+SIGN_IN = f"{PACKAGE}/Sources/Sync/SignInModel.swift"
 SCHEDULE = f"{PACKAGE}/Sources/Sync/SyncSchedule.swift"
 SYNCHRONIZER = f"{PACKAGE}/Sources/Sync/Synchronizer.swift"
 KEPT = f"{PACKAGE}/Sources/Sync/KeptTexts.swift"
@@ -54,6 +55,7 @@ KEY_LOOK = f"{PACKAGE}/Sources/Sync/KeyCopyConversation.swift"
 ENCRYPTION = f"{PACKAGE}/Sources/Encryption/EncryptionModel.swift"
 ENCRYPTION_ERROR = f"{PACKAGE}/Sources/Encryption/EncryptionError.swift"
 APP = f"{PACKAGE}/Sources/Shell/AppModel.swift"
+SETUP_SCREENS = f"{PACKAGE}/Sources/Shell/SetupScreens.swift"
 SERVICE = "server/sync/src/sync.ts"
 DAILY = "server/sync/src/kept.ts"
 LOGIN = "server/sync/src/login.ts"
@@ -482,6 +484,25 @@ BREAKS = [
      (ROUTES, "throw new Refusal(503, 'notReady')", "return { host: 'sync.example.com', app: 'ABCDE12345.com.example.atrium' }")),
     ("what runs without a sign-in would answer online",
      (STAND_IN, " && ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname)", "")),
+    # The screens for signing in, and the devices
+    ("Today says nothing of a device that signed in",
+     (SIGN_IN, "if memory.known == nil { remember", "if true { remember")),
+    ("Atrium forgets what the owner knew once it closes", (SIGN_IN, "storage.save(memory)", "")),
+    ("a list that was on its way brings a removed device back",
+     (SIGN_IN, "if removals == removalsBefore { take(list) }", "take(list)")),
+    ("a list that was on its way stays after a sign-out",
+     (SIGN_IN, "removals += 1\n        devices = nil", "devices = nil")),
+    ("a device that the owner removed asks for a sign-in over the window",
+     (SIGN_IN, "signedOut == .neverSignedIn && !memory.isPutOff ? .signIn", "signedOut != nil && !memory.isPutOff ? .signIn")),
+    ("a new iPhone, set up from the old one, doesn't ask by itself",
+     (SIGN_IN, "remember { $0.isPutOff = false }", "")),
+    ("signing in closes the screen before Atrium knows what comes next", (SIGN_IN, "await whenIn?()", "")),
+    ("the owner can put the screen aside while it works", (SIGN_IN, "guard !isWorking else { return }\n        remember", "remember")),
+    ("a second press signs in twice", (SIGN_IN, "guard !isWorking else { return }\n        // The screen stays", "// The screen stays")),
+    ("the list is asked for after every sync", (SIGN_IN, "if let nextLook, uptime() < nextLook { return }", "")),
+    ("a list that didn't come waits for an hour", (SIGN_IN, "nextLook = uptime() + .seconds(60)", "nextLook = uptime() + .seconds(3600)")),
+    ("encryption asks before the owner has signed in",
+     (SETUP_SCREENS, "if sync?.signIn?.screen(in: .window) != nil { return .signIn }", "")),
 ]  # fmt: skip
 
 PERSISTENCE_TESTS = (
@@ -490,7 +511,7 @@ TESTS = rf"^(SyncTests|EncryptionTests|ShellTests\.SyncShellTests|PersistenceTes
 # The tests of one layer, with made-up answers. The other tests in `SyncTests` use the real service.
 LAYER_TESTS = [f"PersistenceTests/{name}Tests.swift" for name in ("Sending", "Receiving", "Trash", "MirrorEdit", "KeyCopies", "KeyManager", "DeviceLogin", "Backup")] + [
     "SyncTests/ConversationTests.swift", "SyncTests/RefusalTests.swift", "SyncTests/KeyCopyTests.swift", "SyncTests/SyncModelTests.swift",
-    "EncryptionTests/EncryptionModelTests.swift", "EncryptionTests/KeyCopyModelTests.swift", "ShellTests/SyncShellTests.swift"]
+    "SyncTests/SignInModelTests.swift", "EncryptionTests/EncryptionModelTests.swift", "EncryptionTests/KeyCopyModelTests.swift", "ShellTests/SyncShellTests.swift"]
 HISTORY = "Every device ends with the same items, and nothing the owner typed is lost"
 
 

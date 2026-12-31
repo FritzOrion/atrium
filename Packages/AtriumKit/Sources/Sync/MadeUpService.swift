@@ -17,6 +17,8 @@ final class MadeUpService: Sendable {
         /// What the next page brings.
         var arriving: [Field] = []
         var kept: [Field] = []
+        /// The devices that are in.
+        var devices: [Device] = []
         /// How many changes it has.
         fileprivate var changes = 0
     }
@@ -26,6 +28,27 @@ final class MadeUpService: Sendable {
         var table, id, column, time: String
         var value: String?
         var signature: String
+    }
+
+    /// A device that's in, as the service lists it.
+    struct Device: Encodable {
+        let id: String
+        var kind: DeviceKind
+        var signedInAt, seenAt: Date
+        var isThis = false
+
+        private enum CodingKeys: CodingKey {
+            case id, kind, signedInAt, seenAt, isThis
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var device = encoder.container(keyedBy: CodingKeys.self)
+            try device.encode(id, forKey: .id)
+            try device.encode(kind, forKey: .kind)
+            try device.encode(Int(signedInAt.timeIntervalSince1970 * 1000), forKey: .signedInAt)
+            try device.encode(Int(seenAt.timeIntervalSince1970 * 1000), forKey: .seenAt)
+            try device.encode(isThis, forKey: .isThis)
+        }
     }
 
     private let state: Mutex<State>
@@ -51,10 +74,41 @@ final class MadeUpService: Sendable {
         }
     }
 
+    /// The way to it for a device that signs in. It lets every device in without a passkey, takes no setup code, and checks no
+    /// signature.
+    var connection: ServiceConnection {
+        ServiceConnection(host: "sync.example.com", now: { [self] in now }) {
+            [self] path, body, _ async throws(ServiceConnection.Unreachable) in
+            try await reply(to: path, body)
+        }
+    }
+
+    /// What such a device hears.
+    func reply(to path: String, _ body: Data) async throws(ServiceConnection.Unreachable) -> ServiceConnection.Reply {
+        do throws(SyncProblem) {
+            let request = String(decoding: body, as: UTF8.self)
+            if path == "v1/challenge", request.contains(#""code""#), state.withLock({ $0.problem }) == nil {
+                return .init(status: 403, body: Data(#"{"error":"wrongCode"}"#.utf8))
+            }
+            return .init(status: 200, body: try await service.post(path, body))
+        } catch {
+            switch error {
+            case .cantConnect: throw ServiceConnection.Unreachable()
+            case .signedOut: return .init(status: 401, body: Data(#"{"error":"signedOut"}"#.utf8))
+            case .noKey, .clockWrong, .failed: return .init(status: 400, body: Data())
+            }
+        }
+    }
+
     private func answer(_ path: String, _ body: Data) throws(SyncProblem) -> Data {
         let result = state.withLock { state -> Result<Data, SyncProblem> in
             if let problem = state.problem { return .failure(problem) }
             let request = String(decoding: body, as: UTF8.self)
+            if path == "v1/challenge" { return .success(Data(#"{"done":true}"#.utf8)) }
+            if path == "v1/devices" {
+                if request.contains(#""remove""#) { state.devices.removeAll { request.contains($0.id) } }
+                return Self.json(["devices": state.devices])
+            }
             if path == "v1/kept" {
                 // It names what to remove by its time, which no two have in common.
                 state.kept.removeAll { request.contains(#""remove""#) && request.contains($0.time) }

@@ -1,23 +1,34 @@
-import DesignSystem
 import SwiftUI
 
-/// The frame of every encryption screen: a way back, a glyph, the title and a sentence, the screen's own
-/// content, and its actions at the bottom, over the canvas.
+/// The frame of a screen that asks the owner for one thing, such as signing in: a way back, a glyph, the title and a
+/// sentence, the screen's own content, and its actions at the bottom, over the canvas.
 ///
 /// At accessibility text sizes the actions would cover much of the screen, so they scroll with the content,
 /// after it, instead.
-struct ScreenLayout<Content: View, Actions: View>: View {
-    var back: BackAction?
-    var glyph: String?
-    let title: String
-    let message: String
-    @ViewBuilder var content: Content
-    @ViewBuilder var actions: Actions
+public struct AtriumScreenLayout<Content: View, Actions: View>: View {
+    private let back: AtriumBackAction?
+    private let glyph: String?
+    private let title: String
+    private let message: String
+    private let content: Content
+    private let actions: Actions
     @Environment(\.atriumStyle) private var style
     @Environment(\.atriumIsCompact) private var isCompact
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
+    public init(
+        back: AtriumBackAction? = nil, glyph: String? = nil, title: String, message: String,
+        @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions
+    ) {
+        self.back = back
+        self.glyph = glyph
+        self.title = title
+        self.message = message
+        self.content = content()
+        self.actions = actions()
+    }
+
+    public var body: some View {
         let spacing = style.theme.spacing
         let inset = spacing.contentInset(compact: isCompact)
         let pinsActions = !typeSize.isAccessibilitySize
@@ -86,34 +97,34 @@ struct ScreenLayout<Content: View, Actions: View>: View {
 }
 
 /// The way back from a screen, at its top.
-struct BackAction {
+public struct AtriumBackAction {
     let title: String
     let systemImage: String?
     let action: () -> Void
 
     /// Back to the step before.
-    static func back(_ action: @escaping () -> Void) -> BackAction {
-        BackAction(title: "Back", systemImage: "chevron.left", action: action)
+    public static func back(_ action: @escaping () -> Void) -> AtriumBackAction {
+        AtriumBackAction(title: "Back", systemImage: "chevron.left", action: action)
     }
 
     /// Stops what the screen is for.
-    static func cancel(_ action: @escaping () -> Void) -> BackAction {
-        BackAction(title: "Cancel", systemImage: nil, action: action)
+    public static func cancel(_ action: @escaping () -> Void) -> AtriumBackAction {
+        AtriumBackAction(title: "Cancel", systemImage: nil, action: action)
     }
 }
 
 /// A button's title, with a spinner beside it while its step is under way.
-struct WorkingLabel: View {
-    let title: String
-    let isWorking: Bool
+public struct AtriumWorkingLabel: View {
+    private let title: String
+    private let isWorking: Bool
     @Environment(\.atriumStyle) private var style
 
-    init(_ title: String, isWorking: Bool) {
+    public init(_ title: String, isWorking: Bool) {
         self.title = title
         self.isWorking = isWorking
     }
 
-    var body: some View {
+    public var body: some View {
         HStack(spacing: style.theme.spacing.small) {
             if isWorking {
                 ProgressView()
@@ -126,16 +137,16 @@ struct WorkingLabel: View {
 }
 
 /// A full-width title for a button at the bottom of a screen.
-struct WideLabel: View {
-    let title: String
-    var systemImage: String?
+public struct AtriumWideLabel: View {
+    private let title: String
+    private let systemImage: String?
 
-    init(_ title: String, systemImage: String? = nil) {
+    public init(_ title: String, systemImage: String? = nil) {
         self.title = title
         self.systemImage = systemImage
     }
 
-    var body: some View {
+    public var body: some View {
         Group {
             if let systemImage {
                 Label(title, systemImage: systemImage)

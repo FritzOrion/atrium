@@ -6,7 +6,11 @@ import Sealing
 
 /// Made-up states of sync, for screenshots, previews and snapshot tests (`-AtriumSync <state>`).
 public enum SyncDemo: String, CaseIterable, Sendable {
-    /// Up to date, with two kept texts.
+    /// This device never signed in, so the screen for it shows over the window.
+    case signIn = "sign-in"
+    /// The same for the first device, which needs a setup code.
+    case setUp = "set-up"
+    /// Up to date, with two kept texts, and two other devices that are signed in.
     case ready
     /// Sending 40 changes, after a day in airplane mode.
     case sending
@@ -20,11 +24,15 @@ public enum SyncDemo: String, CaseIterable, Sendable {
     case waiting
     /// Something needs fixing.
     case failed
+    /// This device was removed on another one, with three changes to send.
+    case signedOut = "signed-out"
+    /// One of the other devices, with the button that removes it.
+    case device
     /// The list of kept texts.
     case kept
     /// One kept text, beside what its note holds now.
     case text
-    /// Today, with all three notices about sync.
+    /// Today, with every notice that a signed-in device can show at once.
     case today
     /// Settings, with its row for Sync.
     case settings
@@ -39,11 +47,12 @@ public enum SyncDemo: String, CaseIterable, Sendable {
     /// The pages of Settings to open, one on top of the other, or `nil` to stay on Today.
     public var pages: [SyncPage]? {
         switch self {
-        case .today: nil
+        case .today, .signIn, .setUp: nil
         case .settings: []
+        case .device: [.sync, .device(MadeUpData.idOfLastDevice)]
         case .kept: [.sync, .keptTexts]
         case .text: [.sync, .keptTexts, .keptText(MadeUpData(timeZone: .current).cabinKey)]
-        case .ready, .sending, .offline, .paused, .refused, .waiting, .failed: [.sync]
+        case .ready, .sending, .offline, .paused, .refused, .waiting, .failed, .signedOut: [.sync]
         }
     }
 }
@@ -61,18 +70,32 @@ extension SyncModel {
             at: { URL.temporaryDirectory.appending(path: "Atrium-demo-\(UUID().uuidString).sqlite") },
             migrator: MadeUpData.migrator, mirror: MadeUpData.mirror)
         let clock = SyncClock(now: { service.now }, uptime: SyncClock.system.uptime, sleep: SyncClock.system.sleep)
-        let model = SyncModel(clock: clock) {
+        let kind = DeviceKind.current
+        let access = DeviceAccess(
+            connection: service.connection, login: DeviceLogin(store: InMemoryLoginStore()), passkeys: NoPasskeys(),
+            kind: kind)
+        // Today tells of the device that signed in last, if the owner knows only the others.
+        let known = demo == .today ? Set(data.devices(with: kind, for: demo).dropLast().map(\.id)) : nil
+        let model = SyncModel(
+            clock: clock, access: access, memory: .inMemory(.init(known: known)),
+            // Named here, because a simulator says whatever its settings are.
+            unlockMethod: kind == .mac ? "Touch ID" : "Face ID"
+        ) {
             let opened = try await database.open()
             if demo != .waiting { opened.keys.update(Keyring(current: MadeUpData.key)) }
             let synchronizer = Synchronizer(
-                database: opened.database, keys: opened.keys, mirror: opened.mirror, service: service.service,
-                now: { service.now })
+                database: opened.database, keys: opened.keys, mirror: opened.mirror,
+                service: SyncService(service.connection, login: access.login), now: { service.now })
             return (opened, synchronizer)
         }
+        if demo != .signIn, demo != .setUp { _ = try? access.login.signIn(with: access.login.keyToTry()) }
         model.demoSteps = { model in
+            try? service.show(demo, with: data, on: kind)
+            if demo == .setUp { model.signIn?.startSettingUp() }
+            guard demo != .signIn, demo != .setUp else { return }
+            await model.signIn?.openDevices()
             guard demo != .waiting else { return }
             // The last good sync, before whatever the demo shows.
-            try? service.show(demo, with: data)
             await model.syncToTheEnd()
             await model.openKept()
 
@@ -82,9 +105,10 @@ extension SyncModel {
             case .offline: service.set { $0.problem = .cantConnect }
             case .failed: service.set { $0.problem = .failed }
             case .paused, .today: service.set { $0.skew = -14 * 60 }
-            case .ready, .refused, .waiting, .kept, .text, .settings: break
+            case .signedOut: service.set { $0.problem = .signedOut }
+            case .signIn, .setUp, .ready, .refused, .waiting, .device, .kept, .text, .settings: break
             }
-            let count = [.sending: 40, .offline: 3, .paused: 5][demo] ?? 0
+            let count = [.sending: 40, .offline: 3, .paused: 5, .signedOut: 3][demo] ?? 0
             guard (try? await MadeUpData.add(count, to: database.open().database)) != nil else { return }
             // The model hears what the database holds a moment later.
             let isRefused = [.refused, .today].contains(demo)
@@ -93,6 +117,8 @@ extension SyncModel {
             }
             for await hasHeard in hasHeard where hasHeard { break }
             if demo == .sending { model.syncNow() } else { await model.syncToTheEnd() }
+            // So the owner can sign in again.
+            if demo == .signedOut { service.set { $0.problem = nil } }
         }
         return model
     }
@@ -100,17 +126,17 @@ extension SyncModel {
 
 extension MadeUpService {
     /// What it had when the device last synced.
-    fileprivate func show(_ demo: SyncDemo, with data: MadeUpData) throws {
+    fileprivate func show(_ demo: SyncDemo, with data: MadeUpData, on kind: DeviceKind) throws {
         let lastSync =
             switch demo {
-            case .offline: data.date(3, 8, 2)
+            case .offline, .signedOut: data.date(3, 8, 2)
             case .paused: data.date(2, 21, 20)
             case .refused, .today: data.date(3, 7, 31)
             default: data.now
             }
         let kept =
             switch demo {
-            case .offline, .paused, .refused: [Field]()
+            case .offline, .paused, .refused, .signedOut: [Field]()
             // One text, so Today's notice names it alone.
             case .today: [try data.keptCabin()]
             default: [try data.keptCabin(), try data.keptFern()]
@@ -120,7 +146,19 @@ extension MadeUpService {
             $0.now = lastSync
             $0.arriving = arriving
             $0.kept = kept
+            $0.devices = data.devices(with: kind, for: demo)
         }
+    }
+}
+
+/// The made-up service lets every device in without a passkey.
+private struct NoPasskeys: Passkeys {
+    func make(for host: String, user: Data, signing challenge: Data) async throws(PasskeyProblem) -> MadePasskey {
+        throw .failed
+    }
+
+    func use(_ passkey: Data, for host: String, signing challenge: Data) async throws(PasskeyProblem) -> UsedPasskey {
+        throw .failed
     }
 }
 
@@ -171,6 +209,24 @@ private struct MadeUpData {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         return calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour, minute: minute)) ?? .now
+    }
+
+    static let idOfLastDevice = String(repeating: "3", count: 64)
+
+    /// The devices that are in: this one, of `kind`, and one of each other kind.
+    func devices(with kind: DeviceKind, for demo: SyncDemo) -> [MadeUpService.Device] {
+        let others = [DeviceKind.mac, .iphone, .ipad].filter { $0 != kind }
+        let isNew = demo == .today
+        return [
+            MadeUpService.Device(
+                id: String(repeating: "1", count: 64), kind: kind, signedInAt: date(-16, 18, 21), seenAt: now,
+                isThis: true),
+            MadeUpService.Device(
+                id: String(repeating: "2", count: 64), kind: others[0], signedInAt: date(-16, 18, 33), seenAt: now),
+            MadeUpService.Device(
+                id: Self.idOfLastDevice, kind: others[1], signedInAt: isNew ? date(3, 9, 38) : date(-16, 18, 40),
+                seenAt: isNew ? date(3, 9, 38) : date(2, 21, 20)),
+        ]
     }
 
     /// Both items as they are now.
