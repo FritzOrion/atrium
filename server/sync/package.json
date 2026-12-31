@@ -8,8 +8,12 @@
     "check": "tsc && pnpm test",
     "test": "node --env-file=local.env --test --test-timeout=60000 'test/*.test.ts'",
     "with-service": "node --env-file=local.env test/run-with-service.ts",
-    "dev": "pnpm wrangler d1 execute DB --local --file schema.sql && pnpm wrangler dev --var ATRIUM_LOCAL_ONLY:yes",
+    "local-tables": "pnpm wrangler d1 execute DB --local --file schema.sql && pnpm wrangler d1 execute LOGIN --local --file schema-login.sql",
+    "dev": "pnpm local-tables && pnpm wrangler dev test/local.ts --var ATRIUM_LOCAL_ONLY:yes",
     "wrangler": "node --env-file=local.env node_modules/wrangler/bin/wrangler.js"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",

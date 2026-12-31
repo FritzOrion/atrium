@@ -22,32 +22,44 @@ struct ScreenTests {
         #expect(rows[1].start.count == 80)
     }
 
-    @Test("Lists in the trash, with how many notes go with each")
-    func trashedLists() async throws {
+    @Test("The trash lists each note that's hidden with its list, and erasing takes only what it listed")
+    func hiddenNotes() async throws {
         let notes = try await Notes()
-        let (empty, full) = (try await notes.addList("Empty"), try await notes.addList("Full"))
-        _ = try await notes.addList("Not in the trash")
-        for _ in 1...2 { _ = try await notes.add(list: full.id) }
+        let (full, shown) = (try await notes.addList("Full"), try await notes.addList("Not in the trash"))
+        for title in ["Milk", "Bread"] { _ = try await notes.add(title: title, list: full.id) }
+        _ = try await notes.add(title: "Shown", list: shown.id)
         // It was in the trash before its list, and stays there if the list returns.
-        try await notes.items.moveToTrash(try await notes.add(list: full.id))
-        try await notes.items.moveToTrash(empty)
+        try await notes.items.moveToTrash(try await notes.add(title: "On its own", list: full.id))
         try await notes.items.moveToTrash(full)
-        let lists = try await notes.items.database.read { db in try TrashedList.all.fetchAll(db) }
-        #expect(Dictionary(uniqueKeysWithValues: lists.map { ($0.title, $0.noteCount) }) == ["Empty": 0, "Full": 2])
+        let listed = try await notes.items.database.read { db in try HiddenNote.all.fetchAll(db) }
+        #expect(listed.map(\.title) == ["Bread", "Milk"])
+        #expect(listed.map(\.listID) == [full.id, full.id])
+        #expect(try await Set(notes.hidden(with: full)) == Set(listed.map { .note($0.id) }))
 
-        try await notes.items.erase(full)
-        #expect(try await notes.all.count == 1)
+        // Another device adds a note to the list just before the owner erases it.
+        _ = try await notes.add(title: "New", list: full.id)
+        try await notes.items.erase([full] + listed.map { .note($0.id) })
+        #expect(try await notes.all.map(\.first) == ["New", "On its own", "Shown"])
+        #expect(
+            try await notes.items.database.read { db in try VisibleNote.order(by: \.title).fetchAll(db).map(\.title) }
+                == ["New", "Shown"])
     }
 
     @Test(
-        "Erasing asks by name, and says what goes too",
+        "A list in the trash names what goes with it, and erasing it asks",
         arguments: [
-            ("Plans", 0, "Erase “Plans” for good?"),
-            ("Plans", 1, "Erase “Plans” with the note in it for good?"),
-            ("", 3, "Erase this list with the 3 notes in it for good?"),
-        ])
-    func question(title: String, count: Int, question: String) {
-        #expect(TrashView.Entry(TrashedList(id: UUID(), title: title, noteCount: count)).question == question)
+            ("Plans", [], nil, "Erase “Plans” for good?"),
+            ("Plans", ["Milk"], "With “Milk”", "Erase “Plans” with the note in it for good?"),
+            (
+                "", ["Bread", "", "Milk"], "With “Bread”, Untitled note, and “Milk”",
+                "Erase this list with the 3 notes in it for good?"
+            ),
+        ] as [(String, [String], String?, String)])
+    func question(title: String, inside: [String], contents: String?, question: String) {
+        let list = NoteList(id: UUID(), title: title)
+        let entry = TrashView.Entry(list, with: inside.map { HiddenNote(id: UUID(), listID: list.id, title: $0) })
+        #expect(entry.contents == contents)
+        #expect(entry.question == question)
     }
 
     @Test("Links open the screens")

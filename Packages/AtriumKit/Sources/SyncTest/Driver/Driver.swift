@@ -70,7 +70,7 @@ final class Driver {
             }
         case .trash(let item): try await items.moveToTrash(item.synced)
         case .putBack(let item): try await items.putBack(item.synced)
-        case .erase(let item): try await items.erase(item.synced)
+        case .erase(let item): try await items.erase([item.synced])
         case .comeToFront: SyncTestCopy.comeToFront()
         case .look: return Answer(report: try await report(on: opened))
         case .calibrate(let milliseconds):

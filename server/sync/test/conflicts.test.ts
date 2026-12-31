@@ -162,6 +162,40 @@ test('an edit that missed an erase brings nothing back, and is answered with the
   assert.deepEqual(await mac.read(), [])
 })
 
+for (const eraseFirst of [false, true]) {
+  test(`an edit that lost to one the eraser had seen is kept, and its item stays erased, when the ${eraseFirst ? 'erase' : 'edit'} arrives first`, async () => {
+    await mac.edit(edit(id, at(1), { title: 'start', body: 'start' }))
+    await pad.edit(edit(id, at(3, 'b'), { title: 'iPad' }, at(1)))
+    await mac.read()
+    const late = edit(id, at(2), { title: 'Mac' }, at(1))
+    const steps = [() => mac.edit(late), () => pad.erase(erase(id, at(4, 'b'), { title: at(3, 'b'), body: at(1) }))]
+    for (const step of eraseFirst ? steps.reverse() : steps) {
+      await pad.read()
+      await step()
+    }
+    // Every device hears that a text was kept, though it knew of the erase.
+    assert.equal((await pad.read()).length, 1)
+    assert.deepEqual(await service.shown(), { [id]: 'erased' })
+    assert.deepEqual(await service.kept(), ['Mac'])
+    // Sending it again changes nothing.
+    assert.ok('erased' in (await mac.edit(late)).items[0]!)
+    assert.deepEqual(await service.kept(), ['Mac'])
+  })
+}
+
+test('an edit that lost is not kept for an item that comes back with it', async () => {
+  await mac.edit(edit(id, at(1), { title: 'start', body: 'start' }))
+  await pad.edit(edit(id, at(3, 'b'), { title: 'iPad' }, at(1)))
+  await pad.erase(erase(id, at(4, 'b'), { title: at(3, 'b'), body: at(1) }))
+  const both = edit(id, at(2), { title: 'Mac' }, at(1))
+  both.fields.push(...edit(id, at(5), { body: 'Mac' }, at(1)).fields)
+  assert.ok('erased' in (await mac.edit(both)).items[0]!)
+  assert.deepEqual(await service.kept(), [])
+  assert.deepEqual((await mac.edit({ ...both, fields: both.fields.map((field) => ({ ...field, base: at(4, 'b') })) })).items, [])
+  assert.deepEqual(await service.shown(), { [id]: { title: 'Mac', body: 'Mac' } })
+  assert.deepEqual(await service.kept(), [])
+})
+
 test('an edit that names the erase brings the whole item back, on every device', async () => {
   await mac.edit(edit(id, at(1), { title: 'start', body: 'start' }))
   await mac.erase(erase(id, at(2), { title: at(1), body: at(1) }))

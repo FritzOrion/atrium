@@ -52,16 +52,12 @@ public enum AtriumDatabase {
     ///
     /// They never log statements: SQL with its values bound would put personal content in the logs
     /// (CLAUDE.md rule 6).
-    ///
-    /// Each call draws new random digits for edit times, which the connections share. So call it once each time a
-    /// database opens.
     public static func configuration(keys: SealingKeys) -> Configuration {
-        let random = UInt64.random(in: .min ... .max)
         var configuration = Configuration()
         configuration.prepareDatabase { db in
             SealingFunctions.install(in: db, keys: keys)
             WriteOrigin.install(in: db)
-            ChangeLog.install(in: db, random: random)
+            ChangeLog.install(in: db)
         }
         return configuration
     }

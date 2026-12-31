@@ -35,6 +35,17 @@ enum ChangeLog {
         case offeredAgain = 2
     }
 
+    /// Records that an item is back from the trash because something it belongs to is. It takes the name of the item's sealed
+    /// table, and its ID. Like any edit, it's later than the last one, and names what it replaced on screen.
+    static let putBackWithParent = """
+        INSERT INTO \(versions) ("tableName", "id", "columnName", "time", "base", "state")
+        VALUES (?, ?, '\(SyncedTable.deletedAt)', atrium_edit_time(''), '', \(State.unsent.rawValue))
+        ON CONFLICT DO UPDATE SET
+        "time" = atrium_edit_time("time"),
+        "base" = CASE WHEN "state" = \(State.unsent.rawValue) THEN "base" ELSE "time" END,
+        "state" = \(State.unsent.rawValue)
+        """
+
     /// The device's clock, which tests set.
     @TaskLocal static var clock: @Sendable () -> Date = { Date() }
 
@@ -44,8 +55,8 @@ enum ChangeLog {
     /// It fails if `replaced` is anything else, or if no time comes after it. The save then fails too, because a change
     /// with a wrong time could lose to an older one.
     ///
-    /// - Parameter random: The random digits of every time it gives (`EditTime`).
-    static func install(in db: Database, random: UInt64) {
+    /// - Parameter random: Draws the random digits of each time (`EditTime`).
+    static func install(in db: Database, random: @escaping @Sendable () -> UInt64 = { .random(in: 0 ... .max) }) {
         db.add(
             function: DatabaseFunction("atrium_edit_time", argumentCount: 1, pure: false) { arguments in
                 guard case .string(let text) = arguments[0].storage else {
@@ -55,7 +66,7 @@ enum ChangeLog {
                 guard replaced != nil || text.isEmpty else {
                     throw DatabaseError(message: "The time of the last edit isn't an edit time")
                 }
-                guard let time = EditTime(now: clock(), random: random, replacing: replaced) else {
+                guard let time = EditTime(now: clock(), random: random(), replacing: replaced) else {
                     throw DatabaseError(message: "No edit time comes after the last edit's")
                 }
                 return time.text

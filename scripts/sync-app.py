@@ -84,13 +84,15 @@ class Service:
         self.folder, self.port, self.process = folder, port, None
         self.log = folder / "service.log"
         folder.mkdir(parents=True, exist_ok=True)
-        run("pnpm", "wrangler", "d1", "execute", "DB", "--local", "--persist-to", folder, "--file", "schema.sql", cwd=SERVICE)
+        for database, schema in (("DB", "schema.sql"), ("LOGIN", "schema-login.sql")):
+            run("pnpm", "wrangler", "d1", "execute", database, "--local", "--persist-to", folder, "--file", schema, cwd=SERVICE)
 
     def start(self):
         with self.log.open("a") as log:
             self.process = subprocess.Popen(
-                ["pnpm", "wrangler", "dev", "--port", str(self.port), "--persist-to", str(self.folder), "--var",
-                 "ATRIUM_LOCAL_ONLY:yes"],
+                # The copies don't sign in, so this isn't what `wrangler.toml` deploys but a worker that signs for them.
+                ["pnpm", "wrangler", "dev", "test/local.ts", "--port", str(self.port), "--persist-to", str(self.folder),
+                 "--var", "ATRIUM_LOCAL_ONLY:yes"],
                 cwd=SERVICE, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         wait(60, self.answers, f"The service didn't start. Its log is {self.log}")
 

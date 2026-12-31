@@ -94,6 +94,64 @@ struct ClockCases {
         #expect(try await mac.texts("SELECT title FROM notes") == ["iPhone, last"])
     }
 
+    @Test("An edit that gets a new time never takes that of one that was sent before it", arguments: [false, true])
+    func timeAlreadySent(losesFirst: Bool) async throws {
+        let (mac, pad) = (try world.device(), try world.device(skew: -9 * minute))
+        let note = try await mac.add("notes", ["title": "start"])
+        try await settle(mac, pad)
+        world.wait(minute)
+        try await mac.type("Mac", in: "title", of: note)
+        try await settle(mac, pad)
+
+        // The service takes "first", and the iPad never hears that. Its clock is slow, so the text's time follows the Mac's.
+        try await pad.type("first", in: "title", of: note)
+        pad.afterNext(.edits) { throw SyncProblem.cantConnect }
+        #expect(await pad.sync() == .stopped(.cantConnect))
+        if losesFirst {
+            world.wait(1)
+            try await mac.type("Mac again", in: "title", of: note)
+            await mac.sync()
+            #expect(try await world.kept() == ["first"])
+        }
+
+        pad.skew = day
+        try await pad.type("second", in: "title", of: note)
+        pad.skew = -9 * minute
+        try await settle(pad, mac)
+        let shown = try await pad.texts("SELECT title FROM notes")
+        #expect(try await mac.texts("SELECT title FROM notes") == shown)
+        #expect(try await Set(shown + world.kept()).isSuperset(of: ["first", "second"]))
+    }
+
+    @Test("Two texts that replace the same one never get the same time, though the device's clock is slow")
+    func sameTimeTwice() async throws {
+        let (mac, phone, pad) = (try world.device(), try world.device(), try world.device(skew: 5 * minute))
+        let note = try await pad.add("notes", ["title": "start", "body": "b"])
+        try await settle(pad, mac, phone)
+
+        // The iPad's clock is ahead, so the Mac's text gets the next time after the iPad's.
+        world.wait(10)
+        try await mac.type("first", in: "title", of: note)
+        await mac.sync()
+        await phone.sync()
+        try await pad.type("from the iPad", in: "body", of: note)  // It's offline.
+        world.wait(10)
+        try await mac.erase(note)
+        await mac.sync()
+        // The iPad brings the note back with its own title, so the Mac's next text replaces the same time again.
+        world.wait(10)
+        await pad.sync()
+        await mac.sync()
+        #expect(try await mac.texts("SELECT title || '/' || body FROM notes") == ["start/from the iPad"])
+        world.wait(10)
+        try await mac.type("second", in: "title", of: note)
+        try await settle(phone, mac, pad)
+
+        let shown = try await mac.texts("SELECT title FROM notes")
+        for device in [phone, pad] { #expect(try await device.texts("SELECT title FROM notes") == shown) }
+        #expect(try await (shown + world.kept()).contains("second"))
+    }
+
     @Test("An edit that was sent while both clocks were ahead stops sync, and doesn't try for ever")
     func stuckInTheFuture() async throws {
         let (mac, pad) = (try world.device(), try world.device())

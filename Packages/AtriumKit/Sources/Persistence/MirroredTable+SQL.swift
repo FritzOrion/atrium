@@ -314,9 +314,10 @@ extension MirroredTable {
         syncedColumns.map { "\(quoted($0)) = excluded.\(quoted($0))" }.joined(separator: ", ")
     }
 
-    /// Whether an update of the plaintext table changed `column`.
+    /// Whether an update of the plaintext table changed `column`. It compares exactly, so a new capital letter is a change
+    /// in a column that ignores case (`COLLATE NOCASE`) too.
     private func hasChanged(_ column: String) -> String {
-        "NEW.\(quoted(column)) IS NOT OLD.\(quoted(column))"
+        "NEW.\(quoted(column)) COLLATE BINARY IS NOT OLD.\(quoted(column))"
     }
 
     /// An assignment, in an update of the sealed row, that writes `value` to `column` if the owner changed

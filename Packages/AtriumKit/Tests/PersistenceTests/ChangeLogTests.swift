@@ -330,6 +330,16 @@ struct ChangeLogTests {
         }
     }
 
+    @Test("Two changes that replace the same one, at the same moment, never get the same time")
+    func timesDiffer() throws {
+        let ahead = "2000000000000-000000-0123456789abcdef"
+        let times = try fixture.database.read { db in
+            try (0..<100).map { _ in try String.fetchOne(db, sql: "SELECT atrium_edit_time(?)", arguments: [ahead]) }
+        }
+        #expect(Set(times).count == 100)
+        #expect(times.allSatisfy { $0?.hasPrefix("2000000000000-000001-") == true })
+    }
+
     // MARK: - What will be sent
 
     @Test("Nothing that will be sent holds what the owner typed")

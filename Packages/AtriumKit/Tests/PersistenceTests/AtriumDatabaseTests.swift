@@ -178,28 +178,9 @@ final class AtriumDatabaseTests {
 
         try database.write { db in
             try MirrorFixture.mirror.moveToTrash([SyncedItem("lists", list)], in: db)
-            try MirrorFixture.mirror.erase([SyncedItem("lists", list)], in: db)
+            try MirrorFixture.mirror.erase([SyncedItem("lists", list), SyncedItem("tasks", task)], in: db)
         }
         #expect(try Set(erases().map { $0["id"] as String }) == Set([erased, list, task].map(\.lowercased)))
-    }
-
-    @Test("Each time the database opens, its connections share new random digits for their edit times")
-    func randomDigits() async throws {
-        var digits: [Set<Substring>] = []
-        for _ in 0..<2 {
-            let database = try openLive()
-            let sql = "SELECT atrium_edit_time('')"
-            let written = try await database.write { try String.fetchOne($0, sql: sql) }
-            // Reads run at the same time, so they use several of the pool's connections.
-            let times = try await withThrowingTaskGroup(of: String?.self) { group in
-                for _ in 0..<8 { group.addTask { try await database.read { try String.fetchOne($0, sql: sql) } } }
-                return try await group.reduce(into: [written]) { $0.append($1) }
-            }
-            #expect(times.count == 9)
-            digits.append(Set(try times.map { try #require($0).suffix(16) }))
-        }
-        #expect(digits.map(\.count) == [1, 1])
-        #expect(digits[0] != digits[1])
     }
 
     @Test("Every connection can seal and open, and sees a key that arrives later")

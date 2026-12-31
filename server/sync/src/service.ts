@@ -1,32 +1,85 @@
 import { Database } from './database.ts'
 import { kept, tidy } from './kept.ts'
-import { json, parseKept, parseSync, Refusal } from './request.ts'
+import { keyCopy } from './keyCopy.ts'
+import { devices, newChallenge, setUp, signedRequest, signIn, tidyCodes, type DeviceID } from './login.ts'
+import { json, MAX_OPEN_BODY, object, parseDevices, parseKept, parseKeyCopy, parseSetUp, parseSignIn, parseSync, readBody, Refusal } from './request.ts'
 import { sync } from './sync.ts'
 
 export type Env = {
   DB: D1Database
-  /** `yes` on this Mac only. The service has no login yet, so without this it answers nobody. */
-  ATRIUM_LOCAL_ONLY?: string
+  LOGIN: D1Database
+  /** The host that devices reach, such as `sync.example.com`. The owner's passkey belongs to it. */
+  ATRIUM_SYNC_HOST?: string
+  /** The app that may use the passkey: a team ID and a bundle ID, such as `ABCDE12345.com.example.atrium`. */
+  ATRIUM_APP_ID?: string
 }
-
-/** The largest request. A push goes to D1 as one value, and D1 takes at most 2,000,000 bytes in one. */
-export const MAX_BODY = 1_900_000
 
 /** What a request came to. The code and the count of items, sent or found, are for the log. */
 type Outcome = { reply: object; code: string; items: number }
+type Databases = { db: Database; login: Database }
+/** What every route may use. */
+type Context = Databases & { host: string; app: string; now: number }
 
-const ROUTES: Record<string, (db: Database, body: unknown, now: number) => Promise<Outcome>> = {
-  '/v1/sync': async (db, body, now) => {
-    const request = parseSync(body)
-    const reply = await sync(db, request, now)
-    const items = request.ask.kind !== 'page' ? request.ask.items : reply.status === 'ok' ? reply.items : []
-    return { reply, code: reply.status, items: items.length }
+/** Each route says who may ask. One for a device can't be answered without the device that `signedRequest` checked. */
+type Route =
+  | { for: 'anyone'; method: 'GET' | 'POST'; answer: (context: Context, body: unknown) => Promise<Outcome> }
+  | { for: 'device'; answer: (context: Context, body: unknown, device: DeviceID) => Promise<Outcome> }
+
+const ok = (reply: object, items = 0): Outcome => ({ reply, code: 'ok', items })
+
+export const ROUTES: Record<string, Route> = {
+  /** Apple reads this to learn which app may use the host's passkeys. */
+  '/.well-known/apple-app-site-association': {
+    for: 'anyone',
+    method: 'GET',
+    answer: async ({ app }) => ok({ webcredentials: { apps: [app] } }),
   },
-  '/v1/kept': async (db, body) => {
-    const request = parseKept(body)
-    const reply = await kept(db, request)
-    const values = request.kind === 'remove' ? request.keys : (reply.kept ?? [])
-    return { reply, code: 'ok', items: values.length }
+  '/v1/challenge': {
+    for: 'anyone',
+    method: 'POST',
+    answer: async ({ login, now }, body) => {
+      object(body, 'badRequest')
+      return ok({ challenge: await newChallenge(login, now) })
+    },
+  },
+  '/v1/set-up': {
+    for: 'anyone',
+    method: 'POST',
+    answer: async ({ login, host, now }, body) => ok({ device: await setUp(login, parseSetUp(body), host, now) }),
+  },
+  '/v1/sign-in': {
+    for: 'anyone',
+    method: 'POST',
+    answer: async ({ login, host, now }, body) => ok({ device: await signIn(login, parseSignIn(body), host, now) }),
+  },
+  '/v1/sync': {
+    for: 'device',
+    answer: async ({ db, now }, body) => {
+      const request = parseSync(body)
+      const reply = await sync(db, request, now)
+      const items = request.ask.kind !== 'page' ? request.ask.items : reply.status === 'ok' ? reply.items : []
+      return { reply, code: reply.status, items: items.length }
+    },
+  },
+  '/v1/kept': {
+    for: 'device',
+    answer: async ({ db }, body) => {
+      const request = parseKept(body)
+      const reply = await kept(db, request)
+      const values = request.kind === 'remove' ? request.keys : (reply.kept ?? [])
+      return ok(reply, values.length)
+    },
+  },
+  '/v1/devices': {
+    for: 'device',
+    answer: async ({ login, now }, body, device) => {
+      const listed = await devices(login, parseDevices(body), device, now)
+      return ok({ devices: listed }, listed.length)
+    },
+  },
+  '/v1/key-copy': {
+    for: 'device',
+    answer: async ({ db, login }, body) => ok(await keyCopy(login, db, parseKeyCopy(body))),
   },
 }
 
@@ -34,50 +87,52 @@ const ROUTES: Record<string, (db: Database, body: unknown, now: number) => Promi
 export async function answer(request: Request, env: Env, now: number): Promise<Response> {
   const { pathname } = new URL(request.url)
   const route = ROUTES[pathname]
-  const { status, reply } = await logged(route ? pathname : 'unknown', env, async (db) => {
-    if (env.ATRIUM_LOCAL_ONLY !== 'yes') throw new Refusal(503, 'notReady')
+  const { status, reply } = await logged(route ? pathname : 'unknown', env, async (databases) => {
+    const context = { ...databases, ...settings(env), now }
     if (!route) throw new Refusal(404, 'notFound')
-    if (request.method !== 'POST') throw new Refusal(405, 'postOnly')
+    const isRead = route.for === 'anyone' && route.method === 'GET'
+    if (request.method !== (isRead ? 'GET' : 'POST')) throw new Refusal(405, isRead ? 'getOnly' : 'postOnly')
+    if (isRead) return route.answer(context, undefined)
     if (!/^application\/json(;|$)/i.test(request.headers.get('content-type') ?? '')) throw new Refusal(415, 'jsonOnly')
-    return route(db, await read(request), now)
+    if (route.for === 'anyone') return route.answer(context, parsed(await readBody(request, MAX_OPEN_BODY)))
+    const { device, body } = await signedRequest(context.login, request, context.host, pathname, now)
+    return route.answer(context, parsed(body), device)
   })
   return Response.json(reply, { status })
 }
 
 export async function daily(env: Env, now: number): Promise<void> {
-  await logged('daily', env, async (db) => {
+  await logged('daily', env, async ({ db, login }) => {
     await tidy(db, now)
-    return { reply: {}, code: 'ok', items: 0 }
+    await tidyCodes(login, now)
+    return ok({})
   })
 }
 
-/** Reads no more than the limit, whatever length the request claims to have. */
-async function read(request: Request): Promise<unknown> {
-  const decoder = new TextDecoder()
-  let text = ''
-  let bytes = 0
-  for await (const chunk of request.body ?? []) {
-    bytes += chunk.byteLength
-    if (bytes > MAX_BODY) throw new Refusal(413, 'tooLarge')
-    text += decoder.decode(chunk, { stream: true })
-  }
-  return json(text + decoder.decode(), 'badJSON')
+const parsed = (body: ArrayBuffer) => json(new TextDecoder().decode(body), 'badJSON')
+
+/** Which host and app the login is for. Without both, the service answers nobody. */
+function settings({ ATRIUM_SYNC_HOST: host = '', ATRIUM_APP_ID: app = '' }: Env): { host: string; app: string } {
+  if (!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(host) || !/^[A-Z0-9]{10}(\.[A-Za-z0-9-]+)+$/.test(app)) throw new Refusal(503, 'notReady')
+  return { host, app }
 }
 
 /** Does the work and logs one line about it. An error can quote what a device sent, which must not reach the log, so errors stop here. */
-async function logged(route: string, env: Env, work: (db: Database) => Promise<Outcome>): Promise<{ status: number; reply: object }> {
-  const db = new Database(env.DB)
+async function logged(route: string, env: Env, work: (databases: Databases) => Promise<Outcome>): Promise<{ status: number; reply: object }> {
+  const [db, login] = [new Database(env.DB), new Database(env.LOGIN)]
   const started = Date.now()
-  const log = (status: number, code: string, items: number) =>
-    console.log(JSON.stringify({ route, status, code, items, read: db.read, written: db.written, ms: Date.now() - started }))
+  const log = (status: number, code: string, items: number) => {
+    const rows = { read: db.read + login.read, written: db.written + login.written }
+    console.log(JSON.stringify({ route, status, code, items, ...rows, ms: Date.now() - started }))
+  }
   try {
-    const { reply, code, items } = await work(db)
+    const { reply, code, items } = await work({ db, login })
     log(200, code, items)
     return { status: 200, reply }
   } catch (error) {
-    const { status, code } = error instanceof Refusal ? error : new Refusal(500, 'failed')
+    const { status, code, more } = error instanceof Refusal ? error : new Refusal(500, 'failed')
     // Of a database's error, only SQLite's own name for it is safe to log.
     log(status, status === 500 ? (/\bSQLITE_[A-Z]+/.exec(String(error))?.[0] ?? code) : code, 0)
-    return { status, reply: { error: code } }
+    return { status, reply: { error: code, ...more } }
   }
 }

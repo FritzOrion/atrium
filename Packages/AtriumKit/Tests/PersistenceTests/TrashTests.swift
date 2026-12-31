@@ -203,6 +203,41 @@ struct TrashTests {
         #expect(try fixture.erase(groceries, errands).isEmpty)
     }
 
+    @Test("A trash screen lists what's hidden with a list, and erasing takes only what it's given")
+    func onlyWhatWasListed() throws {
+        try fixture.moveToTrash(bread)
+        try fixture.moveToTrash(groceries)
+        let hidden = try fixture.database.read { try MirrorFixture.mirror.hidden(with: [groceries], in: $0) }
+        #expect(Set(hidden) == [milk, carton])
+
+        // Another device adds a task to the list, and the screen hasn't shown it yet.
+        let eggs = SyncedItem("tasks", UUID())
+        try fixture.fromSync(
+            "sealedTasks", eggs.id, sealing: ["title": .text("Eggs")], asIs: ["listID": groceries.id.lowercased])
+        let erased = try fixture.database.write { try MirrorFixture.mirror.erase([groceries] + hidden, in: $0) }
+        #expect(erased == [groceries, milk, carton])
+        #expect(try visible() == [errands, eggs, recipe])
+        #expect(try trash() == [bread])
+        // An item is only erased from inside something that goes with it.
+        #expect(try fixture.database.write { try MirrorFixture.mirror.erase([eggs], in: $0) }.isEmpty)
+    }
+
+    @Test("Putting a list back is an edit to everything in it, two levels down, but to nothing trashed on its own")
+    func putBackIsAnEdit() throws {
+        try fixture.moveToTrash(bread)
+        try fixture.moveToTrash(groceries)
+        try fixture.edit(#"UPDATE "versions" SET "state" = 0, "base" = ''"#)
+
+        try fixture.putBack(groceries)
+
+        let unsent = try fixture.database.read {
+            try Row.fetchAll($0, sql: #"SELECT * FROM "versions" WHERE "state" <> 0"#)
+        }
+        #expect(Set(unsent.map { $0["columnName"] as String }) == ["deletedAt"])
+        #expect(Set(unsent.map { $0["id"] as String }) == Set([groceries, milk, carton].map(\.id.lowercased)))
+        #expect(unsent.allSatisfy { ($0["base"] as String) < $0["time"] && $0["base"] != "" })
+    }
+
     @Test("An item moved out of a list before the list is erased survives", arguments: [true, false])
     func movedOut(onThisDevice: Bool) throws {
         try fixture.moveToTrash(groceries)

@@ -46,8 +46,8 @@ struct Items: Sendable {
         try await database.write { db in try mirror.putBack([item], in: db) }
     }
 
-    /// Erases an item that's in the trash for good, with the notes in it if it's a list.
-    func erase(_ item: SyncedItem) async throws {
-        try await database.write { db in _ = try mirror.erase([item], in: db) }
+    /// Erases items that the trash lists for good. A note that it didn't list stays, and leaves its list.
+    func erase(_ items: [SyncedItem]) async throws {
+        try await database.write { db in _ = try mirror.erase(items, in: db) }
     }
 }

@@ -70,7 +70,7 @@ struct MirrorFixture {
                         "isPinned" INTEGER NOT NULL DEFAULT 0,
                         "score" REAL,
                         "thumbnail" BLOB,
-                        "color" TEXT DEFAULT 'blue',
+                        "color" TEXT DEFAULT 'blue' COLLATE NOCASE,
                         "extra" ANY,
                         "deletedAt" TEXT
                     ) STRICT;
@@ -167,9 +167,10 @@ struct MirrorFixture {
         try database.write { try Self.mirror.putBack(items, in: $0) }
     }
 
+    /// Erases items with what's inside them, as a trash screen that lists it does.
     @discardableResult
     func erase(_ items: SyncedItem...) throws -> Set<SyncedItem> {
-        try database.write { try Self.mirror.erase(items, in: $0) }
+        try database.write { try Self.mirror.erase(items + Self.mirror.hidden(with: items, in: $0), in: $0) }
     }
 
     /// Writes as the sync engine will when it saves changes from other devices. It leaves out what the engine will add

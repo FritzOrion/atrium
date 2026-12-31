@@ -33,14 +33,14 @@ Each device keeps the full database, as it does now. A small Cloudflare Worker w
 - **The unit is a field.** The latest edit shows, and the service alone decides which that is.
 - **Each edit names what it replaced on screen.** If the service holds something else, the text that lost is kept, and the owner can copy it back.
 - **Deleting moves an item to a trash that syncs.** It stays there until the owner empties the trash by hand.
-- **Erasing lists the edits its author had seen.** The service refuses it if the item holds anything newer. An edit to an erased item counts only if it names that erase, and then the whole item comes back.
-- **A list takes with it only what the owner sees in it.** In the trash, a list hides its items, and putting it back returns them. Erasing it erases the items the owner sees in it, each by name. Any others show under "No list". So references are optional, and sealed tables have no foreign keys.
+- **Erasing lists the edits its author had seen.** The service refuses it if the item holds anything newer. An edit to an erased item counts only if it names that erase, and then the whole item comes back. An edit that had already lost to one the author saw brings nothing back. Its text is kept, as if it had come before the erase.
+- **A list takes with it only what the owner sees in it.** In the trash, a list hides its items, and the trash lists them by name under it. Erasing the list erases the items the trash listed. Any others show under "No list". Putting the list back returns its items, and counts as an edit to each, so an erase that hadn't heard of it can't take them. So references are optional, and sealed tables have no foreign keys.
 - **A rewound database is noticed.** Every change leaves a random mark. A device whose last mark is missing knows the database went back in time, and every device then offers its data again.
 
 **What the service can and can't do:**
 - **It can't read or change content.** Values are sealed on the device, and each field is signed with a key derived from the content key.
 - **It sees metadata:** random IDs, item types and field names, edit times, which device made each edit, rough sizes, which item belongs to which, and when and from what internet address a device connects. Backblaze sees the backups' dates and sizes, and the internet address of the device that uploads them.
-- **If someone broke in,** they could stop syncing, hide items, or show old versions to a new device.
+- **If someone broke in,** they could stop syncing, hide items, show old versions to a new device, bring back an old version of an item that was erased, or replace newer text with a draft that was typed while that device's clock was ahead. They couldn't write anything new.
 
 **The owner's choices:** the trash is emptied only by hand, the service runs on the owner's own domain, and Cloudflare's paid plan starts when real data goes in.
 
@@ -58,18 +58,29 @@ Throwaway code, with Atrium's real sealed tables, on Cloudflare's own runtime an
 
 **The first version was wrong, though its tests passed.** An independent review found that emptying the trash could destroy an item another device had just edited, and that the tests counted the loss as correct. The rule above replaced it.
 
+**Three more reviewers tried to break the real engine on 29 Dec 2026,** each on their own, before anything went online. They found seven faults that its tests had missed, and each now has a test that fails without its fix:
+- Emptying the trash could erase an item that arrived after the trash was shown.
+- A list that was put back could return without its items.
+- A text that an old erase replaced could leave the kept list the same day.
+- Two texts in one field could get the same edit time, and then one was lost.
+- An erased item could come back after a lost reply.
+- A rewind in the middle of a push could go unnoticed.
+- A new capital letter didn't sync in a column that ignores case.
+
+They also showed the last two things that a break-in could do, which are listed above and stay.
+
 ## Consequences
-- **Sync bugs are ours to fix.** The cases, the random histories and the deliberate breaks move into the repo with the engine, and an independent review comes before the service goes online.
+- **Sync bugs are ours to fix.** The cases, the random histories and the deliberate breaks are in the repo with the engine. The login gets an independent review of its own before the service goes online.
 - **CLAUDE.md's rule 3 changes:** a server holds personal content only as ciphertext it can't open. Apple Health data never reaches the sync service.
 - **iCloud Keychain still carries the key,** and the recovery code covers its loss.
 - **SQLiteData stays** as the query library. Its CloudKit sync goes unused.
 - **Sizes:** D1 holds at most 2 MB in one row. A sealed value is at most about 700 KB, and photos and other files will go to Cloudflare's file storage, with the first screen that needs them.
 - **Costs:** $5 a month from the day real data goes in, plus a domain, which booking needed anyway. Backups are free up to 10 GB.
 - **Limits that stay:**
-  - Around a rewind, an erased item can come back. That includes one erased just after it, until every device has synced again. Kept text from the lost stretch is gone.
+  - After a rewind, an item that was erased in the lost stretch can come back. Kept text from that stretch is gone.
   - A device on an older version of Atrium can't erase an item that holds something only a newer version knows.
   - With a wrong clock while offline, the wrong edit can win. Both texts survive.
-  - Erased items stay, sealed, in Cloudflare's undo history for up to 30 days and in backups for up to 60. Text kept from a conflict goes 30 days after its item is erased, then from the undo history up to 30 days later. A marker with the item's random ID, type and edit times stays for good, so that no device brings it back.
+  - Erased items stay, sealed, in Cloudflare's undo history for up to 30 days and in backups for up to 60. Text kept from a conflict goes 30 days after its item is erased, counted from when the service hears of it, then from the undo history up to 30 days later. A marker with the item's random ID, type and edit times stays for good, so that no device brings it back.
 - **Waking a sleeping phone** waits for the Phase 3 server.
 - **Before real data goes in:** three real devices agree for 7 days, a rewind and a restore have worked, and the owner says go.
 - **Go back to iCloud if** the random tests or the 7-day test lose or revive even one edit, outside the limits above, and the cause isn't found and fixed.

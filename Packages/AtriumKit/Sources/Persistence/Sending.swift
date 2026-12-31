@@ -261,25 +261,19 @@ extension SealedMirror {
             ]
         )
         var last = ""
-        try ChangeLog.$clock.withValue({ now }) {
-            for change in ahead {
-                let column: String = change["columnName"]
-                let time = try String.fetchOne(
-                    db,
-                    sql: column.isEmpty
-                        ? """
-                        UPDATE "erasedRows" SET "time" = atrium_edit_time(?) WHERE "tableName" = ? AND "id" = ?
-                        RETURNING "time"
-                        """
-                        : """
-                        UPDATE "versions" SET "time" = atrium_edit_time(?)
-                        WHERE "tableName" = ? AND "id" = ? AND "columnName" = ? RETURNING "time"
-                        """,
-                    arguments: [max(last, change["replaced"] as String), change["tableName"], change["id"]]
-                        + (column.isEmpty ? [] : [column])
-                )
-                last = time ?? last
+        for change in ahead {
+            let replaced = EditTime(parsing: max(last, change["replaced"] as String))
+            guard let time = EditTime(now: now, random: .random(in: 0 ... .max), replacing: replaced) else {
+                throw DatabaseError(message: "No edit time comes after the last edit's")
             }
+            last = time.text
+            let column: String = change["columnName"]
+            try db.execute(
+                sql: column.isEmpty
+                    ? #"UPDATE "erasedRows" SET "time" = ? WHERE "tableName" = ? AND "id" = ?"#
+                    : #"UPDATE "versions" SET "time" = ? WHERE "tableName" = ? AND "id" = ? AND "columnName" = ?"#,
+                arguments: [last, change["tableName"], change["id"]] + (column.isEmpty ? [] : [column])
+            )
         }
     }
 

@@ -8,8 +8,8 @@ import type { TestEnv } from './worker.ts'
 //
 //   pnpm with-service swift test
 //
-// The command finds the service at $ATRIUM_SYNC_TEST_SERVER, with $ATRIUM_SYNC_TEST_DATABASES databases (`worker.ts`). It
-// has $ATRIUM_SYNC_TEST_MINUTES minutes, or an hour.
+// The command finds the service at $ATRIUM_SYNC_TEST_SERVER, with $ATRIUM_SYNC_TEST_DATABASES databases (`worker.ts`), and
+// needs no sign-in. It has $ATRIUM_SYNC_TEST_MINUTES minutes, or an hour.
 
 const DATABASES = 8
 const MINUTES = Number(process.env['ATRIUM_SYNC_TEST_MINUTES'] ?? 60)
@@ -27,7 +27,7 @@ const harness = createTestHarness({
         compatibility_date: '2026-12-01',
         send_metrics: false,
         vars: { ATRIUM_LOCAL_ONLY: 'yes' },
-        d1_databases: databases.map((name) => ({ binding: name, database_name: name, database_id: name })),
+        d1_databases: ['LOGIN', ...databases].map((name) => ({ binding: name, database_name: name, database_id: name })),
       },
     },
   ],
@@ -48,7 +48,8 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal
 try {
   const { url } = await harness.listen()
   const env = await harness.getWorker<TestEnv>().getEnv()
-  for (const name of databases) await createTables(env[name]!)
+  await createTables(env.LOGIN, 'schema-login.sql')
+  for (const name of databases) await createTables(env[name]!, 'schema.sql')
   if (!hasEnded) {
     child = spawn(command, args, {
       stdio: 'inherit',

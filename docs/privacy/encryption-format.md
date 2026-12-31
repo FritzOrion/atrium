@@ -139,12 +139,12 @@ Every edit and every erase has a time, and the latest edit to a field wins. A ti
 
 - **The milliseconds** are 13 digits: the milliseconds since the start of 1970 in UTC, with zeros in front if needed.
 - **The counter** is 6 digits, with zeros in front.
-- **The random digits** are 16 lowercase hex digits. A device draws them with the system's secure random generator each time it opens its database, and uses the same ones until it closes it. So two devices never write the same time, even after one was restored from the other's backup.
+- **The random digits** are 16 lowercase hex digits. A device draws them with the system's secure random generator, new ones for every change. So no two changes have the same time, whether they were made on two devices, on one that was restored from the other's backup, or on one whose clock is behind.
 - **Times sort as text.** Every part has a fixed width, and in ASCII the digits come before the letters. So comparing two times byte by byte compares their milliseconds, then their counters, then their random digits.
 - **A reader accepts only this exact text,** 37 characters long.
 
 ### Making a time
-A new time depends only on the device's clock, its random digits, and the time of what the change replaces, if anything:
+A new time depends only on the device's clock, its own random digits, and the time of what the change replaces, if anything:
 - An edit replaces the field's last edit, or the erase it undoes.
 - An erase replaces the latest of the edits it lists.
 

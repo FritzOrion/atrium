@@ -14,9 +14,9 @@ struct RewindCases {
         let note = try await mac.add("notes", ["title": "start"])
         try await settle(mac, pad)
         world.wait(minute)
-        try await pad.type("from the iPad", in: "title", of: note)
-        world.wait(minute)
         try await mac.type("from the Mac", in: "title", of: note)
+        world.wait(minute)
+        try await pad.type("from the iPad", in: "title", of: note)
         try await mac.erase(note)
         await mac.sync()
         // The copy has the erase, and not that the iPad undid it.

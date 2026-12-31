@@ -43,15 +43,25 @@ test('a check with nothing new reads at most 15 rows', async (t) => {
 })
 
 // A device sends what it had when it brings items back, 100 notes of 9 fields at once.
-test('items that are changed, erased and brought back read at most 300 rows each', async (t) => {
+test('items that are changed, erased, edited too late and brought back read at most 300 rows each', async (t) => {
   const some = ids.slice(0, 100)
   const back = (id: string) => ({ ...note(id, at(5)), fields: note(id, at(5)).fields.map((field) => ({ ...field, base: at(4) })) })
   for (const work of [
     () => mac.edit(...some.map((id) => note(id, at(3)))),
     () => mac.erase(...some.map((id) => erase(id, at(4), seen(at(3))))),
+    () => mac.edit(...some.map((id) => note(id, at(2)))),
     () => mac.edit(...some.map(back)),
   ]) {
     await assertRows(t, { read: 30_000, written: 2500 }, work)
+  }
+})
+
+// A device comes back after a long time offline, and all that was edited there is gone.
+test('1,000 edits to erased items read at most 100 rows each', async (t) => {
+  const gone = ids.slice(1000, 2000)
+  await mac.erase(...gone.map((id) => erase(id, at(4), seen(at(3)))))
+  for (const time of [at(2), at(5)]) {
+    await assertRows(t, { read: 100_000, written: 5000 }, () => mac.edit(...gone.map((id) => edit(id, time, { title: 'late' }, at(1)))))
   }
 })
 

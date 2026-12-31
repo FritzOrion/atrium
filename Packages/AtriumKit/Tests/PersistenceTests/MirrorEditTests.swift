@@ -41,6 +41,14 @@ struct MirrorEditTests {
         #expect(try fixture.waitingRows().isEmpty)
     }
 
+    @Test("A new capital letter is an edit, in a column that ignores case too")
+    func onlyCase() throws {
+        let note = UUID()
+        try fixture.edit(#"INSERT INTO "notes" ("id") VALUES (?)"#, [note.lowercased])
+        try fixture.edit(#"UPDATE "notes" SET "color" = 'Blue'"#)
+        #expect(try fixture.opened("sealedNotes", note)?["color"] == .text("Blue"))
+    }
+
     @Test("An edit seals only the values that changed, and leaves the others' ciphertext as it was")
     func update() throws {
         let note = UUID()

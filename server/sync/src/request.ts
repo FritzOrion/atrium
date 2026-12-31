@@ -10,17 +10,41 @@ export type SyncRequest = { epoch: string; mark: string; ask: Push | { kind: 'pa
 /** A page of kept values starts after the one `since` names, or at the first. */
 export type KeptRequest = { kind: 'page'; since: KeptKey | null; limit: number } | { kind: 'remove'; keys: KeptKey[] }
 
-/** A request the service turns down. The code goes to the device and the log, so it never holds anything the device sent. */
+/** A device that wants to sign in: its public key, and `mac`, `iphone` or `ipad`. */
+export type NewDevice = { key: string; kind: string }
+/** What Apple's sheet gave the device: a new passkey, or one that signed. */
+export type MadePasskey = { id: string; clientData: string; attestation: string }
+export type UsedPasskey = { id: string; clientData: string; authenticatorData: string; signature: string }
+export type SetUp = { challenge: string; code: string; device: NewDevice; passkey: MadePasskey }
+export type SignIn = { challenge: string; device: NewDevice; passkey: UsedPasskey }
+/** Who a request says it's from, from its header. It's only true once the signature is checked. */
+export type Claim = { device: string; time: string; signature: string }
+export type DevicesRequest = { kind: 'list' } | { kind: 'remove'; device: string }
+/** The owner's keys, locked with the recovery code. */
+export type KeyCopy = { text: string; madeAt: number }
+export type KeyCopyRequest = { kind: 'look' } | { kind: 'put'; copy: KeyCopy; replaces: string | null }
+
+/**
+ * A request the service turns down. The code goes to the device and the log, so it never holds anything the device sent.
+ * `more` goes to the device beside it.
+ */
 export class Refusal extends Error {
   readonly status: number
   readonly code: string
+  readonly more: { now?: number }
 
-  constructor(status: number, code: string) {
+  constructor(status: number, code: string, more: { now?: number } = {}) {
     super(code)
     this.status = status
     this.code = code
+    this.more = more
   }
 }
+
+/** The largest request of a device. A push goes to D1 as one value, and D1 takes at most 2,000,000 bytes in one. */
+export const MAX_BODY = 1_900_000
+/** The largest request of anyone else. A sign-in is under 2,000 bytes. */
+export const MAX_OPEN_BODY = 10_000
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -37,6 +61,17 @@ const RULES = {
   column: { pattern: NAME, refusal: 'badColumn' },
   time: { pattern: TIME, refusal: 'badTime' },
   signature: { pattern: /^[!-~]{1,200}$/, refusal: 'badSignature' },
+  /** When it ends, random digits, and the service's own signature of both (`login.ts`). */
+  challenge: { pattern: /^\d{13}\.[0-9a-f]{32}\.[0-9a-f]{64}$/, refusal: 'badChallenge' },
+  /** The letters and digits of a recovery code. At 5 random bits each, nobody guesses 16 of them in the hour they're good for. */
+  code: { pattern: /^[0-9A-HJKMNP-TV-Z]{16}$/, refusal: 'badCode' },
+  /** 65 bytes: 4, for a point that isn't compressed, then x and y. The last letter has 2 spare bits, so only one spelling is taken. */
+  key: { pattern: /^B[A-P][\w-]{84}[AEIMQUYcgkosw048]$/, refusal: 'badKey' },
+  kind: { pattern: /^(mac|iphone|ipad)$/, refusal: 'badKind' },
+  device: { pattern: /^[0-9a-f]{64}$/, refusal: 'badDevice' },
+  passkey: { pattern: /^[\w-]+$/, refusal: 'badPasskey' },
+  /** The locked copy's format (docs/privacy/encryption-format.md). Nothing readable is spelled this way. */
+  keyCopy: { pattern: /^hqr[1-9][0-9]*\.[!-~]+$/, refusal: 'badCopy' },
 }
 
 type Input = Record<string, unknown>
@@ -62,6 +97,56 @@ export function parseKept(body: unknown): KeptRequest {
     case 'remove':
       return { kind: 'remove', keys: list(input.remove, keptKey, 'badRemove') }
   }
+}
+
+export function parseSetUp(body: unknown): SetUp {
+  const input = object(body, 'badRequest')
+  const passkey = object(input.passkey, 'badPasskey')
+  return {
+    challenge: text(input, 'challenge'),
+    code: text(input, 'code'),
+    device: newDevice(input),
+    passkey: { id: text(passkey, 'id', 'passkey'), clientData: text(passkey, 'clientData', 'passkey'), attestation: text(passkey, 'attestation', 'passkey') },
+  }
+}
+
+export function parseSignIn(body: unknown): SignIn {
+  const input = object(body, 'badRequest')
+  const passkey = object(input.passkey, 'badPasskey')
+  return {
+    challenge: text(input, 'challenge'),
+    device: newDevice(input),
+    passkey: {
+      id: text(passkey, 'id', 'passkey'),
+      clientData: text(passkey, 'clientData', 'passkey'),
+      authenticatorData: text(passkey, 'authenticatorData', 'passkey'),
+      signature: text(passkey, 'signature', 'passkey'),
+    },
+  }
+}
+
+function newDevice(input: Input): NewDevice {
+  const device = object(input.device, 'badDevice')
+  return { key: text(device, 'key'), kind: text(device, 'kind') }
+}
+
+/** `Atrium <device ID>.<time in ms>.<signature>`, or nothing if the header is anything else. */
+export function parseClaim(header: string | null): Claim | undefined {
+  const [, device, time, signature] = /^Atrium ([0-9a-f]{64})\.(\d{13})\.([\w-]{86})$/.exec(header ?? '') ?? []
+  return device && time && signature ? { device, time, signature } : undefined
+}
+
+export function parseDevices(body: unknown): DevicesRequest {
+  const input = object(body, 'badRequest')
+  return 'remove' in input ? { kind: 'remove', device: text(input, 'remove', 'device') } : { kind: 'list' }
+}
+
+export function parseKeyCopy(body: unknown): KeyCopyRequest {
+  const input = object(body, 'badRequest')
+  if (!('put' in input)) return { kind: 'look' }
+  const put = object(input.put, 'badCopy')
+  const copy = { text: text(put, 'text', 'keyCopy'), madeAt: whole(put.madeAt, 0, 9_999_999_999_999, 'badCopy') }
+  return { kind: 'put', copy, replaces: input.replaces === null ? null : text(input, 'replaces', 'keyCopy') }
 }
 
 function edit(input: Input): Edit {
@@ -110,9 +195,11 @@ function theOneOf<Kind extends string>(input: Input, kinds: Kind[]): Kind {
   return kind
 }
 
-function text(input: Input, name: keyof typeof RULES): string {
+function text(input: Input, name: keyof typeof RULES): string
+function text(input: Input, name: string, rule: keyof typeof RULES): string
+function text(input: Input, name: string, rule = name as keyof typeof RULES): string {
   const value = input[name]
-  const { pattern, refusal } = RULES[name]
+  const { pattern, refusal } = RULES[rule]
   if (!matches(value, pattern)) throw new Refusal(400, refusal)
   return value
 }
@@ -135,9 +222,21 @@ function unique<One>(all: One[], key: (one: One) => string, refusal: string): On
   return all
 }
 
-function object(input: unknown, refusal: string): Input {
+export function object(input: unknown, refusal: string): Input {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Refusal(400, refusal)
   return input as Input
+}
+
+/** Reads no more than `most` bytes, whatever length the request claims to have. */
+export async function readBody(request: Request, most: number): Promise<ArrayBuffer> {
+  const chunks: Uint8Array[] = []
+  let bytes = 0
+  for await (const chunk of request.body ?? []) {
+    bytes += chunk.byteLength
+    if (bytes > most) throw new Refusal(413, 'tooLarge')
+    chunks.push(chunk)
+  }
+  return new Blob(chunks).arrayBuffer()
 }
 
 /** JSON.parse quotes its input when it fails, so its own error goes no further. */

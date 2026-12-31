@@ -1,7 +1,7 @@
 import { IS_LIVE, PAGE_BYTES, SAME_ITEM, SIZE, STORED_FIELD, type Database, type StoredField } from './database.ts'
 import type { KeptKey, KeptRequest } from './request.ts'
 
-// Values that lost a conflict. Each stays until the owner removes it, or until its item has been erased for 30 days.
+// Values that lost a conflict. Each stays until the owner removes it, or for 30 days once its item is erased.
 
 export type KeptReply = { kept: StoredField[]; cursor: KeptKey | null; more: boolean } | Record<string, never>
 
@@ -14,8 +14,10 @@ const PAGE = `WITH sized AS (
 const COUNT = `SELECT count(*) AS count FROM kept WHERE ${AFTER}`
 const REMOVE = `DELETE FROM kept WHERE (${KEY}) IN
   (SELECT value->>'table', value->>'id', value->>'column', value->>'time' FROM json_each(?1))`
-const TIDY = `DELETE FROM kept WHERE NOT ${IS_LIVE('kept')}
-  AND EXISTS (SELECT 1 FROM fields erase WHERE ${SAME_ITEM('erase', 'kept')} AND erase.columnName = '' AND erase.time < ?1)`
+/** When the service last changed a kept value's item. For one that's erased, that's when the erase came. */
+const CHANGED_AT = `(SELECT takenAt FROM pushes WHERE position >=
+  (SELECT position FROM rows WHERE ${SAME_ITEM('rows', 'kept')}) ORDER BY position LIMIT 1)`
+const TIDY = `DELETE FROM kept WHERE NOT ${IS_LIVE('kept')} AND ${CHANGED_AT} < ?1`
 
 const DAY = 86_400_000
 
@@ -32,7 +34,7 @@ export async function kept(db: Database, request: KeptRequest): Promise<KeptRepl
   return { kept: page, cursor, more: page.length < left.count }
 }
 
-/** Removes what was kept for items erased over 30 days ago. */
+/** Removes what was kept for erased items, once the owner has had 30 days to find it. */
 export async function tidy(db: Database, now: number): Promise<void> {
-  await db.run([TIDY, String(now - 30 * DAY).padStart(13, '0')])
+  await db.run([TIDY, now - 30 * DAY])
 }

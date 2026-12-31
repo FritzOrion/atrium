@@ -44,8 +44,9 @@ CREATE TABLE IF NOT EXISTS kept (
 ) STRICT, WITHOUT ROWID;
 
 -- A random mark for each push that changed something, at the last position it used. A device whose mark is gone knows the
--- database went back in time.
+-- database went back in time. `takenAt` is the service's own clock. The times of the edits in a push can be months older.
 CREATE TABLE IF NOT EXISTS pushes (
   position INTEGER PRIMARY KEY,
-  mark TEXT NOT NULL
+  mark TEXT NOT NULL,
+  takenAt INTEGER NOT NULL
 ) STRICT;

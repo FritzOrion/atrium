@@ -77,6 +77,58 @@ struct EraseCases {
         }
     }
 
+    @Test(
+        "A list that was put back on another device survives an erase that hadn't heard, with all that's in it",
+        arguments: [false, true])
+    func listPutBackElsewhere(sentFirst: Bool) async throws {
+        let (mac, pad) = (try world.device(), try world.device())
+        let list = try await mac.add("lists", ["title": "Moving house"])
+        let lease = try await mac.add("tasks", ["title": "cancel the lease", "listID": list.id.lowercased])
+        try await mac.add("steps", ["title": "find the contract", "taskID": lease.id.lowercased])
+        try await mac.add("tasks", ["title": "book the van", "listID": list.id.lowercased])
+        try await mac.moveToTrash(list)
+        try await settle(mac, pad)
+
+        world.wait(day)
+        try await pad.putBack(list)
+        if sentFirst { await pad.sync() }
+        world.wait(day)
+        try await mac.erase(list)
+        try await settle(mac, pad)
+        for device in [mac, pad] {
+            #expect(try await device.texts(#"SELECT "title" FROM "visibleLists""#) == ["Moving house"])
+            #expect(
+                try await device.texts(#"SELECT "title" FROM "visibleTasks" ORDER BY "title""#)
+                    == ["book the van", "cancel the lease"])
+            #expect(try await device.texts(#"SELECT "title" FROM "visibleSteps""#) == ["find the contract"])
+            #expect(try await device.waiting() == 0)
+        }
+    }
+
+    @Test("What was added elsewhere to a list in the trash survives the list's erase, unless the trash listed it")
+    func addedToATrashedList() async throws {
+        let (mac, pad) = (try world.device(), try world.device())
+        let list = try await mac.add("lists", ["title": "Old list"])
+        try await settle(mac, pad)
+
+        try await mac.moveToTrash(list)
+        // The trash is open on the Mac, and lists nothing inside. The iPad hasn't heard that the list is there.
+        let listed = try await mac.database.read { [mirror = mac.mirror] in
+            try [list] + mirror.hidden(with: [list], in: $0)
+        }
+        #expect(listed == [list])
+        try await pad.add("tasks", ["title": "an hour of writing", "listID": list.id.lowercased])
+        try await settle(mac, pad)
+        #expect(try await mac.texts(#"SELECT "title" FROM "visibleTasks""#) == [])
+
+        try await mac.write { [mirror = mac.mirror] in _ = try mirror.erase(listed, in: $0) }
+        try await settle(mac, pad)
+        for device in [mac, pad] {
+            #expect(try await device.count("lists") == 0)
+            #expect(try await device.texts(#"SELECT "title" FROM "visibleTasks""#) == ["an hour of writing"])
+        }
+    }
+
     @Test("An edit that reaches the service just before the erase survives")
     func editJustBefore() async throws {
         let (mac, pad) = (try world.device(), try world.device())
@@ -177,8 +229,38 @@ struct EraseCases {
         }
     }
 
-    @Test("An unsent edit survives an erase whose author saw only a later one")
-    func onlyLaterSeen() async throws {
+    @Test("A note that was brought back and erased again stays erased, even where nobody heard it was back")
+    func lostReplyToBringingBack() async throws {
+        let (mac, phone, pad) = (try world.device(), try world.device(), try world.device())
+        let note = try await mac.add("notes", ["title": "start", "body": "old body"])
+        try await settle(mac, phone, pad)
+        world.wait(minute)
+        try await pad.type("from the iPad", in: "title", of: note)  // It's offline.
+        world.wait(minute)
+        try await mac.type("new body", in: "body", of: note)
+        await mac.sync()
+        await phone.sync()
+        try await phone.erase(note)
+        await phone.sync()
+
+        // The iPad brings the note back with the old body, and the reply gets lost.
+        world.wait(minute)
+        pad.afterNext(.edits) { pad.afterNext(.edits) { throw SyncProblem.cantConnect } }
+        #expect(await pad.sync() == .stopped(.cantConnect))
+        // The Mac has the newer body, so it shows all there is, and the owner erases it there.
+        try await settle(mac)
+        #expect(try await mac.texts("SELECT title || '/' || body FROM notes") == ["from the iPad/new body"])
+        world.wait(minute)
+        try await mac.erase(note)
+        try await settle(mac, pad, phone)
+        for device in [mac, pad, phone] {
+            #expect(try await device.count("notes") == 0)
+            #expect(try await device.waiting() == 0)
+        }
+    }
+
+    @Test("An unsent edit that lost to one the eraser saw is kept, and its note is gone", arguments: [false, true])
+    func onlyLaterSeen(sentFirst: Bool) async throws {
         let (mac, pad) = (try world.device(), try world.device())
         let note = try await mac.add("notes", ["title": "start"])
         try await settle(mac, pad)
@@ -186,11 +268,38 @@ struct EraseCases {
         world.wait(minute)
         try await pad.type("from the iPad, later", in: "title", of: note)
         try await pad.erase(note)
+        if sentFirst { await mac.sync() }
         await pad.sync()
         try await settle(mac, pad)
-        let shown = try await mac.texts("SELECT title FROM notes")
-        #expect(try await (shown + world.kept()).contains("from the Mac, offline"))
-        #expect(try await pad.texts("SELECT title FROM notes") == shown)
+        for device in [mac, pad] {
+            #expect(try await device.count("notes") == 0)
+            #expect(try await device.waiting() == 0)
+        }
+        #expect(try await world.kept().contains("from the Mac, offline"))
+    }
+
+    @Test("What was typed during a sync, and lost to an edit that the eraser saw, is sent before the note goes")
+    func lostWhileSyncing() async throws {
+        let (mac, pad) = (try world.device(), try world.device(skew: 2 * minute))
+        let note = try await mac.add("notes", ["title": "start"])
+        try await settle(mac, pad)
+        try await pad.type("from the iPad", in: "title", of: note)
+        try await pad.erase(note)
+        await pad.sync()
+        // The Mac's clock is behind the iPad's. The connection drops before it can send this.
+        mac.beforeNext(.page) {
+            try await mac.type("from the Mac", in: "title", of: note)
+            mac.onRequest { request, send in
+                guard request.kind == .page else { throw SyncProblem.cantConnect }
+                return try await send()
+            }
+        }
+        #expect(await mac.sync() == .stopped(.cantConnect))
+        #expect(try await mac.texts("SELECT title FROM notes") == ["from the Mac"])
+        mac.onRequest(nil)
+        try await settle(mac, pad)
+        for device in [mac, pad] { #expect(try await device.count("notes") == 0) }
+        #expect(try await world.kept().contains("from the Mac"))
     }
 
     @Test(
@@ -223,6 +332,33 @@ struct EraseCases {
         try await settle(laptop, mac, pad, phone)
         for device in [laptop, mac, pad, phone] {
             #expect(try await device.count("notes") == 0)
+            #expect(try await device.waiting() == 0)
+        }
+    }
+
+    @Test("A note that came back shows even where it was erased with everything it holds now")
+    func nothingNewCameBack() async throws {
+        let (mac, pad, phone) = (try world.device(), try world.device(), try world.device())
+        let note = try await mac.add("notes", ["title": "start", "body": "old body"])
+        try await settle(mac, pad, phone)
+        world.wait(minute)
+        try await mac.type("new body", in: "body", of: note)
+        await mac.sync()
+        await pad.sync()
+        // The owner erases it on the Mac, which then stays offline.
+        try await mac.erase(note)
+        await mac.sync()
+        world.wait(minute)
+        // The iPhone never had the new body. It brings the note back for a title, and then the owner erases it there.
+        try await phone.type("from the iPhone", in: "title", of: note)
+        await phone.sync()
+        try await phone.erase(note)
+        await phone.sync()
+        // The iPad has the body that the iPhone never showed, so the note comes back once more, as the Mac knew it.
+        await pad.sync()
+        try await settle(mac, phone, pad)
+        for device in [mac, phone, pad] {
+            #expect(try await device.texts("SELECT title || '/' || body FROM notes") == ["start/new body"])
             #expect(try await device.waiting() == 0)
         }
     }

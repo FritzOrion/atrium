@@ -243,10 +243,12 @@ final class Device: Sendable {
         try await write { [mirror] in try mirror.putBack(items, in: $0) }
     }
 
-    /// Moves an item to the trash and erases it there, with what the owner sees inside it.
+    /// Moves an item to the trash and erases it there, with what's inside it.
     func erase(_ item: SyncedItem) async throws {
         try await moveToTrash(item)
-        let erased = try await write { [mirror] in try mirror.erase([item], in: $0) }
+        let erased = try await write { [mirror] in
+            try mirror.erase([item] + mirror.hidden(with: [item], in: $0), in: $0)
+        }
         try #require(erased.contains(item), "It stayed in the trash")
     }
 

@@ -156,7 +156,8 @@ struct RestoreDrill {
 
         let trashedTasks = tasks.prefix(2000).map { SyncedItem("tasks", $0) }
         try mirror.moveToTrash(lists.prefix(20).map { SyncedItem("lists", $0) } + trashedTasks, in: db)
-        try mirror.erase(lists.prefix(5).map { SyncedItem("lists", $0) } + trashedTasks.prefix(500), in: db)
+        let erased = lists.prefix(5).map { SyncedItem("lists", $0) } + trashedTasks.prefix(500)
+        try mirror.erase(erased + mirror.hidden(with: erased, in: db), in: db)
         try db.execute(
             sql: """
                 UPDATE "versions" SET "base" = '', "state" = 0;

@@ -1,14 +1,15 @@
-import { answer, daily, type Env } from '../src/service.ts'
+import { daily } from '../src/service.ts'
+import { answerAnyone, isOnThisMac } from './stand-in.ts'
 
-// The service as the tests of the sync engine reach it (`run-with-service.ts`). It's in no `wrangler.toml`, so Wrangler can't
-// deploy it.
+// The service as the tests of the sync engine reach it (`run-with-service.ts`), without signing in. It's in no `wrangler.toml`,
+// so deploying the service never deploys this. Online it would answer nobody.
 //
 // The first part of each path picks one of several databases, so that tests can run side by side. What follows is one of
 // - `/<time>/v1/…`, the service itself, as if it were that moment
 // - `/broken/<how>/v1/…`, an answer that isn't the service's
 // - `/test/<step>`, which does something to the database that the service can't notice
 
-export type TestEnv = { ATRIUM_LOCAL_ONLY?: string; [database: `DB${number}`]: D1Database }
+export type TestEnv = { ATRIUM_LOCAL_ONLY?: string; LOGIN: D1Database; [database: `DB${number}`]: D1Database }
 type StoredRow = { table: string; id: string; column: string; time: string; value: string | null; signature: string }
 
 const TABLES = ['meta', 'rows', 'fields', 'kept', 'pushes']
@@ -34,7 +35,7 @@ const STEPS: Record<string, (db: D1Database, request: Request) => Promise<unknow
       await db.batch([
         db.prepare(store).bind(table, id, column, time, value, signature),
         db.prepare(`INSERT INTO rows VALUES (?, ?, ${next}) ON CONFLICT DO UPDATE SET position = excluded.position`).bind(table, id),
-        db.prepare(`INSERT INTO pushes SELECT max(position), max(position) || ':' || ${RANDOM_ID} FROM rows`),
+        db.prepare(`INSERT INTO pushes SELECT max(position), max(position) || ':' || ${RANDOM_ID}, 0 FROM rows`),
       ])
     }
   },
@@ -60,15 +61,13 @@ export default {
     const { pathname, origin } = new URL(request.url)
     const [, database = '', kind = '', what = '', ...rest] = pathname.split('/')
     const db = env[`DB${Number(database)}`]
-    if (env.ATRIUM_LOCAL_ONLY !== 'yes' || !db) return new Response('Not found', { status: 404 })
+    if (!isOnThisMac(request, env) || !db) return new Response('Not found', { status: 404 })
     if (kind === 'broken') return BROKEN[what]!(request, database)
-    if (kind === 'test' && what === 'daily') return Response.json((await daily(service(db), Number(rest[0]))) ?? {})
+    if (kind === 'test' && what === 'daily') return Response.json((await daily({ DB: db, LOGIN: env.LOGIN }, Number(rest[0]))) ?? {})
     if (kind === 'test') return Response.json((await STEPS[what]!(db, request)) ?? {})
-    return answer(new Request(`${origin}/${[what, ...rest].join('/')}`, request), service(db), Number(kind))
+    return answerAnyone(new Request(`${origin}/${[what, ...rest].join('/')}`, request), { DB: db, LOGIN: env.LOGIN }, Number(kind))
   },
 } satisfies ExportedHandler<TestEnv>
-
-const service = (DB: D1Database): Env => ({ DB, ATRIUM_LOCAL_ONLY: 'yes' })
 
 async function run(db: D1Database, ...statements: string[]): Promise<unknown[][]> {
   return (await db.batch(statements.map((sql) => db.prepare(sql)))).map(({ results }) => results)

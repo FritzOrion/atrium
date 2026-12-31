@@ -30,12 +30,16 @@ extension SealedMirror {
         try SyncState.remember(mark: mark, in: db)
     }
 
-    /// Marks the changes in `push` as sent. Edits to an item that turns out to be erased didn't count, and nor did an
-    /// erase of one that's still there, so those stay unsent.
+    /// Marks the changes in `push` as sent. An erase of an item that's still there didn't count, so it stays unsent.
+    ///
+    /// Edits to an item that turns out to be erased didn't count either, unless the eraser had seen each of them, or a later
+    /// one in its field. Then the service keeps the ones that lost, as it does for an item that's there.
     private func markSent(_ push: Push, unless answer: [ServiceItem], in db: Database) throws {
         switch push.changes {
         case .edits(let items):
-            let erased = Set(answer.filter(\.isErased).map(\.address))
+            let erases = Dictionary(
+                answer.compactMap { item in item.erase.map { (item.address, $0) } },
+                uniquingKeysWith: { first, _ in first })
             let mark = try db.cachedStatement(
                 sql: """
                     UPDATE "versions" SET "base" = '', "state" = \(ChangeLog.State.sent.rawValue)
@@ -45,7 +49,8 @@ extension SealedMirror {
                 sql: """
                     UPDATE "versions" SET "base" = ? WHERE "tableName" = ? AND "id" = ? AND "columnName" = ?
                     """)
-            for item in items where !erased.contains(item.address) {
+            for item in items {
+                if let erase = erases[item.address], !erase.hadSeen(item.fields) { continue }
                 let (table, id) = (item.address.table, item.address.id.text)
                 for field in item.fields {
                     try mark.execute(arguments: [table, id, field.column, field.time])
@@ -56,7 +61,7 @@ extension SealedMirror {
                 }
             }
         case .erases(let items):
-            let live = Set(answer.filter { !$0.isErased }.map(\.address))
+            let live = Set(answer.filter { $0.erase == nil }.map(\.address))
             let mark = try db.cachedStatement(
                 sql: """
                     UPDATE "erasedRows" SET "state" = \(ChangeLog.State.sent.rawValue)
@@ -90,10 +95,10 @@ extension SealedMirror {
     ) throws {
         switch (try LocalItem(item.address, in: db), item.content) {
         case (.live(let edits), .erased(let erase)):
-            if edits.contains(where: { !erase.saw($0) }) {
-                try bringBack(item.address, from: erase, in: db)
-            } else {
-                try self.erase(item.address, erase, in: db)
+            switch erase.verdict(on: edits) {
+            case .allSeen: try self.erase(item.address, erase, in: db)
+            case .someUnseen: try bringBack(item.address, from: erase, in: db)
+            case .someNotKept: break
             }
         case (.erased(let mine), .erased(let erase)):
             // The owner erased it on two devices, so they had seen what either had. If no erase says so, a third device
@@ -266,24 +271,35 @@ private struct LocalEdit {
 }
 
 extension ServiceItem.Erase {
-    /// Whether the author of this erase had seen an edit that this device holds, or a later one that replaced it. If not,
-    /// the item comes back.
-    fileprivate func saw(_ edit: LocalEdit) -> Bool {
-        guard let seen = seen[edit.column] else { return false }
-        switch edit.state {
-        case .sent:
-            return edit.time <= seen
-        case .unsent, .offeredAgain:
-            // If the author saw only a later edit, the service may never have had this one, or lost it when its database
-            // went back in time. Then it would keep no copy of it.
-            return edit.time == seen
-        }
+    fileprivate enum Verdict {
+        /// The eraser had seen every edit, or a later one that replaced it. The item goes.
+        case allSeen
+        /// The item comes back.
+        case someUnseen
+        /// The eraser had seen later edits than some that the service may never have had, or lost when its database went back
+        /// in time. So it may hold no copy of them. The item stays until those are sent and the service keeps them.
+        case someNotKept
+    }
+
+    /// What this erase means for an item with these edits.
+    fileprivate func verdict(on edits: [LocalEdit]) -> Verdict {
+        guard edits.allSatisfy({ saw($0.time, in: $0.column) }) else { return .someUnseen }
+        return edits.allSatisfy { $0.state == .sent || $0.time == seen[$0.column] } ? .allSeen : .someNotKept
+    }
+
+    /// Whether the eraser had seen each of these edits, or a later one in its field.
+    fileprivate func hadSeen(_ fields: [EditedItem.Field]) -> Bool {
+        fields.allSatisfy { field in EditTime(parsing: field.time).map { saw($0, in: field.column) } ?? false }
+    }
+
+    private func saw(_ time: EditTime, in column: String) -> Bool {
+        seen[column].map { time <= $0 } ?? false
     }
 }
 
 extension ServiceItem {
-    fileprivate var isErased: Bool {
-        if case .erased = content { true } else { false }
+    fileprivate var erase: Erase? {
+        if case .erased(let erase) = content { erase } else { nil }
     }
 
     fileprivate enum Check {

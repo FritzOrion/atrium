@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { MAX_BODY } from '../src/service.ts'
+import { MAX_BODY } from '../src/request.ts'
+import { answer, ROUTES } from '../src/service.ts'
 import { at, edit, erase, MINUTE, newID, Service, type Device, type Reply } from './service.ts'
+import { SETTINGS } from './stand-in.ts'
 
 const service = await Service.start()
 let mac: Device
@@ -11,7 +13,6 @@ beforeEach(async () => {
 })
 after(service.close)
 
-const JSON_TYPE = { 'content-type': 'application/json' }
 const ask = (body: object) => service.post<Reply & { error?: string }>('/v1/sync', { epoch: mac.epoch, mark: mac.mark, ...body })
 const ID = newID()
 const good = edit(ID, at(1), { title: 'Trip' })
@@ -116,11 +117,13 @@ test('a request over the limit is refused, and one just under it is stored', asy
     push.edits[0]!.fields[0]!.value = 'hq1.'.padEnd(4 + bytes - JSON.stringify(push).length, 'x')
     return JSON.stringify(push)
   }
-  const send = (body: BodyInit) => service.fetch('/v1/sync', { method: 'POST', headers: JSON_TYPE, body, duplex: 'half' } as RequestInit)
+  const send = async (text: string, body: BodyInit = text) =>
+    service.fetch('/v1/sync', { method: 'POST', headers: await service.headers('/v1/sync', text), body, duplex: 'half' } as RequestInit)
   const whole = await send(body(MAX_BODY + 1))
   assert.deepEqual([whole.status, await whole.json()], [413, { error: 'tooLarge' }])
   // Sent in pieces, a request doesn't say how long it is.
-  const inPieces = await send(new Blob([body(MAX_BODY + 1)]).stream() as BodyInit)
+  const tooLong = body(MAX_BODY + 1)
+  const inPieces = await send(tooLong, new Blob([tooLong]).stream() as BodyInit)
   assert.deepEqual([inPieces.status, await inPieces.json()], [413, { error: 'tooLarge' }])
   assert.deepEqual(await service.shown(), {})
 
@@ -129,26 +132,30 @@ test('a request over the limit is refused, and one just under it is stored', asy
   assert.ok(item && 'fields' in item && item.fields[0]!.value!.length > MAX_BODY - 500)
 })
 
-test('only the two routes answer, only to POST with JSON', async () => {
-  const body = JSON.stringify({ epoch: '', mark: '', since: 0 })
+test('only the routes in the table answer, each to its own method, and to a POST only with JSON', async () => {
   const send = async (path: string, init: RequestInit) => {
     const response = await service.fetch(path, init)
     assert.equal([...response.headers.keys()].some((name) => name.startsWith('access-control')), false)
     return [response.status, ((await response.json()) as { error?: string }).error]
   }
-  for (const path of ['/', '/v1', '/v1/sync/', '/v1/usage', '/constructor']) {
-    assert.deepEqual(await send(path, { method: 'POST', headers: JSON_TYPE, body }), [404, 'notFound'])
-  }
-  for (const path of ['/v1/sync', '/v1/kept']) {
-    for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS']) assert.deepEqual(await send(path, { method }), [405, 'postOnly'])
+  const post = async (path: string, body: string, type = 'application/json') =>
+    send(path, { method: 'POST', headers: { ...(await service.headers(path, body)), 'content-type': type }, body })
+  const body = JSON.stringify({ epoch: '', mark: '', since: 0 })
+  for (const path of ['/', '/v1', '/v1/sync/', '/v1/%73ync', '/v1/usage', '/constructor']) assert.deepEqual(await post(path, body), [404, 'notFound'])
+  for (const [path, route] of Object.entries(ROUTES)) {
+    const isRead = route.for === 'anyone' && route.method === 'GET'
+    for (const method of [isRead ? 'POST' : 'GET', 'PUT', 'DELETE', 'OPTIONS']) {
+      assert.deepEqual(await send(path, { method }), [405, isRead ? 'getOnly' : 'postOnly'], `${method} ${path}`)
+    }
+    if (isRead) continue
     for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'application/jsonx']) {
-      assert.deepEqual(await send(path, { method: 'POST', headers: { 'content-type': type }, body }), [415, 'jsonOnly'])
+      assert.deepEqual(await post(path, body, type), [415, 'jsonOnly'], path)
     }
     for (const bad of ['', '{', '[]', 'null', '"x"']) {
-      assert.deepEqual(await send(path, { method: 'POST', headers: JSON_TYPE, body: bad }), [400, bad.length < 2 ? 'badJSON' : 'badRequest'])
+      assert.deepEqual(await post(path, bad), [400, bad.length < 2 ? 'badJSON' : 'badRequest'], `${path} ${bad}`)
     }
   }
-  assert.deepEqual(await send('/v1/sync', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body }), [200, undefined])
+  assert.deepEqual(await post('/v1/sync', body, 'application/json; charset=utf-8'), [200, undefined])
 })
 
 describe('the log', () => {
@@ -164,7 +171,8 @@ describe('the log', () => {
       await mac.edit(good, edit(newID(), at(1), { title: 'second' }))
       await mac.page()
       await ask({ edits: [{ ...good, table: `${ID} hq1.x` }] })
-      await service.fetch('/v1/sync', { method: 'POST', headers: JSON_TYPE, body: `{"edits": ${field!.value}` })
+      const cutOff = `{"edits": ${field!.value}`
+      await service.fetch('/v1/sync', { method: 'POST', headers: await service.headers('/v1/sync', cutOff), body: cutOff })
       await service.fetch(`/my-path/${ID}?title=${ID}`)
     })
     assert.deepEqual(lines.map(({ route, status, code, items }) => [route, status, code, items]), [
@@ -197,24 +205,35 @@ describe('the log', () => {
   })
 })
 
-describe('without the setting that only this Mac has', () => {
+describe('without its host and its app', () => {
   let online: Service
   before(async () => { online = await Service.start({}) })
   after(() => online.close())
 
-  test('every request gets 503, and the database is never read', async () => {
-    const body = JSON.stringify({ epoch: '', mark: '', since: 0 })
+  test('every request gets 503, and no database is read', async () => {
     const lines = await online.logged(async () => {
-      for (const [path, init] of [
-        ['/v1/sync', { method: 'POST', headers: JSON_TYPE, body }],
-        ['/v1/kept', { method: 'POST', headers: JSON_TYPE, body: '{"since":null}' }],
-        ['/v1/sync', {}],
-        ['/', {}],
-      ] as const) {
-        const response = await online.fetch(path, init)
-        assert.deepEqual([response.status, await response.json()], [503, { error: 'notReady' }])
+      for (const path of [...Object.keys(ROUTES), '/']) {
+        for (const init of [{}, { method: 'POST', headers: await online.headers(path, '{}'), body: '{}' }]) {
+          const response = await online.fetch(path, init)
+          assert.deepEqual([response.status, await response.json()], [503, { error: 'notReady' }])
+        }
       }
     })
-    assert.deepEqual(lines.map(({ code, read }) => [code, read]), Array(4).fill(['notReady', 0]))
+    assert.ok(lines.length > 10 && lines.every(({ code, read }) => code === 'notReady' && read === 0))
+  })
+
+  test('one of the two is not enough, and neither is one that is spelled wrong', async (t) => {
+    t.mock.method(console, 'log', () => {})
+    const file = '/.well-known/apple-app-site-association'
+    const status = async (settings: object) =>
+      (await answer(new Request(new URL(file, service.url)), { DB: service.db, LOGIN: service.login, ...settings }, Date.now())).status
+    const { ATRIUM_SYNC_HOST, ATRIUM_APP_ID } = SETTINGS
+    assert.equal(await status(SETTINGS), 200)
+    for (const host of [undefined, '', 'https://sync.example.com', 'sync.example.com/', 'localhost', 'SYNC.example.com']) {
+      assert.equal(await status({ ATRIUM_SYNC_HOST: host, ATRIUM_APP_ID }), 503, host)
+    }
+    for (const app of [undefined, '', 'com.example.atrium', 'ABCDE12345', 'ABCDE12345.*']) {
+      assert.equal(await status({ ATRIUM_SYNC_HOST, ATRIUM_APP_ID: app }), 503, app)
+    }
   })
 })

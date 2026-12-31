@@ -4,11 +4,13 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createTestHarness } from 'wrangler'
 import { answer, type Env } from '../src/service.ts'
+import { DeviceKey } from './device-key.ts'
+import { SETTINGS } from './stand-in.ts'
 import type { Edit, Erase, KeptKey } from '../src/request.ts'
 import type { StoredField } from '../src/database.ts'
 import type { Item } from '../src/sync.ts'
 
-// The service on Cloudflare's own runtime with a real D1 database, on this Mac. Every value here is made up.
+// The service as it's deployed, on Cloudflare's own runtime with real D1 databases, on this Mac. Every value here is made up.
 
 const FOLDER = join(import.meta.dirname, '..')
 const TABLES = ['meta', 'rows', 'fields', 'kept', 'pushes'] as const
@@ -17,31 +19,39 @@ type LogLine = { route: string; status: number; code: string; items: number; rea
 export type Reply = { status: string; epoch: string; now: number; mark: string; items: Item[]; cursor: number; more: boolean }
 export type KeptPage = { kept: StoredField[]; cursor: KeptKey | null; more: boolean }
 
-export async function createTables(db: D1Database) {
-  const schema = readFileSync(join(FOLDER, 'schema.sql'), 'utf8').replaceAll(/^--.*$/gm, '')
+export async function createTables(db: D1Database, file: 'schema.sql' | 'schema-login.sql') {
+  const schema = readFileSync(join(FOLDER, file), 'utf8').replaceAll(/^--.*$/gm, '')
   const statements = schema.split(';').filter((sql) => sql.trim() !== '')
   await db.batch(statements.map((sql) => db.prepare(sql)))
 }
 
 export class Service {
-  static async start(vars: Record<string, string> = { ATRIUM_LOCAL_ONLY: 'yes' }): Promise<Service> {
+  static async start(vars: Record<string, string> = SETTINGS): Promise<Service> {
     const harness = createTestHarness({ workers: [{ configPath: join(FOLDER, 'wrangler.toml'), vars }] })
     const { url } = await harness.listen()
-    const { DB } = await harness.getWorker<Env>().getEnv()
-    await createTables(DB)
-    return new Service(harness, url, DB)
+    const env = await harness.getWorker<Env>().getEnv()
+    await createTables(env.DB, 'schema.sql')
+    await createTables(env.LOGIN, 'schema-login.sql')
+    const key = await DeviceKey.make()
+    await key.add(env.LOGIN, Date.now())
+    return new Service(harness, url, env, key)
   }
 
   readonly harness: ReturnType<typeof createTestHarness>
   readonly url: URL
   readonly db: D1Database
+  readonly login: D1Database
+  /** A device that's signed in. It signs whatever a test doesn't sign itself. */
+  readonly key: DeviceKey
   readonly #empty: Promise<Copy>
   #requests = 0
 
-  private constructor(harness: ReturnType<typeof createTestHarness>, url: URL, db: D1Database) {
+  private constructor(harness: ReturnType<typeof createTestHarness>, url: URL, env: Env, key: DeviceKey) {
     this.harness = harness
     this.url = url
-    this.db = db
+    this.db = env.DB
+    this.login = env.LOGIN
+    this.key = key
     this.#empty = this.copy()
   }
 
@@ -55,12 +65,18 @@ export class Service {
     return fetch(new URL(path, this.url), init)
   }
 
-  async post<Answer>(path: string, body: unknown): Promise<{ status: number; reply: Answer }> {
-    const response = await this.fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  /** Headers that sign this text for a path. */
+  async headers(path: string, body: string, key = this.key): Promise<Record<string, string>> {
+    return { 'content-type': 'application/json', authorization: await key.authorization(path, body, Date.now()) }
+  }
+
+  async post<Answer>(path: string, body: unknown, key = this.key): Promise<{ status: number; reply: Answer }> {
+    const text = JSON.stringify(body)
+    const response = await this.fetch(path, { method: 'POST', headers: await this.headers(path, text, key), body: text })
     return { status: response.status, reply: (await response.json()) as Answer }
   }
 
-  /** Everything in the database, to rewind it to later. */
+  /** Everything in the owner's database, to rewind it to later. */
   async copy(): Promise<Copy> {
     const results = await this.db.batch<Record<string, unknown>>(TABLES.map((table) => this.db.prepare(`SELECT * FROM ${table}`)))
     return results.map(({ results }) => results)
@@ -107,20 +123,14 @@ export class Service {
     return pages.flatMap((page) => page.kept.map(({ value }) => opened(value))).sort()
   }
 
-  /** Sends what the device asks, and lets something else happen between the service's check of the epoch and its next step. */
-  async interrupted(device: Device, ask: object, meanwhile: () => Promise<unknown>): Promise<Reply> {
+  /** Sends what the device asks, and lets something else happen just before the service turns to the database for the nth time. */
+  async interrupted(device: Device, ask: object, nth: number, meanwhile: () => Promise<unknown>): Promise<Reply> {
     const { epoch, mark } = device
-    const db = {
-      prepare: (sql: string) => this.db.prepare(sql),
-      // The check is a batch of one statement.
-      batch: async (statements: D1PreparedStatement[]) => {
-        if (statements.length > 1) await meanwhile()
-        return this.db.batch(statements)
-      },
-    } as D1Database
-    const headers = { 'content-type': 'application/json' }
-    const request = new Request(new URL('/v1/sync', this.url), { method: 'POST', headers, body: JSON.stringify({ epoch, mark, ...ask }) })
-    return (await answer(request, { DB: db, ATRIUM_LOCAL_ONLY: 'yes' }, Date.now())).json()
+    let turns = 0
+    const DB = whenever(this.db, () => ++turns === nth, meanwhile)
+    const body = JSON.stringify({ epoch, mark, ...ask })
+    const request = new Request(new URL('/v1/sync', this.url), { method: 'POST', headers: await this.headers('/v1/sync', body), body })
+    return (await answer(request, { DB, LOGIN: this.login, ...SETTINGS }, Date.now())).json()
   }
 
   /** Runs the daily job as if it were this moment. */
@@ -136,6 +146,15 @@ export class Service {
     for (let tries = 0; this.harness.getLogs().length < this.#requests && tries < 100; tries++) await wait(20)
     return this.harness.getLogs().slice(before).map(({ message }) => JSON.parse(message) as LogLine)
   }
+}
+
+/** The database, with something that happens first whenever the service runs a batch like this. */
+export function whenever(db: D1Database, matches: (statements: number) => boolean, meanwhile: () => Promise<unknown>): D1Database {
+  const batch = async (statements: D1PreparedStatement[]) => {
+    if (matches(statements.length)) await meanwhile()
+    return db.batch(statements)
+  }
+  return { prepare: (sql: string) => db.prepare(sql), batch } as D1Database
 }
 
 /** As much of a device as the service can tell: what it remembers between requests. */

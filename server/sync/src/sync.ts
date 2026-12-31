@@ -18,18 +18,28 @@ const AHEAD = 10 * 60_000
 
 const SAME_FIELD = (a: string, b: string) => `${SAME_ITEM(a, b)} AND ${a}.columnName = ${b}.columnName`
 
-// What was pushed, as rows. There are none if the epoch changed after the request was checked, so a late push writes nothing.
+/**
+ * Whether the history that a device knows goes on here: the epoch is the same, and the last mark it met is still there. A
+ * device that has met no mark has nothing to miss.
+ *
+ * Every statement of a push checks it, in the transaction that writes. If the check came first, on its own, the database could
+ * go back in time right after it, and new positions would hide that.
+ */
+const GOES_ON = (epoch: string, mark: string) => `(SELECT epoch FROM meta) = ${epoch}
+  AND (${mark} = '' OR EXISTS (SELECT 1 FROM pushes WHERE position = CAST(${mark} AS INTEGER) AND mark = ${mark}))`
+
+// What was pushed, as rows. There are none for a device that has to start again.
 //
 // The statements below CROSS JOIN them to the stored rows. That makes SQLite read what was pushed first and look each stored
 // row up. Left to choose, it read every stored row, once for each one pushed.
 const EDITS = `WITH edits AS (
   SELECT item.value->>'table' AS tableName, item.value->>'id' AS id, field.value->>'column' AS columnName, field.value->>'time' AS time,
     field.value->>'value' AS value, field.value->>'signature' AS signature, field.value->>'base' AS base
-  FROM json_each(?1) item, json_each(item.value, '$.fields') field WHERE (SELECT epoch FROM meta) = ?2)`
+  FROM json_each(?1) item, json_each(item.value, '$.fields') field WHERE ${GOES_ON('?2', '?3')})`
 const ERASES = `WITH erases AS (
   SELECT value->>'table' AS tableName, value->>'id' AS id, '' AS columnName, value->>'time' AS time, value->>'seen' AS value,
     value->>'signature' AS signature
-  FROM json_each(?1) WHERE (SELECT epoch FROM meta) = ?2)`
+  FROM json_each(?1) WHERE ${GOES_ON('?2', '?3')})`
 
 /** Gives each of these items a position above every other, so all devices read it. */
 const MOVE_UP = (items: string) => `INSERT INTO rows
@@ -38,8 +48,21 @@ const MOVE_UP = (items: string) => `INSERT INTO rows
 
 // `base` is the time of what an edit replaced on screen, or of the erase it undoes. While an item is erased, edits to it count
 // only if one of them names that erase. Otherwise half an item would come back.
-const ITEM_IS_OPEN = `(${IS_LIVE('e')} OR NOT EXISTS (SELECT 1 FROM fields erase WHERE ${SAME_ITEM('erase', 'e')} AND erase.columnName = ''
-  AND (erase.tableName, erase.id, erase.time) NOT IN (SELECT tableName, id, base FROM edits)))`
+//
+// It says IN and not NOT IN, which reads the whole push again for every edit that isn't in it.
+const HAS_ERASE = (that: string) => `EXISTS (SELECT 1 FROM fields erase WHERE ${SAME_ITEM('erase', 'e')} AND erase.columnName = ''${that})`
+const ITEM_IS_OPEN = `(${IS_LIVE('e')} OR NOT ${HAS_ERASE('')} OR
+  ${HAS_ERASE(' AND (erase.tableName, erase.id, erase.time) IN (SELECT tableName, id, base FROM edits)')})`
+
+/**
+ * Edits that came after an erase whose author had already seen something later in the same field. They lost before the item was
+ * erased, so they're kept as they'd be if they had come first. If the push holds anything the author hadn't seen, the device
+ * brings the whole item back instead.
+ */
+const LOST_BEFORE_ERASE = `SELECT * FROM (
+  SELECT e.*, erase.value->>e.columnName AS seen, max(e.time > coalesce(erase.value->>e.columnName, '')) OVER (PARTITION BY e.tableName, e.id) AS isUnseen
+  FROM edits e CROSS JOIN fields erase ON ${SAME_ITEM('erase', 'e')} AND erase.columnName = '' WHERE NOT ${ITEM_IS_OPEN})
+  WHERE NOT isUnseen AND time < seen`
 
 const EDIT = [
   // Keep what an edit replaces without having seen it.
@@ -47,10 +70,11 @@ const EDIT = [
     WHERE e.time > f.time AND e.base <> f.time ON CONFLICT DO NOTHING`,
   // Keep an edit that a later one has already beaten.
   `${EDITS} INSERT INTO kept SELECT ${COPIED('e')} FROM edits e CROSS JOIN fields f ON ${SAME_FIELD('f', 'e')}
-    WHERE e.time < f.time ON CONFLICT DO NOTHING`,
+    WHERE e.time < f.time UNION ALL SELECT ${COPIED('e')} FROM (${LOST_BEFORE_ERASE}) e WHERE true ON CONFLICT DO NOTHING`,
   // An edit that lost moves its item up too, because that's how the other devices hear that a text was kept.
-  `${EDITS} ${MOVE_UP(`SELECT DISTINCT e.tableName, e.id FROM edits e LEFT JOIN fields f ON ${SAME_FIELD('f', 'e')}
-    WHERE f.time IS NOT e.time AND ${ITEM_IS_OPEN}`)}`,
+  `${EDITS} ${MOVE_UP(`SELECT DISTINCT e.tableName, e.id FROM edits e LEFT JOIN fields f ON ${SAME_FIELD('f', 'e')} WHERE CASE
+    WHEN ${ITEM_IS_OPEN} THEN f.time IS NOT e.time
+    ELSE EXISTS (SELECT 1 FROM kept k WHERE ${SAME_FIELD('k', 'e')} AND k.time = e.time) END`)}`,
   `${EDITS} INSERT INTO fields SELECT ${COPIED('e')} FROM edits e WHERE ${ITEM_IS_OPEN}
     ON CONFLICT DO UPDATE SET time = excluded.time, value = excluded.value, signature = excluded.signature WHERE excluded.time > fields.time`,
 ]
@@ -100,46 +124,44 @@ const PAGE = `WITH next AS (
   FROM page p CROSS JOIN fields f ON ${SAME_ITEM('f', 'p')} ORDER BY p.position`
 
 const RANDOM_ID = 'lower(hex(randomblob(16)))'
-const LEAVE_MARK = `INSERT INTO pushes SELECT position, position || ':' || ${RANDOM_ID} FROM rows
+const LEAVE_MARK = `INSERT INTO pushes SELECT position, position || ':' || ${RANDOM_ID}, ?1 FROM rows
   ORDER BY position DESC LIMIT 1 ON CONFLICT DO NOTHING`
-const HEAD = `SELECT epoch, coalesce((SELECT max(position) FROM rows), 0) AS top,
+const HEAD = `SELECT epoch, ${GOES_ON('?1', '?2')} AS goesOn, coalesce((SELECT max(position) FROM rows), 0) AS top,
   coalesce((SELECT mark FROM pushes ORDER BY position DESC LIMIT 1), '') AS mark FROM meta`
-const CHECK = 'SELECT epoch, EXISTS (SELECT 1 FROM pushes WHERE position = CAST(?1 AS INTEGER) AND mark = ?1) AS hasMark FROM meta'
 // The condition makes it change once, however many devices notice at the same moment.
 const NEW_EPOCH = `UPDATE meta SET epoch = ${RANDOM_ID} WHERE epoch = ?1`
+const EPOCH = 'SELECT epoch FROM meta'
 
-type Head = { epoch: string; top: number; mark: string }
+type Head = { epoch: string; goesOn: number; top: number; mark: string }
 type PageField = StoredField & { position: number; mark: string }
 
 export async function sync(db: Database, { epoch, mark, ask }: SyncRequest, now: number): Promise<SyncReply> {
-  const startAgain = (epoch: string): SyncReply => ({ status: 'startAgain', epoch, now })
-  const current = await checkedEpoch(db, epoch, mark)
-  if (current !== epoch) return startAgain(current)
+  const isAhead = ask.kind !== 'page' && editTimes(ask).some((time) => Number(time.slice(0, 13)) > now + AHEAD)
+  const statements = ask.kind === 'page' ? [[PAGE, ask.since, ask.limit] as Statement] : isAhead ? [] : judged(ask, epoch, mark, now)
+  const results = await db.run(...statements, [HEAD, epoch, mark])
+  const [head] = results.at(-1) as [Head]
+  if (!head.goesOn) return { status: 'startAgain', epoch: head.epoch === epoch ? await newEpoch(db, epoch) : head.epoch, now }
+  if (isAhead) return { status: 'ahead', epoch, now }
 
   if (ask.kind === 'page') {
-    const [fields, [head]] = (await db.run([PAGE, ask.since, ask.limit], [HEAD])) as [PageField[], [Head]]
-    if (head.epoch !== epoch) return startAgain(head.epoch)
+    const fields = results[0] as PageField[]
     const last = fields.at(-1) ?? { position: ask.since, mark: head.mark }
     return { status: 'ok', epoch, now, mark: last.mark, items: items(fields), cursor: last.position, more: last.position < head.top }
   }
-
-  if (editTimes(ask).some((time) => Number(time.slice(0, 13)) > now + AHEAD)) return { status: 'ahead', epoch, now }
-  const pushed = JSON.stringify(ask.items)
-  const { writes, decidedDifferently } = PUSH[ask.kind]
-  const statements = [...writes, decidedDifferently].map((sql): Statement => [sql, pushed, epoch])
-  const results = await db.run(...statements, [LEAVE_MARK], [HEAD])
-  const fields = results[writes.length] as StoredField[]
-  const [head] = results.at(-1) as [Head]
-  if (head.epoch !== epoch) return startAgain(head.epoch)
-  return { status: 'ok', epoch, now, mark: head.mark, items: items(fields) }
+  return { status: 'ok', epoch, now, mark: head.mark, items: items(results[PUSH[ask.kind].writes.length] as StoredField[]) }
 }
 
-/** The database's epoch. If the device's last mark is gone, the database went back in time, and the epoch changes here. */
-async function checkedEpoch(db: Database, epoch: string, mark: string): Promise<string> {
-  const [[meta]] = (await db.run([CHECK, mark])) as [[{ epoch: string; hasMark: number }]]
-  if (meta.epoch !== epoch || mark === '' || meta.hasMark) return meta.epoch
-  const [, [head]] = (await db.run([NEW_EPOCH, epoch], [HEAD])) as [[], [Head]]
-  return head.epoch
+/** Everything that judges a push: its writes, then what they decided differently, then a mark. */
+function judged(push: Push, epoch: string, mark: string, now: number): Statement[] {
+  const pushed = JSON.stringify(push.items)
+  const { writes, decidedDifferently } = PUSH[push.kind]
+  return [...[...writes, decidedDifferently].map((sql): Statement => [sql, pushed, epoch, mark]), [LEAVE_MARK, now]]
+}
+
+/** The device's last mark is gone, so the database went back in time. A new epoch tells every device. */
+async function newEpoch(db: Database, epoch: string): Promise<string> {
+  const [, [meta]] = (await db.run([NEW_EPOCH, epoch], [EPOCH])) as [[], [{ epoch: string }]]
+  return meta.epoch
 }
 
 function editTimes(push: Push): string[] {

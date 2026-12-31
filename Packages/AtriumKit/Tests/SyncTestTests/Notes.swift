@@ -30,9 +30,14 @@ struct Notes {
         try await items.database.write { db in try Note.find(item.id).update(set: change).execute(db) }
     }
 
+    /// Moves an item to the trash and erases it there, with what the trash lists inside it.
     func erase(_ item: SyncedItem) async throws {
         try await items.moveToTrash(item)
-        try await items.erase(item)
+        try await items.erase([item] + hidden(with: item))
+    }
+
+    func hidden(with item: SyncedItem) async throws -> [SyncedItem] {
+        try await items.database.read { [mirror = items.mirror] db in try mirror.hidden(with: [item], in: db) }
     }
 
     /// The titles and texts of all notes, by title.

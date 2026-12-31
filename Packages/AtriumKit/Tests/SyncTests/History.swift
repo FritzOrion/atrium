@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Sealing
+import Synchronization
 import Testing
 
 @testable import Persistence
@@ -27,11 +28,6 @@ actor History {
         let item: SyncedItem
         let column: String
     }
-    /// An edit of a field, as every device knows it.
-    private struct Edit: Hashable {
-        let field: Field
-        let time: String
-    }
     /// What a device shows, and when each of its fields was edited.
     private typealias Snapshot = [Field: (value: DatabaseValue, time: String)]
 
@@ -52,6 +48,10 @@ actor History {
     private var typed: [String: Field] = [:]
     /// Texts that were on a screen when the owner replaced or erased them there.
     private var seenGone: Set<String> = []
+    /// What the trash screen of each device last listed. The owner can press Erase after more has arrived.
+    private var trashListed: [Set<SyncedItem>] = Array(repeating: [], count: 4)
+    /// Items that were erased though no trash screen listed them there.
+    private var erasedUnlisted: Set<SyncedItem> = []
     private var everErased: Set<SyncedItem> = []
     /// Items that were erased when neither another device nor the service held anything about them that the eraser hadn't
     /// seen.
@@ -59,13 +59,9 @@ actor History {
 
     // MARK: What a rewind excuses (ADR 0024, "Limits that stay")
 
-    private var hasRewound = false
     private var erasedBeforeRewind: Set<SyncedItem> = []
     /// Texts that the service had kept since the copy, which went with the rewind.
     private var lostWithTheRewind: Set<String> = []
-    private var epochBeforeRewind: String?
-    /// Every edit that each device has had.
-    private var had: [Set<Edit>] = Array(repeating: [], count: 4)
 
     init(_ plan: Plan) {
         self.plan = plan
@@ -109,9 +105,9 @@ actor History {
     private func join(skew: TimeInterval, hasKey: Bool = true) async throws {
         let number = devices.count
         let device = try world.device(hasKey: hasKey, skew: skew)
-        // The device drew its own digits when it opened. These come from the seed.
-        let digits = random.next()
-        try await device.database.write { ChangeLog.install(in: $0, random: digits) }
+        // A device draws the random digits of its edit times itself. These come from the seed.
+        let digits = Digits(from: SeededNumbers(state: random.next()))
+        try await device.database.write { ChangeLog.install(in: $0, random: digits.next) }
         device.onRequest { [unowned self] _, send in try await carry(from: number, send) }
         devices.append(device)
     }
@@ -145,7 +141,6 @@ actor History {
     private func sync(_ number: Int) async throws {
         let device = devices[number]
         let outcome = await device.makeSynchronizer(pageLimit: 1 + roll(40)).sync()
-        had[number].formUnion(try await edits(on: device))
         switch outcome {
         case .done: break
         case .stopped(.cantConnect) where isFailing: totals.failedSyncs += 1
@@ -157,11 +152,6 @@ actor History {
     /// The service's database goes back to the copy, and nobody is told.
     private func rewind(_ keptInCopy: Set<String>) async throws {
         totals.rewinds += 1
-        hasRewound = true
-        for device in devices {
-            let epoch = try await device.database.read(SyncState.read).epoch
-            if !epoch.isEmpty { epochBeforeRewind = epoch }
-        }
         (erasedBeforeRewind, mustStayErased) = (mustStayErased, [])
         lostWithTheRewind = try await Set(world.kept()).subtracting(keptInCopy)
         try await world.service.rewind()
@@ -231,10 +221,20 @@ actor History {
         let trash = before.filter { $0.key.column == SyncedTable.deletedAt && $0.value.value != .null }.keys
             .map(\.item).sorted { ($0.table, $0.id.lowercased) < ($1.table, $1.id.lowercased) }
         guard !trash.isEmpty else { return }
-        let chosen = roll(3) == 0 ? trash : [trash[roll(trash.count)]]
-        let erased = try await devices[number].write { [mirror = devices[number].mirror] in
-            try mirror.erase(chosen, in: $0)
+        if trashListed[number].isEmpty || roll(2) == 0 {
+            let chosen = roll(3) == 0 ? trash : [trash[roll(trash.count)]]
+            trashListed[number] = try await devices[number].database.read { [mirror = devices[number].mirror] in
+                try Set(chosen + mirror.hidden(with: chosen, in: $0))
+            }
+            // Sometimes the owner leaves the screen open for a while.
+            if roll(3) == 0 { return }
         }
+        let listed = trashListed[number]
+        let erased = try await devices[number].write { [mirror = devices[number].mirror] in
+            try mirror.erase(Array(listed), in: $0)
+        }
+        erasedUnlisted.formUnion(erased.subtracting(listed))
+        trashListed[number] = []
         totals.erased += erased.count
         for item in erased where try await !isUnseenElsewhere(item, by: number, before) { mustStayErased.insert(item) }
     }
@@ -243,23 +243,13 @@ actor History {
     /// back.
     private func isUnseenElsewhere(_ item: SyncedItem, by eraser: Int, _ before: Snapshot) async throws -> Bool {
         for (number, device) in devices.enumerated() where number != eraser {
-            let isLate = try await device.database.read(SyncState.read).epoch == epochBeforeRewind
             let edits = try await device.database.read { db in
                 try Row.fetchAll(
                     db, sql: #"SELECT * FROM "versions" WHERE "tableName" = ? AND "id" = ?"#,
                     arguments: [SyncedTable.sealedName(of: item.table), item.id.lowercased]
-                ).map { (Field(item: item, column: $0["columnName"]), $0["time"] as String, $0["state"] as Int) }
+                ).map { (Field(item: item, column: $0["columnName"]), $0["time"] as String) }
             }
-            for (field, time, state) in edits {
-                let seen = before[field]?.time ?? ""
-                if time > seen { return true }
-                if state == ChangeLog.State.unsent.rawValue, time != seen { return true }
-                // After a rewind, a device can bring back whatever isn't exactly what the eraser saw, until it has offered
-                // its copy again. And that the eraser saw a later edit no longer proves that this one is kept.
-                guard hasRewound else { continue }
-                if isLate || state == ChangeLog.State.offeredAgain.rawValue, time != seen { return true }
-                if !had[eraser].contains(Edit(field: field, time: time)) { return true }
-            }
+            if edits.contains(where: { field, time in time > before[field]?.time ?? "" }) { return true }
         }
         // An edit can be on no device any more, because the one it was made on erased the item too. The service still
         // refuses an erase that hadn't seen it (ADR 0024).
@@ -306,10 +296,6 @@ actor History {
             }
             return snapshot
         }
-    }
-
-    private func edits(on device: Device) async throws -> Set<Edit> {
-        Set(try await snapshot(of: device).map { Edit(field: $0.key, time: $0.value.time) })
     }
 
     // MARK: - The promises
@@ -362,6 +348,7 @@ actor History {
         }
 
         // What was erased, with nothing unseen anywhere, stays erased.
+        for item in erasedUnlisted { problems.append("\(item) was erased, and the trash hadn't listed it") }
         for item in mustStayErased.intersection(items) {
             problems.append("\(item.table) \(item.id.lowercased) came back")
         }
@@ -445,6 +432,19 @@ struct Totals {
         ] as [WritableKeyPath<Totals, Int>] {
             sum[keyPath: number] += more[keyPath: number]
         }
+    }
+}
+
+/// The random digits of a device's edit times.
+private final class Digits: Sendable {
+    private let numbers: Mutex<SeededNumbers>
+
+    init(from numbers: SeededNumbers) {
+        self.numbers = Mutex(numbers)
+    }
+
+    @Sendable func next() -> UInt64 {
+        numbers.withLock { $0.next() }
     }
 }
 

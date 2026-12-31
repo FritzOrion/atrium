@@ -16,7 +16,7 @@ export const PAGE_BYTES = 2_000_000
 /** About how many bytes a row adds to a page: its value, and 200 for the rest of it. */
 export const SIZE = (row: string) => `(coalesce(length(${row}.value), 0) + 200)`
 
-export type Statement = [sql: string, ...values: (string | number)[]]
+export type Statement = [sql: string, ...values: (string | number | null)[]]
 
 /** D1, counting the rows it reads and writes for the log. */
 export class Database {

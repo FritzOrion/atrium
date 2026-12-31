@@ -21,8 +21,9 @@ public struct EditTime: Comparable, Sendable {
     /// It's `nil` only if nothing comes after `replaced`, which takes a clock set to November 2286 or later.
     ///
     /// - Parameters:
-    ///   - random: This device's random digits. Draw them anew each time Atrium opens its database, so two devices
-    ///     never write the same time, even after one was restored from the other's backup.
+    ///   - random: Random digits, drawn anew for every change. Two changes to a field may replace the same one, on two
+    ///     devices or on one whose clock is behind. With the same digits, they'd get the same time, and the sync service
+    ///     would take the second for the first one sent again.
     ///   - replaced: The time of the field's last edit, or of the erase an edit undoes. For an erase, the latest of
     ///     the edits it lists.
     public init?(now: Date, random: UInt64, replacing replaced: EditTime?) {
