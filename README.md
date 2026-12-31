@@ -89,7 +89,7 @@ Atrium has more than 700 automated tests. `make check` runs them with lint and t
 
 In a run of 800 histories on December 27, 2026, the devices made 556,122 edits and typed 214,989 texts. **None of the typed text was lost.** The decision record lists the [limits that remain](docs/decisions/0024-sync-through-cloudflare-d1.md#consequences), such as an erased item that can come back after a restore. `make test-sync` runs 40 histories, and `make test-sync SEEDS=1-400` runs all 800.
 
-**Testing the tests.** An early prototype passed all its tests, yet a separate review found that it could lose data and that the tests counted the loss as correct. The conflict rules were [rebuilt](docs/decisions/0024-sync-through-cloudflare-d1.md) after that. Now `make test-sync-breaks` removes 241 safeguards one at a time and fails if any goes unnoticed. On the current code, the tests noticed all 241.
+**Testing the tests.** An early prototype passed all its tests, yet a separate review found that it could lose data and that the tests counted the loss as correct. The conflict rules were [rebuilt](docs/decisions/0024-sync-through-cloudflare-d1.md) after that. Now `make test-sync-breaks` removes 260 safeguards one at a time and fails if any goes unnoticed. On the current code, the tests noticed all 260.
 
 **Speed and contrast.** `make hitches` records scrolling with Instruments, and `make contrast` measures the contrast of every word in the app's screenshots. The first led to a [scrolling fix](docs/decisions/0022-legible-and-smooth-glass.md) on 120 Hz displays: one button's glow was being drawn once for each layer inside it.
 

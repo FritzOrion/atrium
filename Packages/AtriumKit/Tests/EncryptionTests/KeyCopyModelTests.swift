@@ -80,6 +80,55 @@ struct SetUpBeforeTests {
     }
 
     @Test(
+        "“No, this is my first” makes no key if another device came first after all",
+        arguments: [KeyCopyProblem.cantConnect, nil])
+    func cameLater(problem: KeyCopyProblem?) async throws {
+        // The service couldn't say so when the question came up, or that device made its key since.
+        let service = try MadeUpKeyCopies {
+            $0.problem = problem
+            $0.isFirst = true
+        }
+        let device = try TestDevice(service: service)
+        let model = await device.started()
+        #expect(await eventually { model.screen == .ask })
+        service.set {
+            $0.problem = nil
+            $0.isFirst = false
+        }
+        try await model.setUpFirstDevice()
+        #expect(model.screen == .waiting)
+        #expect(model.newCode == nil)
+        #expect(try device.store.keys().isEmpty)
+        // The owner still has the last word.
+        model.backToQuestion()
+        try await model.setUpFirstDevice()
+        #expect(model.newCode?.reason == .setup)
+        #expect(try device.store.keys().count == 1)
+    }
+
+    @Test(
+        "While the service can't say whether another device came first, no key is made, and the owner hears why",
+        arguments: [
+            (KeyCopyProblem.cantConnect, "internet"), (.clockWrong, "clock"), (.failed, "sync service"),
+        ])
+    func stillCantAsk(problem: KeyCopyProblem, word: String) async throws {
+        let device = try TestDevice(service: MadeUpKeyCopies { $0.problem = problem })
+        let model = await device.started()
+        #expect(await eventually { model.screen == .ask })
+        let error = await #expect(throws: EncryptionError.self) { try await model.setUpFirstDevice() }
+        #expect(error == .cantAskIfFirst(problem))
+        #expect(error?.message.contains(word) == true)
+        #expect(model.screen == .ask)
+        #expect(!model.isWorking)
+        #expect(try device.store.keys().isEmpty)
+        // A service that never answers can't keep the owner out.
+        model.waitForKey()
+        model.backToQuestion()
+        try await model.setUpFirstDevice()
+        #expect(model.newCode?.reason == .setup)
+    }
+
+    @Test(
         "A signed-out device asks the owner, and signing in answers the question unless this is the first device",
         arguments: [true, false])
     func signsIn(isFirst: Bool) async throws {

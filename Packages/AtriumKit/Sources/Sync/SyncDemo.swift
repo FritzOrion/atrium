@@ -74,8 +74,8 @@ extension SyncModel {
         let access = DeviceAccess(
             connection: service.connection, login: DeviceLogin(store: InMemoryLoginStore()), passkeys: NoPasskeys(),
             kind: kind)
-        // Today tells of the device that signed in last, if the owner knows only the others.
-        let known = demo == .today ? Set(data.devices(with: kind, for: demo).dropLast().map(\.id)) : nil
+        // Today tells of the device that signed in last, so there the owner knows only the others.
+        let known = Set(data.devices(with: kind, for: demo).dropLast(demo == .today ? 1 : 0).map(\.id))
         let model = SyncModel(
             clock: clock, access: access, memory: .inMemory(.init(known: known)),
             // Named here, because a simulator says whatever its settings are.

@@ -85,10 +85,14 @@ public final class EncryptionModel {
     /// Asks the service the question. `isAskingService` says whether it's under way.
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private(set) var isSignedIn = false
-    /// Whether the service has answered the question since Atrium started or the device signed in, or the owner went back to it.
+    /// Whether the service was asked the question since Atrium started or the device signed in, or the owner went back to it.
     @ObservationIgnored private var isAnswered = false
+    /// Whether the owner went back to the question from waiting. Then their answer counts, whatever the service says.
+    @ObservationIgnored private var isOwnersToAnswer = false
     /// Before this, a sync that ends doesn't make Atrium look at the service's locked copy. `nil` means that the next one does.
     @ObservationIgnored private var nextLook: ContinuousClock.Instant?
+    /// What else to do once the owner has tried again after a failure. The app sets it (`AppModel`).
+    @ObservationIgnored public var afterRetry: (@MainActor () async -> Void)?
     /// What a demo does once the model has started (`demo(_:)`).
     @ObservationIgnored var demoSteps: (@MainActor (EncryptionModel) async -> Void)?
 
@@ -232,26 +236,43 @@ public final class EncryptionModel {
         } else {
             await refresh()
         }
+        await afterRetry?()
     }
 
     // MARK: - Setting up
 
-    /// "No, this is my first": makes the key, then shows a new recovery code.
+    /// "No, this is my first": makes the key, then shows a new recovery code. If the service knows that another device came
+    /// first, this one waits for that key instead.
     ///
     /// No owner check is needed here: there's no data yet. If a key arrived meanwhile, Atrium keeps it instead, and
     /// shows a code for it unless one already covers it.
     public func setUpFirstDevice() async throws(EncryptionError) {
         let manager = try requireManager()
+        var isFirst = true
         try await work { () throws(EncryptionError) in
+            isFirst = try await isStillFirst()
+            guard isFirst else { return }
             do throws(KeyManagerError) {
                 apply(try await manager.makeFirstKey())
             } catch {
                 throw .keys(error)
             }
         }
+        guard isFirst else { return waitForKey() }
         guard case .ready(_, let code) = status else { return }
         if case .complete = code { return }
         showNewCode(.setup)
+    }
+
+    /// What the service says just before a key is made. It may have been out of reach when the question came up, or another
+    /// device may have made a key since.
+    private func isStillFirst() async throws(EncryptionError) -> Bool {
+        guard isSignedIn, !isOwnersToAnswer else { return true }
+        do throws(KeyCopyProblem) {
+            return try await look()?.isFirst ?? true
+        } catch {
+            throw .cantAskIfFirst(error)
+        }
     }
 
     /// "Yes, I have": waits for the key from another device.
@@ -268,6 +289,7 @@ public final class EncryptionModel {
         rememberExpectsExistingKey(false)
         isRecovering = false
         isAnswered = true
+        isOwnersToAnswer = true
         updatePolling()
     }
 
@@ -506,6 +528,7 @@ public final class EncryptionModel {
         guard isSignedIn != self.isSignedIn else { return }
         self.isSignedIn = isSignedIn
         isAnswered = false
+        isOwnersToAnswer = false
         nextLook = nil
         answerQuestion()
     }

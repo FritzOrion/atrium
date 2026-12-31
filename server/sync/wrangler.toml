@@ -4,7 +4,11 @@ compatibility_date = "2026-12-01"
 # Atrium allows no telemetry (CLAUDE.md, rule 6).
 send_metrics = false
 
-# Neither is a real database yet: the service only runs on this Mac until its deploy command exists.
+# Only the owner's own host answers (`tools/cloudflare.ts`), and no address of Cloudflare's.
+workers_dev = false
+preview_urls = false
+
+# These IDs are for this Mac. The deploy command looks the real ones up by name.
 [[d1_databases]]
 binding = "DB"
 database_name = "atrium-sync"
@@ -18,3 +22,10 @@ database_id = "local-login"
 [triggers]
 # Once a day, at a quiet hour (UTC).
 crons = ["17 3 * * *"]
+
+# Cloudflare keeps the service's own log lines for a few days. By default it would add a line of its own for each request, with
+# all its headers and the device's internet address.
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = false

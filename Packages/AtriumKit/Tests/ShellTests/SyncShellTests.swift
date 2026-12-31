@@ -3,6 +3,8 @@ import Encryption
 import Foundation
 import ModuleKit
 import Persistence
+import Sealing
+import Synchronization
 import Testing
 
 @testable import Shell
@@ -101,6 +103,54 @@ struct SyncShellTests {
         notice.action()
         #expect(app.setupScreens == .signIn)
         #expect(!window.isSettingsPresented)
+    }
+
+    @Test("While the owner signs in from Settings, the window doesn't ask what that may answer")
+    func signsInFromSettings() async throws {
+        let app = await app(.signIn, encryption: .setup)
+        let signIn = try #require(app.sync?.signIn)
+        #expect(app.setupScreens == .signIn)
+        signIn.open(in: .settings)
+        #expect(app.encryption?.screen == .ask)
+        #expect(app.setupScreens == nil)
+        signIn.putOff()
+        #expect(app.setupScreens == .encryption)
+        // A step that the owner is in the middle of stays.
+        app.encryption?.waitForKey()
+        app.encryption?.showRecovery()
+        signIn.open(in: .settings)
+        #expect(app.setupScreens == .encryption)
+    }
+
+    @Test("If the database opens only when the owner tries again, sync starts too")
+    func opensLater() async throws {
+        let isFull = Mutex(true)
+        let shared = SharedDatabase(at: {
+            if isFull.withLock({ $0 }) { throw CocoaError(.fileWriteOutOfSpace) }
+            return URL.temporaryDirectory.appending(path: "Atrium-test-\(UUID().uuidString).sqlite")
+        })
+        let encryption = EncryptionModel(
+            open: {
+                let opened = try await shared.open()
+                let store = InMemoryKeyStore([StoredKey(key: .generate(), madeAt: .now)])
+                return KeyManager(store: store, database: opened.database, keys: opened.keys, mirror: opened.mirror)
+            },
+            memory: .inMemory(false), ownerCheck: DeviceOwnerCheck())
+        let service = MadeUpService(now: .now)
+        let sync = SyncModel {
+            let opened = try await shared.open()
+            let synchronizer = Synchronizer(
+                database: opened.database, keys: opened.keys, mirror: opened.mirror, service: service.service)
+            return (opened, synchronizer)
+        }
+        let app = AppModel(registry: Fixtures.registry(), encryption: encryption, sync: sync)
+        await app.startData()
+        #expect(encryption.notice == .databaseFailed)
+        isFull.withLock { $0 = false }
+        await encryption.act(on: .databaseFailed)
+        #expect(encryption.notice != .databaseFailed)
+        await sync.syncToTheEnd()
+        #expect(sync.status == .upToDate)
     }
 
     @Test("After a good sync, encryption looks at the service's locked copy of the keys", .timeLimit(.minutes(1)))

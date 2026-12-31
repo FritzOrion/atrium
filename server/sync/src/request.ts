@@ -27,8 +27,8 @@ export type KeyCopy = { text: string; madeAt: number; replaces: string; signatur
 /** Copies to add, and those to remove, exactly as they are here. */
 export type KeyCopyRequest = { put: KeyCopy[]; remove: KeyCopy[] }
 
-/** The service's clock for a request signed at the wrong time, or who signed the device out. */
-type RefusalDetails = { now?: number; removedBy?: 'itself' | 'another' }
+/** The service's clock for a request signed at the wrong time, who signed the device out, or the service's host for a wrong path. */
+type RefusalDetails = { now?: number; removedBy?: 'itself' | 'another'; host?: string }
 
 /**
  * A request the service turns down. The code goes to the device and the log, so it never holds anything the device sent.

@@ -17,7 +17,8 @@ extension SignInModel.Problem {
         case .signIn(.cantConnect):
             "Atrium can't connect to the sync service. Check your internet connection, then try again."
         case .signIn(.wrongCode):
-            "This code doesn't work. It may be used already, or over an hour old. Make a new one."
+            "This code doesn't work. Check what you typed. If that's right, it was used already or is over an hour old, so make "
+                + "a new one."
         case .signIn(.wrongPasskey):
             "The sync service didn't take this passkey. You may have made a newer one. Try again in a few minutes, once "
                 + "iCloud Keychain has brought it."
@@ -85,7 +86,8 @@ extension SignedInDevice {
 
         /// - Parameter current: The kind of device that this is, such as "iPhone".
         func failure(_ problem: SyncProblem, on current: String) -> String {
-            let still = device.isThis ? "you're still signed in" : "the \(device.kind.name) can still sync"
+            // The service may have removed the other device all the same, if only its answer was lost.
+            let still = device.isThis ? "you're still signed in" : "the \(device.kind.name) may still sync"
             return switch problem {
             case .cantConnect: "Atrium can't connect right now, so \(still). Try again later."
             case .signedOut: "This \(current) isn't signed in to sync any more. Sign in, then try again."

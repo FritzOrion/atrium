@@ -86,7 +86,8 @@ export async function answer(request: Request, env: Env, clock: () => number): P
   const route = ROUTES[pathname]
   const { status, reply } = await logged(route ? pathname : 'unknown', env, async (databases) => {
     const shared = { ...databases, ...settings(env) }
-    if (!route) throw new Refusal(404, 'notFound')
+    // Whoever got here knows the host. `tools/stranger.ts` checks that it's the one that the service was set for.
+    if (!route) throw new Refusal(404, 'notFound', { host: shared.host })
     const isRead = route.for === 'anyone' && route.method === 'GET'
     if (request.method !== (isRead ? 'GET' : 'POST')) throw new Refusal(405, isRead ? 'getOnly' : 'postOnly')
     if (isRead) return route.answer({ ...shared, now: clock() }, undefined)
@@ -114,7 +115,7 @@ export async function daily(env: Env, now: number): Promise<void> {
 const parsed = (body: ArrayBuffer) => json(new TextDecoder().decode(body), 'badJSON')
 
 /** Which host and app the login is for. Without both, the service answers nobody. */
-function settings({ ATRIUM_SYNC_HOST: host = '', ATRIUM_APP_ID: app = '' }: Env): { host: string; app: string } {
+export function settings({ ATRIUM_SYNC_HOST: host = '', ATRIUM_APP_ID: app = '' }: Partial<Env>): { host: string; app: string } {
   if (!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(host) || !/^[A-Z0-9]{10}(\.[A-Za-z0-9-]+)+$/.test(app)) throw new Refusal(503, 'notReady')
   return { host, app }
 }

@@ -56,11 +56,11 @@ enum PrivacyCatalog {
             name: "Sync service (your Cloudflare account)",
             systemImage: "arrow.triangle.2.circlepath",
             holds:
-                "Your personal content, and a copy of Atrium's key locked with your recovery code, all encrypted on your device first",
+                "Your personal content, and a copy of Atrium's key locked with your recovery code, all encrypted on your device first. For signing in, the public half of your passkey, and each device's kind and when it was last seen.",
             whoCanRead:
                 "Nobody can read the content. Cloudflare sees only metadata: random IDs, item and field names, edit times and which device made them, rough sizes, links between items, and when and from where your devices connect.",
             keptFor:
-                "Until you erase it, then up to 30 days in Cloudflare's undo history, or 60 for text kept from a conflict. A marker with the item's random ID, type and edit times stays.",
+                "Until you erase it, then up to 30 days in Cloudflare's undo history, or 60 for text kept from a conflict. A marker with the item's random ID, type and edit times stays, and so does the entry of a removed device.",
             status: .arrives("Phase 0")
         ),
         DataPlace(
@@ -77,7 +77,7 @@ enum PrivacyCatalog {
             id: "keychain",
             name: "iCloud Keychain",
             systemImage: "key",
-            holds: "Atrium's encryption keys",
+            holds: "Atrium's encryption keys, and the passkey that signs in your devices to sync",
             whoCanRead: "Only your devices (end-to-end encrypted)",
             keptFor: "Until you delete it",
             status: .inUse

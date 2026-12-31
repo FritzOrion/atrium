@@ -64,8 +64,12 @@ KEY_COPY = "server/sync/src/keyCopy.ts"
 REQUESTS = "server/sync/src/request.ts"
 ROUTES = "server/sync/src/service.ts"
 STAND_IN = "server/sync/test/stand-in.ts"
+WRANGLER = "server/sync/wrangler.toml"
+DEPLOY = "server/sync/tools/deploy.ts"
+STRANGER = "server/sync/tools/stranger.ts"
+SETUP_CODE = "server/sync/tools/setup-code.ts"
 # What only the service's own tests cover.
-OF_THE_LOGIN = {LOGIN, PASSKEY, KEY_COPY, REQUESTS, ROUTES, STAND_IN}
+OF_THE_LOGIN = {LOGIN, PASSKEY, KEY_COPY, REQUESTS, ROUTES, STAND_IN, WRANGLER, DEPLOY, STRANGER, SETUP_CODE}
 
 DEVICE_IGNORES_UNSEEN = (RECEIVING, "guard edits.allSatisfy({", "guard true || edits.allSatisfy({")
 HEALS_NOTHING = (RECEIVING, "for edit in edits where edit.state == .sent &&", "for edit in edits where false && edit.state == .sent &&")
@@ -486,7 +490,7 @@ BREAKS = [
      (STAND_IN, " && ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname)", "")),
     # The screens for signing in, and the devices
     ("Today says nothing of a device that signed in",
-     (SIGN_IN, "if memory.known == nil { remember", "if true { remember")),
+     (SIGN_IN, "        guard memory.known == nil else { return }\n", ""), (SIGN_IN, "$0.signedInAt <= signedInAt", "$0.signedInAt <= max(signedInAt, .distantFuture)")),
     ("Atrium forgets what the owner knew once it closes", (SIGN_IN, "storage.save(memory)", "")),
     ("a list that was on its way brings a removed device back",
      (SIGN_IN, "if removals == removalsBefore { take(list) }", "take(list)")),
@@ -503,6 +507,30 @@ BREAKS = [
     ("a list that didn't come waits for an hour", (SIGN_IN, "nextLook = uptime() + .seconds(60)", "nextLook = uptime() + .seconds(3600)")),
     ("encryption asks before the owner has signed in",
      (SETUP_SCREENS, "if sync?.signIn?.screen(in: .window) != nil { return .signIn }", "")),
+    # Putting the service online
+    ("a later deploy makes a missing database again, empty", (DEPLOY, "missing.length > 0 && !isFirst", "false")),
+    ("the service also answers at an address of Cloudflare's", (WRANGLER, "workers_dev = false", "workers_dev = true")),
+    ("each version also answers at an address of its own", (WRANGLER, "preview_urls = false", "preview_urls = true")),
+    ("Cloudflare's log holds each device's internet address", (WRANGLER, "invocation_logs = false", "invocation_logs = true")),
+    ("the check from outside skips the routes for devices", (STRANGER, "=== 'device')", "=== 'nobody')")),
+    ("the check from outside follows a redirect, which Apple doesn't", (STRANGER, "redirect: 'manual'", "redirect: 'follow'")),
+    ("a new setup code leaves the earlier ones good", (SETUP_CODE, "'DELETE FROM setupCodes WHERE usedBy IS NULL'", "'SELECT 1'")),
+    ("a new setup code forgets the one that made the passkey",
+     (SETUP_CODE, "'DELETE FROM setupCodes WHERE usedBy IS NULL'", "'DELETE FROM setupCodes'")),
+    ("a setup code works for a day", (SETUP_CODE, "unixepoch() + 3600", "unixepoch() + 86400")),
+    ("in some terminals, Wrangler takes over an address without asking", (DEPLOY, "CI: 'false', ", "")),
+    ("a deploy that the owner declined counts as online", (DEPLOY, "type === 'deploy' && version_id", "type || version_id")),
+    ("the check from outside leaves out signing in", (STRANGER, "path: '/v1/sign-in'", "path: '/v1/set-up'")),
+    ("a service that's set for another host doesn't say so", (ROUTES, "{ host: shared.host }", "{ host: new URL(request.url).host }")),
+    # The screens for signing in
+    ("“No, this is my first” makes a key without asking whether another device came first",
+     (ENCRYPTION, "guard isSignedIn, !isOwnersToAnswer else", "guard false else")),
+    ("a service that can't answer keeps the owner from making a key", (ENCRYPTION, "        isOwnersToAnswer = true\n", "")),
+    ("a database that opens later leaves sync stopped", (ENCRYPTION, "        await afterRetry?()\n", "")),
+    ("the question about another device shows while Settings has the sign-in",
+     (SETUP_SCREENS, "!(isSigningIn && screen == .ask)", "!(false && isSigningIn && screen == .ask)")),
+    ("the page of one device takes away the news about another", (SIGN_IN, ".intersection(seen.map(\\.id))", "")),
+    ("a list that comes late makes every device on it a known one", (SIGN_IN, "$0.signedInAt <= signedInAt", "$0.signedInAt <= max(signedInAt, .distantFuture)")),
 ]  # fmt: skip
 
 PERSISTENCE_TESTS = (

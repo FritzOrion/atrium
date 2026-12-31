@@ -15,7 +15,10 @@ extension AppModel {
     /// The screens that show over Atrium's windows, if any.
     var setupScreens: SetupScreens? {
         if sync?.signIn?.screen(in: .window) != nil { return .signIn }
-        return encryption?.screen(in: .window) != nil ? .encryption : nil
+        // Signing in may answer the question about another device, so it waits while Settings has that screen.
+        let isSigningIn = sync?.signIn?.screen(in: .settings) != nil
+        guard let screen = encryption?.screen(in: .window), !(isSigningIn && screen == .ask) else { return nil }
+        return .encryption
     }
 
     /// Whether the owner may put them aside, by swiping them away or pressing Escape.

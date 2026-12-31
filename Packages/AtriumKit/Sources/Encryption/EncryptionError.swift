@@ -13,6 +13,8 @@ public enum EncryptionError: Error, Equatable, Sendable {
     case service(KeyCopyProblem)
     /// The code opens no locked copy on this device. The sync service may hold one that it opens, and couldn't be asked.
     case notOpenedHere(KeyCopyProblem)
+    /// The sync service couldn't be asked whether another device came first, so Atrium made no key.
+    case cantAskIfFirst(KeyCopyProblem)
     /// The code opened a locked copy, but not of the key that's missing on this device.
     case keyStillMissing
     /// Atrium hasn't opened its database yet.
@@ -60,6 +62,16 @@ public enum EncryptionError: Error, Equatable, Sendable {
         case .notOpenedHere(let problem):
             "This code doesn't open your key on this device. If you made it on another one, "
                 + Self.beforeTryingAgain(problem)
+        case .cantAskIfFirst(.cantConnect):
+            "Atrium needs a connection to check whether you've used it on another device. Connect this one to the internet, "
+                + "then try again."
+        case .cantAskIfFirst(.clockWrong):
+            "This device's clock is wrong, so Atrium can't check whether you've used it on another device. Set the right "
+                + "time, then try again."
+        case .cantAskIfFirst(.signedOut):
+            "Sign in to sync on this device first. Then Atrium can check whether you've used it on another one."
+        case .cantAskIfFirst(.failed):
+            "Atrium couldn't check with the sync service whether you've used it on another device. Try again later."
         case .keyStillMissing:
             "This code works, but it doesn't cover the key that's missing here. If you have an older code, try that one."
         case .notReady, .busy:

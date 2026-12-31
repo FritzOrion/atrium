@@ -4,7 +4,7 @@ It passes sealed changes between the owner's devices, through a Cloudflare Worke
 
 **It answers only the owner's own devices.** A device signs in once with a passkey, and then signs every request with a key of its own. The login keeps its tables in a second D1 database, so putting the owner's data back in time never brings back a removed device. Never put the login's database back in time.
 
-**It only runs on this Mac so far.** Nothing deploys it yet ([what's left](#before-it-goes-online-s8)).
+**It isn't online yet.** So far it has only run on this Mac, and the [commands that put it online](#put-it-online) are ready.
 
 ## Run it
 You need Node 24 and pnpm.
@@ -34,8 +34,9 @@ Always run Wrangler through these commands. They read `local.env`, which keeps i
 | `src/keyCopy.ts` | The locked copies of the owner's keys |
 | `src/sync.ts` | Edits, erases, pages and rewinds |
 | `src/kept.ts` | Text that lost a conflict, and the daily job that clears it |
+| `tools/` | The commands for the service that's online: the deploy, the check from outside and setup codes |
 
-**Two settings** say who the login is for. Without both, the service answers everything with 503 `notReady`. The deploy step will take them from private settings.
+**Two settings** say who the login is for. Without both, the service answers everything with 503 `notReady`. `make sync-deploy` takes them from the app's build settings.
 
 | Setting | What it is | Example |
 |---|---|---|
@@ -154,7 +155,7 @@ After a change, the device goes through the answer in the same way, because anot
 
 **A new code replaces every copy that its device could check:** those on the device, those it saw here, and all that these had replaced. The list holds 100 at most. A copy that it couldn't check isn't in the list, because anyone may have written it. A device looks here before it saves a new code. If it can't, the code is made without knowing of what's here, and both codes work.
 
-**A device without a key** can't check the signatures. It tries the owner's code on every copy, the latest first. It keeps the copy that the code opens, whatever stands beside it. If no key inside signed that, it counts as from now and replaces nothing. If the device has a locked copy of its own, or `isFirst` is false, it waits for the key and offers the recovery code. Otherwise, or if it can't ask the service, it asks the owner whether they've used Atrium on another device. The service can't know: that may have been before Atrium could sync.
+**A device without a key** can't check the signatures. It tries the owner's code on every copy, the latest first. It keeps the copy that the code opens, whatever stands beside it. If no key inside signed that, it counts as from now and replaces nothing. If the device has a locked copy of its own, or `isFirst` is false, it waits for the key and offers the recovery code. Otherwise, or if it can't ask the service, it asks the owner whether they've used Atrium on another device. The service can't know: that may have been before Atrium could sync. If the owner says that this is their first, it asks the service once more before it makes a key.
 
 **A device looks** after a sync that went well, if it hasn't since Atrium opened, since its keys or its recovery code changed, or for an hour. It also looks before it tries a code that the owner typed, and before it saves a new one. A look that failed is tried again a minute later at the soonest, and never makes the sync a failed one.
 
@@ -244,7 +245,7 @@ Anything but 200 comes with `{ "error": "<code>" }`, which never quotes the requ
 | 401 | `badClock`, with `now` | The request was signed over 10 minutes from `now`, the service's clock | Tells the owner that its clock is off |
 | 403 | `wrongCode` | The setup code is unknown, too old, or another device used it. It's one answer for all three, so it tells a guesser nothing. | Says so |
 | 403 | `wrongPasskey` | It isn't the owner's passkey, or what it signed doesn't hold | Says so |
-| 404, 405, 415 | `notFound`, `postOnly`, `getOnly`, `jsonOnly` | The app asked in a way that no route takes | Stops |
+| 404, 405, 415 | `notFound` (with `host`, the one that the service was set for), `postOnly`, `getOnly`, `jsonOnly` | The app asked in a way that no route takes | Stops |
 | 409 | `notSetUp` | There's no passkey yet | Offers the setup code |
 | 410 | `tooLate` | The challenge ended or isn't this service's | Starts again by itself, once |
 | 413 | `tooLarge` | The request is over the [limit](#sizes) | Stops |
@@ -278,13 +279,29 @@ The engine (`Sources/Persistence` and `Sources/Sync` in `Packages/AtriumKit`) is
 
 **A lost reply can leave a spare copy.** If another device replaces a text before its push is sent again, the text is kept, though the owner had seen it. The service can't tell the two apart.
 
-## Before it goes online (S8)
-The login is built on the service and on the device, and so is the way of the locked copies between them. Both are tested on this Mac, with a made-up passkey, and seven rounds of independent review tried to break them ([what they found](../../docs/decisions/0025-signing-in-to-the-sync-service.md#what-the-independent-review-changed)). What's left:
-- **What only a signed build can show:** a device's key in the Secure Enclave, Apple's passkey sheet with two passkeys side by side, and how soon iCloud Keychain brings the owner's key to a new device.
-- **The screens:** signing in, and the list of devices in Settings › Sync.
-- **The deploy:**
-  - `wrangler.toml` needs real database IDs, the host and the app's ID, from private settings. `workers.dev` and preview addresses go off.
-  - A command makes setup codes.
-  - Before the first deploy, a check that every signed route refuses a stranger. After it, the same against the live service.
-  - Cloudflare's free plan allows 10 ms of processor time for each request. Measure a 1 MB push there first. The login's own work, a hash and a signature, took 0.6 ms of it for a 1 MB push on this Mac, and 0.08 ms for a check. Cloudflare's processors may differ.
-  - Each request first looks its device up in the login's database. Online that's one more trip to D1, whose time only the live service can show.
+## Put it online
+It runs in your own Cloudflare account, at a host in a domain that the account holds. Three settings in `Config/Private.xcconfig` come first (see `Private.xcconfig.example`): your team, its entitlements, and the host as `ATRIUM_SYNC_HOST`. The commands read them from the app's build settings, so the service is always for the app that this Mac builds.
+
+| Command | What it does |
+|---|---|
+| `make cloudflare-login` | Logs this Mac in to your Cloudflare account, in the browser. The login stays on this Mac, in a file whose key is in the keychain. It has few permissions beyond Workers and D1. |
+| `make sync-deploy FIRST=yes` | The first time: tests the service, makes both databases and their tables, puts the service online, and checks it from outside. |
+| `make sync-deploy` | The same for a new version. If a database is missing, it stops, because a new one would sign out every device. |
+| `make sync-setup-code` | Makes a setup code for the first device, and ends the earlier ones that nobody used. Cloudflare gets only its hash. |
+| `make sync-check` | Checks from outside that every route refuses strangers, that the service is set for its own host, and that Apple finds the app. Nothing it sends changes anything. A stranger can't see whether the owner's data is all right, so the first device that syncs shows that. |
+
+- **Deploy from a terminal.** Anywhere else, Wrangler answers its own questions with yes, also whether to take over an address that's in use. So the command refuses to run there. It does the same in a terminal where `CI` is set, so the command turns that off.
+- **If Wrangler stops halfway,** the new version may be online already, because its address comes last. Run the command again, or go back to the version before.
+- **Only what's in git goes online.** The command stops if `server/sync` has uncommitted changes, and names the commit in Cloudflare's list of versions.
+- **It answers only at its own host.** Cloudflare's own addresses for it, at `workers.dev`, are off.
+- **Cloudflare keeps the service's log lines for a few days.** Its own line for each request, with the headers and the device's internet address, is off.
+- **The host and your team ID are public from then on.** Certificates are listed publicly, and Apple's file names the team.
+- **To go back to the version before,** run `pnpm wrangler rollback --config ../../build/sync-service/wrangler.toml` in this folder. That changes the code and the host it's set for, never the databases or the address. So once a new host works, going back means setting the old one and deploying again.
+- **A new host is a new start for every device.** Passkeys and devices' logins belong to the host, so it takes a new setup code, and each device signs in again. Nothing typed is lost.
+- **A flood of requests can pause sync, and nothing worse.** Cloudflare's free plan answers 100,000 requests a day, whoever sends them. After that, devices keep what's typed and send it once the day is over (midnight UTC). The free plan has one rate-limiting rule for each domain, which stops a flood from one internet address but not from many.
+
+**What only the live service can show:**
+- A device's key in the Secure Enclave, Apple's passkey sheet with two passkeys side by side, and how soon iCloud Keychain brings the owner's key to a new device.
+- Whether a 1 MB push fits in the 10 ms of processor time that Cloudflare's free plan allows each request. The login's own work, a hash and a signature, took 0.6 ms of it for a 1 MB push on this Mac, and 0.08 ms for a check. Cloudflare's processors may differ. `pnpm wrangler tail atrium-sync --format json` shows the time of each request.
+- How long one more trip to D1 takes. Each request first looks its device up in the login's database.
+- D1's own limit of 2,000,000 bytes in a value, which the local runtime doesn't enforce.

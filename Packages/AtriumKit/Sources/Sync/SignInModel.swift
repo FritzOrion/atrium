@@ -189,17 +189,21 @@ public final class SignInModel {
         if !areDevicesOutdated { nextLook = uptime() + .seconds(3600) }
     }
 
-    /// The owner has the list in front of them.
-    func sawDevices() {
-        guard let devices, !newDevices.isEmpty else { return }
-        remember { $0.known = Set(devices.map(\.id)) }
+    /// The owner has these devices in front of them.
+    func saw(_ seen: [SignedInDevice]) {
+        let new = Set(newDevices.map(\.id)).intersection(seen.map(\.id))
+        guard !new.isEmpty else { return }
+        remember { $0.known?.formUnion(new) }
     }
 
     private func take(_ list: [SignedInDevice]) {
         devices = list
         areDevicesOutdated = false
-        // The owner has just signed in here, and knows the others.
-        if memory.known == nil { remember { $0.known = Set(list.map(\.id)) } }
+        guard memory.known == nil else { return }
+        // The owner signed in here, and knows the devices that were in by then. The list can come much later, because a device
+        // without a key doesn't sync.
+        let signedInAt = list.first(where: \.isThis)?.signedInAt ?? .distantFuture
+        remember { $0.known = Set(list.filter { $0.signedInAt <= signedInAt }.map(\.id)) }
     }
 
     private func remember(_ change: (inout SignInMemory.State) -> Void) {

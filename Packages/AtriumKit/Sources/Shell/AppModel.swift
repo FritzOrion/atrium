@@ -74,6 +74,8 @@ public final class AppModel {
         // Neither knows the other, and the locked copy of the keys goes where sync goes.
         sync?.afterSync = { [weak encryption] in await encryption?.syncEnded() }
         sync?.signIn?.whenIn = { [weak encryption] in await encryption?.signedIn() }
+        // Both use one database. If it didn't open, neither started.
+        encryption?.afterRetry = { [weak sync] in await sync?.start() }
     }
 
     /// The time of day the design shows.

@@ -1,7 +1,8 @@
 # Atrium developer commands. Run `make help` to list them.
 .PHONY: help bootstrap privacy-check gen build build-mac build-ios build-ipad test test-ios test-scripts test-docker \
-	test-sync-service test-sync test-sync-breaks sync-speed restore-drill snapshots shot shots contrast hitches iphone signin-test-app \
-	sync-test-build sync-test-app test-sync-app lint format check
+	test-sync-service cloudflare-login sync-deploy sync-setup-code sync-check test-sync test-sync-breaks sync-speed \
+	restore-drill snapshots shot shots contrast hitches iphone signin-test-app sync-test-build sync-test-app test-sync-app \
+	lint format check
 
 # Use the full Xcode even when xcode-select points at the Command Line Tools (CLAUDE.md, Environment).
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -87,6 +88,21 @@ test-docker: ## Run the portable Swift tests and the script tests in a Linux con
 # usage figures.
 test-sync-service: ## Check the sync service's types and run its tests (needs Node 24 and pnpm)
 	cd server/sync && pnpm install --frozen-lockfile && pnpm check
+
+# The service that's online, in the owner's own Cloudflare account. Its host and team come from Config/Private.xcconfig.
+ONLINE := @cd server/sync && node --env-file=local.env
+cloudflare-login: ## Log this Mac in to your Cloudflare account, for the commands below (the login stays on this Mac)
+	cd server/sync && pnpm install --frozen-lockfile && pnpm wrangler login --use-keyring --scopes account:read user:read \
+		workers:write workers_routes:write workers_scripts:write workers_tail:read d1:write zone:read
+
+sync-deploy: gen test-sync-service ## Put the sync service online, once its tests pass (FIRST=yes the first time)
+	$(ONLINE) tools/deploy.ts $(if $(filter yes,$(FIRST)),--first)
+
+sync-setup-code: gen ## Make a setup code for the first device. It works for an hour
+	$(ONLINE) tools/setup-code.ts
+
+sync-check: gen ## Check that the sync service that's online refuses strangers
+	$(ONLINE) tools/check.ts
 
 # `pnpm with-service` starts the real service beside the tests, on a free port, and stops it when they end.
 WITH_SERVICE := cd server/sync && pnpm install --frozen-lockfile && pnpm with-service

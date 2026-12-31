@@ -1,6 +1,6 @@
 # 0025: Signing in to the sync service
 
-- **Status:** Accepted as part of the sync plan. Built, tested on one Mac with a made-up passkey, and changed after [seven rounds of independent review](#what-the-independent-review-changed). Real passkeys and real devices come with the first deploy.
+- **Status:** Accepted as part of the sync plan. Built, tested on one Mac with a made-up passkey, and changed after [eight rounds of independent review](#what-the-independent-review-changed). Real passkeys and real devices come with the first deploy.
 - **Date:** 2026-12-29
 - **Deciders:** owner, Claude
 - **Builds on:** [0024](0024-sync-through-cloudflare-d1.md), which chose a passkey, and [0018](0018-encryption-keys-and-recovery-code.md), whose locked copy of the keys now travels through the service.
@@ -152,7 +152,27 @@ Rounds three to five had each patched the first of these, on the premise that iC
 
 The first of these came from the same rule as one in round five: a new code also replaced copies that its device couldn't check. That rule gained nothing, so it's gone.
 
-**Six limits stay:**
+**The eighth round** had two reviewers who started fresh. The first took the login, the locked copies and the commands that put the service online. The login and the copies held. What they found was in the commands:
+
+| What they did | What changed |
+|---|---|
+| Deployed from a terminal with `CI` set, as some editors do. Cloudflare's tool took over an address that was in use, without asking. | The command makes the tool ask. |
+| Answered no when the tool asked whether to go on. The command then said that the service was online. | It reads the tool's own report of what went online. |
+| Let anyone sign in, and set the service for another host. The check from outside found nothing wrong. | It tries every route, and the service says which host it was set for. |
+| Changed the host, and let the new address fail. The new version was online by then, and refused every device at the old address. | Nothing, because the tool works in that order. The command says so, and what to do. |
+
+The second took the screens, and how signing in fits with encryption:
+
+| What they did | What changed |
+|---|---|
+| Lost the answer to whether another device came first, then pressed "No, this is my first". The device made a second key, which takes a new recovery code to cover. | It asks the service again before it makes a key. Without an answer it makes none, unless the owner goes back from waiting and says so again. |
+| Opened Today's news about one new device while another signed in. Today never named the second. | A device's page counts only that device as seen. |
+| Left a new device without its key for a day while a stranger signed in. The first list then counted the stranger as known. | It counts only the devices that were in before this one. |
+| Let the database fail to open, then pressed "Try again". Everything worked but sync, until Atrium restarted. | Trying again starts sync too. |
+| Opened the sign-in from Settings on a Mac without a key. The window behind asked whether this is the first device, which signing in would have answered. | The question waits until the sign-in is done. |
+
+**Seven limits stay:**
+- **Anyone can use up the free plan's 100,000 requests a day.** Sync then pauses until the next day. Nothing is lost.
 - **Someone who can write to the service's database can hide or delete the locked copies.** Then the recovery code opens nothing on a new device until another device puts its copy back, within an hour of use. A backup file holds the copies too.
 - **They can also put back an older copy** that one of the owner's devices signed. Its code then works on a new device until a device that knows better looks. If there's none left, it works until the owner makes another code. They still can't read anything.
 - **They can delete a copy, or spoil its signature, before the owner's other devices learn what it had replaced.** One of those older codes can then work again, if a device still has its copy.

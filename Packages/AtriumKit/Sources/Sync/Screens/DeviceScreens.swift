@@ -40,7 +40,7 @@ struct DevicesSection: View {
             #endif
         }
         .task { await signIn.openDevices() }
-        .marksDevicesSeen(signIn)
+        .marksSeen(signIn.devices ?? [], in: signIn)
     }
 }
 
@@ -119,7 +119,7 @@ private struct DeviceForm: View {
                 } footer: {
                     Text(footer(for: device))
                 }
-                .marksDevicesSeen(signIn)
+                .marksSeen([device], in: signIn)
             } else {
                 Section {
                     Text(signIn.devices == nil ? "Getting this device" : "This device was removed.")
@@ -152,9 +152,9 @@ extension [SignedInDevice] {
 }
 
 extension View {
-    /// Notes that the owner has the devices in front of them, so Today stops telling them of a new one.
-    fileprivate func marksDevicesSeen(_ model: SignInModel) -> some View {
-        modifier(MarksDevicesSeen(model: model))
+    /// Notes that the owner has these devices in front of them, so Today stops telling them of a new one.
+    fileprivate func marksSeen(_ devices: [SignedInDevice], in model: SignInModel) -> some View {
+        modifier(MarksSeen(devices: devices, model: model))
     }
 
     /// Asks before it removes a device, or signs this one out, and says so if it couldn't.
@@ -169,13 +169,14 @@ extension View {
     }
 }
 
-private struct MarksDevicesSeen: ViewModifier {
+private struct MarksSeen: ViewModifier {
+    let devices: [SignedInDevice]
     let model: SignInModel
     @Environment(\.appearsActive) private var appearsActive
 
     func body(content: Content) -> some View {
         content.onChange(of: appearsActive ? model.newDevices.map(\.id) : [], initial: true) {
-            if appearsActive { model.sawDevices() }
+            if appearsActive { model.saw(devices) }
         }
     }
 }

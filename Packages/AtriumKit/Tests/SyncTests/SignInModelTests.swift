@@ -176,9 +176,11 @@ struct SignInModelTests {
     // MARK: - The devices
 
     /// What the service lists.
-    private func device(_ digit: String, _ kind: DeviceKind = .ipad, isThis: Bool = false) -> MadeUpService.Device {
+    private func device(
+        _ digit: String, _ kind: DeviceKind = .ipad, isThis: Bool = false, after seconds: TimeInterval = 0
+    ) -> MadeUpService.Device {
         MadeUpService.Device(
-            id: String(repeating: digit, count: 64), kind: kind, signedInAt: fixture.world.time,
+            id: String(repeating: digit, count: 64), kind: kind, signedInAt: fixture.world.time + seconds,
             seenAt: fixture.world.time, isThis: isThis)
     }
 
@@ -224,12 +226,32 @@ struct SignInModelTests {
         let notice = try #require(model.notices.first { $0.id == "sync.new-device" })
         #expect(notice.title == "An iPad signed in")
         #expect(notice.action == .open([.sync, .device(String(repeating: "3", count: 64))]))
-        signIn.sawDevices()
+        signIn.saw(signIn.devices ?? [])
         #expect(newKinds.isEmpty)
         try await fixture.startAgain()
         try await until("it has the list") { signIn.devices != nil }
         #expect(newKinds.isEmpty)
         #expect(model.notices.isEmpty)
+    }
+
+    @Test("The page of one new device leaves the news about another")
+    func onePage() async throws {
+        try await start(with: device("1", .iphone, isThis: true))
+        fixture.service.set { [new = [device("2", .ipad, after: 60), device("3", .mac, after: 120)]] in
+            $0.devices += new
+        }
+        await signIn.openDevices()
+        #expect(newKinds == [.mac, .ipad])
+        signIn.saw([try #require(signIn.newDevices.last)])
+        #expect(newKinds == [.mac])
+        #expect(model.notices.first { $0.id == "sync.new-device" }?.title == "A Mac signed in")
+    }
+
+    @Test("If the first list comes late, Today tells of a device that signed in after this one")
+    func lateFirstList() async throws {
+        try await start(
+            with: device("1", .iphone, isThis: true), device("2", .mac, after: -60), device("3", after: 3600))
+        #expect(newKinds == [.ipad])
     }
 
     @Test("A new device is no news on itself, and a removed one is no news at all")
@@ -371,7 +393,7 @@ struct SignInWordsTests {
         let other = device().removal
         #expect(other.title == "Remove this iPad?")
         #expect(!other.message(unsent: 3, words: words).contains("3"))
-        #expect(other.failure(.cantConnect, on: "iPhone").contains("the iPad can still sync"))
+        #expect(other.failure(.cantConnect, on: "iPhone").contains("the iPad may still sync"))
         #expect(this.failure(.cantConnect, on: "iPhone").contains("you're still signed in"))
     }
 
