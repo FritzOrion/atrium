@@ -66,7 +66,11 @@ enum ChangeLog {
                 guard replaced != nil || text.isEmpty else {
                     throw DatabaseError(message: "The time of the last edit isn't an edit time")
                 }
-                guard let time = EditTime(now: clock(), random: random(), replacing: replaced) else {
+                // What Atrium does by itself (`givingWay`) has the lowest digits. On a clock that's behind, the owner's own edit
+                // can also come right after what it replaces.
+                let now = clock()
+                let digits = now == SealedMirror.workedOutDate ? 0 : random()
+                guard let time = EditTime(now: now, random: digits, replacing: replaced) else {
                     throw DatabaseError(message: "No edit time comes after the last edit's")
                 }
                 return time.text

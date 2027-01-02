@@ -11,11 +11,15 @@ import Testing
 /// The owner's devices, the service between them, and the time.
 final class World: Sendable {
     private let localService = LocalService.current
-    let key = ContentKey.generate()
+    let key: ContentKey
     /// The owner's iCloud Keychain, which brings their passkey to each device.
     let passkeys = MadeUpPasskeys()
     private let clock = Mutex(Date(timeIntervalSince1970: 1_798_000_000))
     private let serviceSkewLock = Mutex<TimeInterval>(0)
+
+    init(key: ContentKey = .generate()) {
+        self.key = key
+    }
 
     /// The service. A test that needs it has the trait `.usesService`.
     var service: LocalService {
@@ -39,11 +43,12 @@ final class World: Sendable {
     }
 
     func device(
-        hasKey: Bool = true, skew: TimeInterval = 0, mirror: SealedMirror = TestSchema.newer, file: URL? = nil,
-        signingInAs kind: DeviceKind? = nil
+        hasKey: Bool = true, skew: TimeInterval = 0, mirror: SealedMirror = TestSchema.newer,
+        migrator: DatabaseMigrator? = nil, file: URL? = nil, signingInAs kind: DeviceKind? = nil
     ) throws -> Device {
         let keys = SealingKeys(hasKey ? Keyring(current: key) : nil)
-        return try Device(in: self, keys: keys, skew: skew, mirror: mirror, file: file, kind: kind)
+        return try Device(
+            in: self, keys: keys, skew: skew, mirror: mirror, migrator: migrator, file: file, kind: kind)
     }
 
     /// The text of every value the service kept, sorted.
@@ -115,8 +120,8 @@ final class Device: Sendable {
     }
 
     init(
-        in world: World, keys: SealingKeys, skew: TimeInterval, mirror: SealedMirror, file: URL?,
-        kind: DeviceKind? = nil
+        in world: World, keys: SealingKeys, skew: TimeInterval, mirror: SealedMirror,
+        migrator: DatabaseMigrator? = nil, file: URL?, kind: DeviceKind? = nil
     ) throws {
         self.world = world
         self.kind = kind
@@ -129,7 +134,7 @@ final class Device: Sendable {
         } operation: {
             try AtriumDatabase.open(
                 at: file ?? URL(filePath: "/unused/in/tests.sqlite"), keys: keys,
-                migrator: TestSchema.migrator(for: mirror), mirror: mirror)
+                migrator: migrator ?? TestSchema.migrator(for: mirror), mirror: mirror)
         }
         let synchronizer = makeSynchronizer()
         synchronizerLock.withLock { $0 = synchronizer }

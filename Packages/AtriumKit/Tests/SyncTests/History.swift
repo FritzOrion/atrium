@@ -38,6 +38,7 @@ actor History {
     private var step = 0
     private var isFailing = true
     private var isOverlapping = false
+    private let watch = Watch()
     private(set) var totals = Totals()
 
     // MARK: What the owner did, to compare with at the end
@@ -90,13 +91,13 @@ actor History {
             } else {
                 try await sync(roll(devices.count))
             }
-            try await watch("turn \(turn)")
+            try await watch.look(at: devices, in: world, "turn \(turn)")
         }
         isFailing = false
         for _ in 0..<3 {
             for number in devices.indices { try await sync(number) }
         }
-        try await watch("the end")
+        try await watch.look(at: devices, in: world, "the end")
         totals.kept = try await world.kept().count
         totals.typed = typed.count
         return try await problems()
@@ -376,15 +377,24 @@ actor History {
         return (try? keyring.open(value, at: address)) != nil
     }
 
-    // MARK: - Replaying
+    // MARK: - Chance
 
-    /// The ID of an item to follow, to find out why a history failed.
-    private static let watched = ProcessInfo.processInfo.environment["ATRIUM_SYNC_WATCH"]
+    /// A number from 0 up to `count`, without it.
+    private func roll(_ count: Int) -> Int {
+        Int.random(in: 0..<count, using: &random)
+    }
+
+    private func newID() -> UUID { UUID(random.next(), random.next()) }
+}
+
+/// Prints what every device and the service know about one item whenever that changes, to find out why a history failed.
+/// `ATRIUM_SYNC_WATCH` is the item's ID.
+actor Watch {
+    private let id = ProcessInfo.processInfo.environment["ATRIUM_SYNC_WATCH"]
     private var lastSeen = ""
 
-    /// Prints what every device and the service know about the watched item, if that changed.
-    private func watch(_ moment: String) async throws {
-        guard let id = Self.watched else { return }
+    func look(at devices: [Device], in world: World, _ moment: String) async throws {
+        guard let id else { return }
         var lines: [String] = []
         for (number, device) in devices.enumerated() {
             let edits = try await device.texts(
@@ -406,18 +416,6 @@ actor History {
         if seen != lastSeen { print("\(moment)\n\(seen)") }
         lastSeen = seen
     }
-
-    // MARK: - Chance
-
-    /// A number from 0 up to `count`, without it.
-    private func roll(_ count: Int) -> Int {
-        Int.random(in: 0..<count, using: &random)
-    }
-
-    private func newID() -> UUID {
-        let (a, b) = (random.next(), random.next())
-        return withUnsafeBytes(of: (a, b)) { UUID(uuid: $0.load(as: uuid_t.self)) }
-    }
 }
 
 /// How much happened, which shows that the histories put the promises to the test.
@@ -435,8 +433,8 @@ struct Totals {
     }
 }
 
-/// The random digits of a device's edit times.
-private final class Digits: Sendable {
+/// The random digits of a device's edit times, or of the IDs it makes.
+final class Digits: Sendable {
     private let numbers: Mutex<SeededNumbers>
 
     init(from numbers: SeededNumbers) {
@@ -445,6 +443,13 @@ private final class Digits: Sendable {
 
     @Sendable func next() -> UInt64 {
         numbers.withLock { $0.next() }
+    }
+}
+
+extension UUID {
+    /// An ID with these digits.
+    init(_ first: UInt64, _ last: UInt64) {
+        self = withUnsafeBytes(of: (first, last)) { UUID(uuid: $0.load(as: uuid_t.self)) }
     }
 }
 

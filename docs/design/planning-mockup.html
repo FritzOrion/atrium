@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atrium · Planning the day · mockup</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+p, h1, h2, h3, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid #93AEFF; outline-offset: 2px; }
+
+/* ---------- Page (follows the viewer's theme) ---------- */
+.page { max-width: 1000px; margin: 0 auto; display: grid; gap: 18px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif); color: var(--foreground, CanvasText); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.pseg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: color-mix(in srgb, var(--foreground, CanvasText) 8%, transparent); }
+.pseg button { padding: 6px 13px; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--muted-foreground, GrayText); }
+.pseg button[aria-pressed="true"] { background: var(--background, Canvas); color: var(--foreground, CanvasText); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.reset { font-size: 13.5px; color: var(--muted-foreground, GrayText); text-decoration: underline; text-underline-offset: 3px; margin-left: auto; padding: 6px 2px; }
+.layout { display: grid; gap: 26px; align-items: start; }
+.layout[data-device="phone"] { grid-template-columns: minmax(0, 390px) minmax(0, 1fr); }
+@media (max-width: 640px) { .layout[data-device="phone"] { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.fit { position: relative; width: 100%; }
+.fit > .atrium { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.try { font-size: 14px; line-height: 1.5; display: grid; gap: 12px; align-content: start; padding-top: 6px; }
+.try h2 { font-size: 15px; font-weight: 650; }
+.try li { display: grid; grid-template-columns: 8px 1fr; gap: 10px; color: var(--muted-foreground, GrayText); }
+.try li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-top: 8px; }
+.try li + li { margin-top: 8px; }
+.try b { color: var(--foreground, CanvasText); font-weight: 600; }
+.layout[data-device="mac"] .try { padding-top: 0; }
+.layout[data-device="mac"] .try ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 22px; }
+.layout[data-device="mac"] .try li + li { margin-top: 0; }
+
+/* ---------- Atrium ---------- */
+@property --m1 { syntax: "<color>"; inherits: true; initial-value: #0B0A10; }
+@property --m2 { syntax: "<color>"; inherits: true; initial-value: #241226; }
+@property --m3 { syntax: "<color>"; inherits: true; initial-value: #2A140F; }
+@property --m4 { syntax: "<color>"; inherits: true; initial-value: #1E1030; }
+@property --m5 { syntax: "<color>"; inherits: true; initial-value: #121826; }
+.atrium { --text: #F5F5F7; --text-2: rgba(245,245,247,.68); --text-3: rgba(245,245,247,.55);
+  --hair: rgba(255,255,255,.09); --hair-2: rgba(255,255,255,.15); --sep: rgba(255,255,255,.08);
+  --today: #93AEFF; --today-on: #BACAFF; --today-fill: #3A6BF5; --tasks: #64B5FF; --cal: #FF8A80; --cal-on: #FFB3AC; --plan: #5EDB9A; --assist: #BFA3FF;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--ui); color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; -webkit-user-select: none; user-select: none;
+  --m1: #0B0A10; --m2: #241226; --m3: #2A140F; --m4: #1E1030; --m5: #121826;
+  transition: --m1 1.6s ease, --m2 1.6s ease, --m3 1.6s ease, --m4 1.6s ease, --m5 1.6s ease;
+  background: radial-gradient(60% 46% at 6% 2%, var(--m2), transparent 74%), radial-gradient(56% 44% at 96% 6%, var(--m3), transparent 74%), radial-gradient(70% 52% at 82% 100%, var(--m4), transparent 76%), radial-gradient(56% 50% at 16% 94%, var(--m5), transparent 74%), var(--m1); }
+.atrium[data-phase="day"] { --m1: #080B10; --m2: #10213A; --m3: #0B232C; --m4: #141833; --m5: #0A2633; }
+.atrium[data-phase="evening"] { --m1: #09080D; --m2: #2A140F; --m3: #1E1030; --m4: #2A0F24; --m5: #141833; }
+.atrium[data-phase="night"] { --m1: #07080C; --m2: #141833; --m3: #1E1030; --m4: #0B232C; --m5: #0A0F1E; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.glass { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.07)); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.13), inset 0 1px 0 rgba(255,255,255,.16); }
+
+/* Phone */
+.phone { width: 390px; height: 800px; border-radius: 50px; border: 1px solid rgba(140,140,150,.45); position: relative; display: flex; flex-direction: column; }
+.status { flex: none; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 8px 32px 0 38px; font: 600 16px var(--ui); position: relative; z-index: 2; }
+.island { position: absolute; left: 50%; top: 11px; width: 116px; height: 33px; margin-left: -58px; border-radius: 20px; background: #000; }
+.battery { width: 26px; height: 12px; border-radius: 4px; border: 1.5px solid rgba(255,255,255,.55); padding: 1.5px; }
+.battery i { display: block; height: 100%; width: 75%; border-radius: 1.5px; background: var(--text); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 20px; }
+.scroll::-webkit-scrollbar { display: none; }
+.day .scroll { padding-bottom: 176px; }
+.head h1 { font: 700 32px/38px var(--display); letter-spacing: -.015em; text-wrap: balance; }
+.head p { font-size: 15.5px; line-height: 21px; color: var(--text-2); margin-top: 4px; }
+.head { padding: 6px 4px 14px; }
+.steps { display: flex; align-items: center; gap: 6px; padding: 6px 4px 2px; height: 34px; }
+.steps i { height: 4px; flex: 1; border-radius: 4px; background: rgba(255,255,255,.16); }
+.steps i.on { background: var(--today); }
+.steps button { color: var(--text-2); font-size: 15px; padding: 6px 0 6px 12px; }
+.bottom { flex: none; padding: 10px 16px 30px; display: grid; gap: 10px; position: relative; z-index: 2; }
+.primary { height: 50px; width: 100%; border-radius: 999px; font: 600 17px var(--ui); color: #fff; text-align: center; background: linear-gradient(180deg, #4B79FA, var(--today-fill)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.primary:hover { filter: brightness(1.08); }
+.twobtn { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.back { height: 50px; width: 50px; border-radius: 50%; display: grid; place-items: center; }
+
+/* Cards */
+.card { border-radius: 20px; background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.048)); border: 1px solid var(--hair); padding: 14px 16px; }
+.card + .card { margin-top: 12px; }
+.card-h { display: flex; align-items: center; gap: 8px; font: 600 15px/20px var(--ui); margin-bottom: 6px; }
+.card-h .count { margin-left: auto; font-weight: 400; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.quiet { font-size: 14.5px; line-height: 20px; color: var(--text-2); }
+
+/* Capture */
+.capture { display: flex; align-items: center; gap: 6px; height: 50px; border-radius: 999px; padding: 0 6px 0 18px; }
+.well { background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.capture input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; font-size: 17px; }
+.capture input::placeholder { color: rgba(245,245,247,.66); opacity: 1; }
+.capture:focus-within { box-shadow: inset 0 0 0 1.5px var(--today); }
+.mic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(147,174,255,.2); color: var(--today-on); flex: none; }
+.mic:hover { background: rgba(147,174,255,.32); }
+.heard { min-height: 24px; padding: 5px 18px 0; font-size: 13.5px; line-height: 18px; color: var(--today-on); }
+
+/* Rows */
+.rows li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--sep); }
+.rows li:first-child { border-top: 0; }
+.rows .t { flex: 1; min-width: 0; padding: 7px 0; }
+.rows .t b { display: block; font-weight: 500; font-size: 16.5px; line-height: 21px; }
+.rows .t small { display: block; font-size: 13px; line-height: 17px; color: var(--text-2); }
+.rows .x { width: 32px; height: 32px; margin-right: -8px; display: grid; place-items: center; color: var(--text-3); border-radius: 50%; }
+.rows .x:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.rows .x .ic { width: 15px; height: 15px; }
+.done b { color: var(--text-3); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.35); }
+.ring { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 1.8px color-mix(in srgb, var(--c, var(--tasks)) 80%, transparent); font: 600 14px var(--rounded); color: var(--c, var(--tasks)); position: relative; }
+.ring::after { content: ""; position: absolute; inset: -9px; }
+.ring .ic { width: 15px; height: 15px; stroke-width: 3; opacity: 0; }
+.ring[aria-checked="true"], .ring.on { background: var(--c, var(--tasks)); color: #0A0B10; box-shadow: none; }
+.ring[aria-checked="true"] .ic { opacity: 1; }
+.ring[aria-checked="true"] .n { display: none; }
+.ring .n + .ic { display: none; } .ring[aria-checked="true"] .n + .ic { display: block; }
+.mini { height: 30px; padding: 0 12px; border-radius: 999px; font: 600 13.5px var(--ui); background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); white-space: nowrap; flex: none; }
+.mini:hover { background: rgba(255,255,255,.15); }
+.link { font: 500 15px var(--ui); color: var(--today-on); padding: 6px 0; }
+@keyframes land { from { opacity: 0; transform: translateY(-8px); } }
+.fresh { animation: land .38s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+
+/* Picking goals */
+.pick { width: 100%; display: flex; align-items: center; gap: 13px; min-height: 54px; padding: 8px 14px; border-radius: 16px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--hair); transition: background .18s; }
+.pick + .pick, .pickrow + .pickrow { margin-top: 8px; }
+.pickrow { display: flex; align-items: center; gap: 8px; }
+.pick b { font-weight: 500; font-size: 17px; line-height: 22px; }
+.pick .ring { --c: var(--today); }
+.pick[aria-pressed="true"] { background: rgba(58,107,245,.30); box-shadow: inset 0 0 0 1.5px var(--today); }
+.pick[aria-pressed="true"] b { font-weight: 600; }
+.pickrow .later { font-size: 14px; color: var(--text-2); padding: 12px 4px; white-space: nowrap; }
+.pickrow .later:hover { color: var(--text); }
+
+/* Goals */
+.goals { border-radius: 24px; padding: 16px 18px 12px; background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.055)); border: 1px solid var(--hair-2); margin-bottom: 12px; }
+.goals .card-h { margin-bottom: 4px; }
+.goals li { display: flex; align-items: center; gap: 13px; padding: 9px 0; }
+.goals li b { font: 600 20px/25px var(--display); letter-spacing: -.01em; }
+.goals li small { display: block; font-size: 13.5px; line-height: 18px; color: var(--text-2); }
+.goals .ring { --c: var(--today); width: 30px; height: 30px; font-size: 16px; }
+
+/* Timeline */
+.tl { position: relative; touch-action: pan-y; }
+.hr { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--sep); }
+.hr span { position: absolute; left: 0; top: -9px; font-size: 12.5px; line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; width: 46px; }
+.hr::before { content: ""; position: absolute; left: 0; width: 50px; top: -1px; height: 1px; background: var(--tlbg, #14151a); }
+.blk { position: absolute; z-index: 1; left: 54px; right: 0; border-radius: 10px; padding: 0 10px; display: flex; align-items: center; gap: 9px; overflow: hidden; font-size: 15px; line-height: 18px; background: #2B2D35; box-shadow: inset 0 0 0 1px var(--hair-2); cursor: grab; }
+.blk.tall { align-items: flex-start; padding-top: 8px; }
+.blk b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk .w { min-width: 0; flex: 1; }
+.blk small { display: block; font-size: 12.5px; color: var(--text-2); }
+.blk .ring { width: 19px; height: 19px; font-size: 11.5px; } .blk .ring .ic { width: 12px; height: 12px; }
+.blk.goal { background: #253A7A; box-shadow: inset 0 0 0 1px rgba(147,174,255,.55); } .blk.goal .ring { --c: var(--today-on); }
+.blk.goal small { color: rgba(245,245,247,.8); }
+.blk.ev { background: #3A2427; box-shadow: none; border-left: 3px solid var(--cal); border-radius: 4px 10px 10px 4px; cursor: default; }
+.blk.ev small { color: var(--cal-on); }
+.blk.past { opacity: .55; }
+.blk.isdone b { text-decoration: line-through; text-decoration-color: rgba(255,255,255,.4); font-weight: 500; } .blk.isdone { opacity: .62; }
+.gap { position: absolute; left: 54px; right: 0; display: grid; place-items: center; font-size: 12.5px; color: var(--text-2); pointer-events: none; }
+.gap span { padding: 0 9px; background: #101117; border-radius: 9px; line-height: 18px; }
+.now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--text); z-index: 0; pointer-events: none; }
+.now span { position: absolute; left: 0; top: -10px; font: 600 12px/18px var(--ui); background: var(--text); color: #0A0B10; border-radius: 6px; padding: 0 5px; font-variant-numeric: tabular-nums; }
+.drop { position: absolute; left: 54px; right: 0; border-radius: 10px; border: 2px dashed var(--today); background: rgba(38,58,122,.94); z-index: 4; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; font: 600 13px var(--ui); pointer-events: none; }
+.tray { border-radius: 20px; padding: 11px 12px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--hair); }
+.tray.over, .anyover { box-shadow: inset 0 0 0 2px var(--today) !important; }
+.tray h3 { font: 600 14px/20px var(--ui); display: flex; justify-content: space-between; align-items: center; margin: 0 4px 7px; min-height: 26px; }
+.tray h3 .link { font-size: 14px; padding: 2px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border-radius: 12px; font: 500 14.5px var(--ui); background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px var(--hair-2); cursor: grab; touch-action: none; max-width: 100%; }
+.chip.goal { background: #253A7A; box-shadow: inset 0 0 0 1px rgba(147,174,255,.55); }
+.chip .n { font: 700 13px var(--rounded); color: var(--today-on); }
+.ghost { position: absolute; z-index: 20; pointer-events: none; transform: translate(-22px, -50%); background: #3B3E49; }
+.ghost.goal { background: #30499A; }
+.dragging { opacity: .3; }
+
+/* Popover, toast, talk */
+.scrim { position: absolute; inset: 0; z-index: 8; background: rgba(4,5,8,.42); }
+.sheet { position: absolute; z-index: 9; left: 10px; right: 10px; bottom: 10px; border-radius: 40px; padding: 22px 20px 22px; background: #282A32; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); animation: up .3s cubic-bezier(.2,.8,.2,1); }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+.sheet h2 { font: 700 20px/25px var(--display); }
+.sheet .lens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 16px; }
+.sheet .lens button { height: 40px; border-radius: 12px; text-align: center; font: 500 15px var(--ui); background: rgba(255,255,255,.08); }
+.sheet .lens button[aria-pressed="true"] { background: var(--today-fill); font-weight: 600; }
+.sheet .opts button { display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; font-size: 16.5px; border-top: 1px solid var(--sep); }
+.sheet .opts .ic { color: var(--today-on); }
+.sheet label { display: block; font-size: 14px; color: var(--text-2); margin-top: 14px; }
+.toast { position: absolute; z-index: 10; left: 50%; transform: translateX(-50%); bottom: 168px; height: 42px; padding: 0 17px; border-radius: 999px; display: flex; align-items: center; gap: 10px; font-size: 14.5px; white-space: nowrap; background: #34363F; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); animation: fadein .25s ease; }
+.toast button { font-weight: 600; color: var(--today-on); padding: 8px 10px; margin-right: -10px; }
+.phone.morning .toast, .phone.evening .toast { bottom: 100px; } .phone.step3 .toast { bottom: auto; top: 92px; }
+@keyframes fadein { from { opacity: 0; } }
+.talk p { font: 500 23px/31px var(--display); min-height: 124px; margin: 12px 0 16px; letter-spacing: -.01em; }
+.talk .cap { font-size: 14.5px; color: var(--text-2); display: flex; align-items: center; gap: 10px; }
+.wave { display: inline-flex; gap: 3px; align-items: center; height: 18px; }
+.wave i { width: 3px; height: 100%; border-radius: 3px; background: var(--today); animation: wave .9s ease-in-out infinite alternate; }
+.wave i:nth-child(2) { animation-delay: -.3s; } .wave i:nth-child(3) { animation-delay: -.6s; } .wave i:nth-child(4) { animation-delay: -.15s; }
+@keyframes wave { from { transform: scaleY(.25); } }
+
+/* Reminder, planner */
+.ic.tiny { width: 12px; height: 12px; stroke-width: 2.2; vertical-align: -1.5px; margin-right: 4px; }
+.blk .ic.tiny { margin: 0 0 0 5px; vertical-align: -1px; color: var(--text-2); }
+.notif { position: absolute; z-index: 11; left: 10px; right: 10px; top: 10px; border-radius: 26px; padding: 14px 16px; background: #32343F; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); animation: down .4s cubic-bezier(.2,.8,.2,1); }
+@keyframes down { from { transform: translateY(-60px); opacity: 0; } }
+.notif .n-top { display: flex; align-items: center; gap: 12px; }
+.notif .n-app { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(180deg, #4B79FA, #2B3F9E); color: #fff; flex: none; }
+.notif b { display: block; font: 600 16px/20px var(--ui); } .notif small { font-size: 14px; line-height: 18px; color: var(--text-2); }
+.notif .n-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 12px; }
+.notif .n-acts button { height: 38px; border-radius: 12px; text-align: center; font: 500 14px var(--ui); background: rgba(255,255,255,.10); } .notif .n-acts button:hover { background: rgba(255,255,255,.17); }
+.mac .notif { left: auto; width: 340px; right: 12px; top: 12px; }
+.sheet .opts .v { margin-left: auto; color: var(--text-2); font-size: 15px; }
+.sheet .opts .on .v { color: var(--today-on); }
+.sheet .step { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.sheet .step button { width: 34px; height: 34px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.10); font-size: 18px; }
+.sheet .step span { min-width: 78px; text-align: center; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+.sheet .opts > div { display: flex; align-items: center; gap: 12px; height: 48px; font-size: 16.5px; border-top: 1px solid var(--sep); }
+.sheet .opts > :first-child { border-top: 0; }
+.sheet .say { font-size: 14.5px; line-height: 20px; color: var(--text-2); margin: 4px 0 12px; }
+.tabs button, .side button { display: inherit; }
+.tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 500; color: rgba(245,245,247,.78); border-radius: 999px; }
+.side button { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 13px; }
+.side button::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.side button.on { background: rgba(255,255,255,.14); font-weight: 600; } .side button:not(.on):hover { background: rgba(255,255,255,.07); }
+.trybtn { font: inherit; font-weight: 600; color: var(--foreground, CanvasText); padding: 7px 13px; border-radius: 9px; background: color-mix(in srgb, var(--foreground, CanvasText) 9%, transparent); justify-self: start; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; } .grid2 .card { margin: 0; }
+
+/* Phone chrome */
+.dock { position: absolute; left: 14px; right: 14px; bottom: 24px; z-index: 5; display: grid; gap: 10px; }
+.dock .capture { box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.tabs { height: 60px; border-radius: 999px; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; }
+.tabs span { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 500; color: rgba(245,245,247,.78); border-radius: 999px; }
+.tabs .on { color: var(--today-on); background: rgba(255,255,255,.13); }
+.tabs .ic { width: 21px; height: 21px; }
+.tabrow { display: grid; grid-template-columns: 1fr 60px; gap: 10px; }
+.asst { height: 60px; border-radius: 50%; display: grid; place-items: center; color: #E4D8FF; }
+
+/* Wrap up */
+.left { padding: 12px 0 13px; border-top: 1px solid var(--sep); }
+.left:first-of-type { border-top: 0; }
+.left b { font-weight: 500; font-size: 16.5px; line-height: 21px; display: block; }
+.left small { display: block; font-size: 13.5px; line-height: 18px; color: var(--text-2); }
+.where { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 9px; }
+.where button { height: 38px; border-radius: 12px; font: 500 14.5px var(--ui); text-align: center; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--hair); }
+.where button:hover { background: rgba(255,255,255,.13); }
+.where button[aria-pressed="true"] { background: rgba(58,107,245,.42); box-shadow: inset 0 0 0 1.5px var(--today); font-weight: 600; }
+.ticks li { display: flex; align-items: center; gap: 10px; font-size: 15.5px; line-height: 21px; padding: 4px 0; }
+.ticks .ic { color: var(--plan); width: 17px; height: 17px; stroke-width: 2.6; }
+.rest { flex: 1; display: grid; align-content: center; justify-items: start; gap: 12px; padding: 0 28px 40px; }
+.rest h1 { font: 700 38px/43px var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.rest p { font-size: 17.5px; line-height: 25px; color: var(--text-2); max-width: 420px; }
+.rest p b { color: var(--text); font-weight: 600; }
+
+/* Mac */
+.mac { width: 920px; height: 690px; border-radius: 18px; border: 1px solid rgba(140,140,150,.45); position: relative; display: grid; grid-template-columns: 178px minmax(0, 1fr); }
+.side { margin: 8px 0 8px 8px; border-radius: 13px; padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; background: rgba(255,255,255,.065); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.lights { display: flex; gap: 7px; padding: 0 6px 12px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.side span { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 13px; }
+.side span::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.side span.on { background: rgba(255,255,255,.14); font-weight: 600; }
+.side em { font: 600 11px var(--ui); color: var(--text-2); padding: 11px 8px 4px; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 18px 16px; }
+.toolbar { flex: none; display: flex; align-items: center; gap: 12px; height: 44px; margin-bottom: 10px; }
+.toolbar h1 { font: 700 22px/26px var(--display); letter-spacing: -.01em; white-space: nowrap; }
+.toolbar .date { color: var(--text-2); font-size: 14px; padding-top: 4px; white-space: nowrap; }
+.toolbar .end { margin-left: auto; }
+.mac .primary { height: 38px; width: auto; padding: 0 20px; font-size: 14.5px; }
+.mac .capture { height: 38px; padding: 0 4px 0 14px; } .mac .capture input { font-size: 14.5px; } .mac .mic { width: 30px; height: 30px; } .mac .mic .ic { width: 16px; height: 16px; }
+.mac .heard { font-size: 13px; padding: 4px 14px 0; min-height: 22px; }
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px; }
+.cols > .card { margin: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 18px; }
+.cols .stack { min-height: 0; display: flex; flex-direction: column; gap: 14px; } .cols .stack .card { margin: 0; border-radius: 18px; }
+.body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; padding-top: 10px; margin-right: -8px; padding-right: 8px; }
+.mac .rows li { min-height: 42px; gap: 10px; } .mac .rows .t b { font-size: 14.5px; line-height: 19px; } .mac .rows .t small { font-size: 12.5px; line-height: 16px; }
+.mac .rows li[data-drag] { cursor: grab; }
+.mac .ring { width: 21px; height: 21px; font-size: 12px; } .mac .ring .ic { width: 13px; height: 13px; }
+.mac .mini { height: 26px; font-size: 12.5px; padding: 0 10px; }
+.mac .mini[aria-pressed="true"] { background: rgba(58,107,245,.42); box-shadow: inset 0 0 0 1px var(--today); }
+.slots { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.slot { min-height: 74px; border-radius: 18px; padding: 12px 14px; display: flex; align-items: center; gap: 11px; background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.055)); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.slot b { font: 600 16.5px/21px var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.slot small { display: block; font-size: 12.5px; color: var(--text-2); }
+.slot .ring { --c: var(--today); width: 26px; height: 26px; font-size: 14px; }
+.slot.empty { background: rgba(255,255,255,.03); box-shadow: none; border: 1.5px dashed rgba(255,255,255,.22); color: var(--text-2); font-size: 13.5px; line-height: 18px; }
+.slot.over { border-color: var(--today); background: rgba(58,107,245,.22); }
+.slot .x { margin-left: auto; color: var(--text-3); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; } .slot .x .ic { width: 13px; height: 13px; } .slot .x:hover { background: rgba(255,255,255,.1); color: var(--text); }
+.mac .sheet { left: 50%; right: auto; bottom: auto; top: 150px; width: 340px; margin-left: -170px; border-radius: 24px; padding: 18px; }
+.mac .sheet.talk { width: 440px; margin-left: -220px; }
+.mac .toast { bottom: 26px; }
+.mac .rest { grid-column: 2; padding: 0 60px 40px; }
+.mac .blk { font-size: 13.5px; }
+.mac .left b { font-size: 15px; } .mac .where button { height: 32px; font-size: 13.5px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+  <symbol id="any" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/></symbol>
+  <symbol id="tom" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M4 8.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM3 4.5h18v4H3zM9.5 12.5h5"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.6V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9.6"/></symbol>
+  <symbol id="planner" viewBox="0 0 24 24"><path d="M5.5 4v16"/><rect x="9" y="5" width="11" height="5.5" rx="1.8"/><rect x="9" y="13.5" width="7" height="5.5" rx="1.8"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M4 13.5l2.4-8.2h11.2L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18zM4 13.5h4.6l1 2h4.8l1-2H20"/></symbol>
+  <symbol id="lib" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="2"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="2"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="2"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="2"/></symbol>
+  <symbol id="rep" viewBox="0 0 24 24"><path d="M4.500 11.500V10a3.500 3.500 0 0 1 3.500-3.500h11M15.500 3l3.500 3.500-3.500 3.500M19.500 12.500V14a3.500 3.500 0 0 1-3.500 3.500H5M8.500 21L5 17.500 8.500 14"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6.500 10a5.500 5.500 0 0 1 11 0c0 5 2 6.500 2 6.500h-15s2-1.500 2-6.500M10 20a2.200 2.200 0 0 0 4 0"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 3c.7 4.5 2.4 6.2 6.9 6.9-4.5.7-6.2 2.4-6.9 6.9-.7-4.5-2.4-6.2-6.9-6.9C8.600 9.200 10.300 7.500 11 3zM18.500 14.200c.3 1.900.9 2.500 2.800 2.800-1.900.3-2.500.9-2.800 2.800-.3-1.900-.9-2.500-2.800-2.800 1.900-.3 2.500-.9 2.800-2.800z"/></symbol>
+</svg>
+
+<div class="page">
+  <div class="controls">
+    <div class="pseg" role="group" aria-label="Time of day" id="phases">
+      <button data-phase="morning">Morning</button><button data-phase="day">Day</button><button data-phase="evening">Evening</button>
+    </div>
+    <div class="pseg" role="group" aria-label="Device" id="devices">
+      <button data-device="phone">iPhone</button><button data-device="mac">Mac</button>
+    </div>
+    <button class="reset" id="reset">Start over</button>
+  </div>
+  <div class="layout" id="layout">
+    <div class="fit" id="fit"><div class="atrium" id="app"></div></div>
+    <aside class="try" id="try"></aside>
+  </div>
+</div>
+
+<script>
+const app = document.getElementById('app'), fit = document.getElementById('fit');
+const icon = (id, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clock = (m, short) => { const h = Math.floor(m / 60), n = m % 60; return ((h + 11) % 12 + 1) + (short && !n ? '' : ':' + String(n).padStart(2, '0')) + (h < 12 ? ' AM' : ' PM'); };
+const span = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- Made-up data ---------- */
+const DAYS = [
+  { name: 'Thursday, March 4', events: [{ id: 'e1', title: 'Team meeting', at: 540, len: 45 }, { id: 'e2', title: 'Lunch with Sam', at: 720, len: 60 }, { id: 'e3', title: 'Dentist', at: 930, len: 45 }], next: 'Breakfast with Alex at 8:30 AM' },
+  { name: 'Friday, March 5', events: [{ id: 'f1', title: 'Breakfast with Alex', at: 510, len: 60 }, { id: 'f2', title: 'Project review', at: 660, len: 60 }], next: 'nothing on the calendar until 10:00 AM' },
+];
+const NOW = { morning: 462, day: 620, evening: 1120, night: 1125 };
+const TALK = {
+  morning: { say: "I need to finish the proposal and call the bank. Get a gift for Mom's birthday. Oh, and a workout at five thirty.", items: ['Finish the proposal', 'Call the bank', "Get a gift for Mom's birthday", 'Workout at 5:30pm'] },
+  day: { say: 'Remind me to water the plants, and call Alex back at two.', items: ['Water the plants', 'Call Alex back at 2pm'] },
+  evening: { say: 'Tomorrow I have to send Priya the invoice.', items: ['Send Priya the invoice'] },
+};
+/* Repeating things. A rule is d (every day), k (every weekday), w4 (every Thursday) or m4 (every month on the 4th). */
+const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+const date = () => 4 + S.day;
+const dayName = n => n === date() ? 'today' : n === date() + 1 ? 'tomorrow' : `${WD[n % 7]}, ${n > 31 ? 'April ' + (n - 31) : 'March ' + n}`;
+const ruleText = r => r === 'd' ? 'Every day' : r === 'k' ? 'Every weekday' : r[0] === 'w' ? `Every ${WD[+r.slice(1)]}` : `Every month on the ${ord(+r.slice(1))}`;
+const due = (r, n) => r === 'd' || (r === 'k' ? n % 7 > 0 && n % 7 < 6 : r[0] === 'w' ? n % 7 === +r.slice(1) : (n > 31 ? n - 31 : n) === +r.slice(1));
+const nextDue = (r, from) => { let n = from; while (!due(r, n)) n++; return n; };
+const occur = r => make(r.title, { rep: r.id, at: r.at, len: r.len, rem: r.rem });
+const REMIND = [[0, 'At the time'], [10, '10 minutes before'], [60, '1 hour before'], [null, "Don't remind me"]];
+let nid = 1;
+const make = (title, o = {}) => ({ id: 'i' + nid++, title, len: 30, at: null, goal: 0, done: false, where: 'today', note: '', moved: 0, rep: null, rem: 10, on: null, ...o });
+const start = () => ({ device: S ? S.device : 'phone', phase: 'morning', step: 1, day: 0, closed: false, later: false, sheet: null, sub: null, view: 'today', notif: null, talk: null, toast: null, sort: {},
+  repeats: [{ id: 'r1', title: 'Take out the trash', rule: 'w4', at: 1140, len: 15, rem: 10 }, { id: 'r2', title: 'Tidy the kitchen', rule: 'd', at: null, len: 15, rem: 10 }],
+  items: [make('Take out the trash', { rep: 'r1', at: 1140, len: 15 }), make('Tidy the kitchen', { rep: 'r2', len: 15 }), make('Renew the car registration', { note: 'Moved 3 times', moved: 3 }), make('Order groceries', { note: 'Added last night' }), make('Fix the squeaky door', { where: 'later' }), make('Plan a weekend trip', { where: 'later' })] });
+let S = null; S = start();
+let undo = null, toastTimer, talkTimer;
+const keep = () => { undo = JSON.stringify([S.items, S.repeats]); };
+const say = (text, canUndo = true) => { S.toast = { text, canUndo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; render(); }, 4200); };
+
+/* ---------- Model ---------- */
+const today = () => S.items.filter(i => i.where === 'today');
+const goals = () => today().filter(i => i.goal).sort((a, b) => a.goal - b.goal);
+const events = () => DAYS[S.day].events;
+const get = id => S.items.find(i => i.id === id);
+const rep = id => S.repeats.find(r => r.id === id);
+const now = () => S.notif ? get(S.notif).at - get(S.notif).rem : NOW[S.phase];
+/* In the evening, something with a time still to come isn't left over, and something that's due again tomorrow needs no answer. */
+const tonight = () => today().filter(i => !i.done && i.at !== null && i.at > NOW.evening);
+const comesBack = i => i.rep && rep(i.rep) && due(rep(i.rep).rule, date() + 1);
+const left = () => today().filter(i => !i.done && !tonight().includes(i) && !comesBack(i));
+const under = (i, pre = '') => i.rep && rep(i.rep) ? icon('rep', 'tiny') + ruleText(rep(i.rep).rule) + (i.at !== null ? ' at ' + clock(i.at) : '') : i.at !== null ? pre + clock(i.at) : i.note;
+const busy = except => [...events(), ...today().filter(i => i.at !== null && i.id !== except)].map(x => [x.at, x.at + x.len]).sort((a, b) => a[0] - b[0]);
+const isFree = (at, len, list) => at >= 480 && at + len <= 1260 && !list.some(([a, b]) => at < b && at + len > a);
+function nearest(at, len, except) { const list = busy(except); at = Math.round(at / 15) * 15; for (let d = 0; d <= 720; d += 15) { if (isFree(at + d, len, list)) return at + d; if (isFree(at - d, len, list)) return at - d; } return at; }
+function nextFree(len, except) { const list = busy(except); for (let t = Math.max(540, Math.ceil(NOW[S.phase] / 15) * 15); t < 1260; t += 15) if (isFree(t, len, list)) return t; return null; }
+function setGoal(i, on) {
+  if (on) { const used = goals().map(g => g.goal), n = [1, 2, 3].find(x => !used.includes(x)); if (!n) return false; i.goal = n; if (i.len === 30) i.len = 60; if (i.at !== null) i.at = nearest(i.at, i.len, i.id); }
+  else { i.goal = 0; goals().forEach((g, k) => g.goal = k + 1); }
+  return true;
+}
+function parse(text) {
+  let at = null, where = 'today', rule = null, on = null, t = text.trim();
+  const every = t.match(/\bevery\s+(day|morning|evening|night|weekday|week|month|sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/i);
+  if (every) { const w = every[1].toLowerCase(), k = WD.findIndex(d => d.toLowerCase() === w); rule = k >= 0 ? 'w' + k : w === 'weekday' ? 'k' : w === 'week' ? 'w' + date() % 7 : w === 'month' ? 'm' + date() : 'd'; t = t.replace(every[0], ''); }
+  const day = !every && t.match(/\b(?:on\s+|next\s+)(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+  if (day) { on = nextDue('w' + WD.findIndex(d => d.toLowerCase() === day[1].toLowerCase()), date() + 1); where = on === date() + 1 ? 'tomorrow' : 'soon'; t = t.replace(day[0], ''); }
+  const m = t.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) || t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\b/i);
+  if (m && +m[1] >= 1 && +m[1] <= 12) { let h = +m[1] % 12; const p = (m[3] || (h < 8 ? 'pm' : 'am')).toLowerCase(); if (p === 'pm') h += 12; at = h * 60 + +(m[2] || 0); t = t.replace(m[0], ''); }
+  if (/\btomorrow\b/i.test(t)) { where = 'tomorrow'; t = t.replace(/\btomorrow\b/i, ''); }
+  t = t.replace(/\s+/g, ' ').trim(); t = t.charAt(0).toUpperCase() + t.slice(1);
+  return { title: t || text.trim(), at, where, rule, on };
+}
+function heard(text) { const p = parse(text); const at = p.at !== null ? ' at ' + clock(p.at) : ''; if (p.rule) return `${ruleText(p.rule)}${at}, from ${dayName(nextDue(p.rule, date() + (S.phase === 'evening' ? 1 : 0))).replace(/^\w+day, /, '')}`; if (!text.trim() || (p.at === null && p.where === 'today')) return ''; return `Goes to ${p.where === 'soon' ? dayName(p.on) : p.where}${at}`; }
+function add(text, k = 0) {
+  if (!text.trim()) return; const p = parse(text); if (S.phase === 'evening' && p.where === 'today') p.where = 'tomorrow';
+  if (p.rule) { const r = { id: 'r' + nid++, title: p.title, rule: p.rule, at: p.at, len: 30, rem: 10 }; S.repeats.push(r); if (S.phase === 'evening' || !due(r.rule, date())) return { starts: nextDue(r.rule, date() + 1), rule: r.rule }; const i = occur(r); i.fresh = k + 1; S.items.push(i); return i; }
+  const i = make(p.title, { where: p.where, on: p.on, fresh: k + 1 }); if (p.at !== null) { i.at = p.where === 'today' ? nearest(p.at, i.len) : p.at; }
+  S.items.push(i); return i;
+}
+/* Jumping straight to Day or Evening fills in what the earlier part would have done. */
+function fillPlan() {
+  if (S.phase === 'morning') return;
+  if (!goals().length) {
+    if (S.day === 0 && !S.items.some(i => i.title === 'Finish the proposal')) TALK.morning.items.forEach(t => { const f = S.phase; S.phase = 'morning'; add(t); S.phase = f; });
+    today().filter(i => !i.rep && i.moved < 3 && i.title !== 'Order groceries').slice(0, 3).forEach(i => setGoal(i, true));
+    const f = S.phase; S.phase = 'morning'; goals().slice(0, 2).forEach(g => { if (g.at === null) g.at = nextFree(g.len, g.id); }); S.phase = f;
+  }
+  if (S.phase === 'evening' && !today().some(i => i.done)) { goals().slice(0, 2).forEach(g => g.done = true); const o = today().find(i => i.title === 'Order groceries') || today().find(i => !i.goal); if (o) o.done = true; }
+  S.items.forEach(i => i.fresh = 0);
+}
+
+/* ---------- Pieces ---------- */
+const ring = (i, n) => `<button class="ring" role="checkbox" aria-checked="${i.done}" aria-label="${esc(i.title)}" data-act="done" data-id="${i.id}">${n && i.goal ? `<span class="n">${i.goal}</span>` : ''}${icon('check')}</button>`;
+const field = (ph, cls = 'well') => `<div class="capture ${cls}"><input id="cap" aria-label="${ph}" placeholder="${ph}" autocomplete="off"><button class="mic" data-act="talk" aria-label="Talk">${icon('mic')}</button></div>`;
+const fresh = i => i.fresh ? ` fresh" style="--i:${i.fresh - 1}` : '';
+const when = i => i.at !== null ? clock(i.at) : '';
+
+function timeline(from, to, px) {
+  const y = m => (m - from) / 60 * px, at = now(); let h = '';
+  for (let t = from; t <= to; t += 60) h += `<div class="hr" style="top:${y(t)}px"><span>${clock(t, true)}</span></div>`;
+  const b = busy(); let c = Math.max(from, S.phase === 'day' ? at : 540);
+  b.forEach(([a, e]) => { if (a - c >= 45 && a <= to) h += `<div class="gap" style="top:${y(c)}px;height:${y(a) - y(c)}px"><span>${span(Math.round((a - c) / 5) * 5)} free</span></div>`; c = Math.max(c, e); });
+  const box = (x, cls, inner, attr = '') => { if (x.at + x.len <= from) return ''; const hh = x.len / 60 * px - 3; return `<div class="blk ${cls} ${hh > 40 ? 'tall' : ''} ${S.phase === 'day' && x.at + x.len <= at ? 'past' : ''}" style="top:${y(x.at) + 1.5}px;height:${hh}px" ${attr}>${inner(hh > 40)}</div>`; };
+  events().forEach(e => h += box(e, 'ev', tall => `<div class="w"><b>${e.title}</b>${tall ? `<small>${clock(e.at)}</small>` : ''}</div>${tall ? '' : `<small>${clock(e.at)}</small>`}`));
+  today().filter(i => i.at !== null).forEach(i => h += box(i, `${i.goal ? 'goal' : ''} ${i.done ? 'isdone' : ''}`, tall => `${ring(i, true)}<div class="w"><b>${esc(i.title)}${i.rep ? icon('rep', 'tiny') : ''}</b>${tall ? `<small>${span(i.len)}</small>` : ''}</div>`, `data-drag="${i.id}" data-tap="sheet" tabindex="0" role="button" aria-label="${esc(i.title)}, ${clock(i.at)}"`));
+  if (S.phase === 'day') h += `<div class="now" style="top:${y(at)}px"><span>${clock(at).replace(/ .M/, '')}</span></div>`;
+  return `<div class="tl" data-tl data-from="${from}" data-px="${px}" style="height:${y(to) + 14}px">${h}</div>`;
+}
+function rowList(list, tail) { return `<ul class="rows">${list.map(i => `<li class="${i.done ? 'done' : ''}${fresh(i)}">${ring(i)}<div class="t"><b>${esc(i.title)}</b>${under(i) && !i.done ? `<small>${under(i)}</small>` : ''}</div>${tail ? tail(i) : ''}</li>`).join('')}</ul>`; }
+function laterCard() {
+  const l = S.items.filter(i => i.where === 'later'); if (!l.length) return '';
+  return `<section class="card"><button class="card-h" data-act="later" aria-expanded="${S.later}" style="width:100%;margin:0">Later <span class="count">${S.later ? 'Hide' : l.length}</span></button>${S.later ? `<ul class="rows">${l.map(i => `<li><div class="t"><b>${esc(i.title)}</b></div><button class="mini" data-act="bring" data-id="${i.id}">Do today</button></li>`).join('')}</ul>` : ''}</section>`;
+}
+function anyCard() {
+  const l = today().filter(i => i.at === null && !i.goal).sort((a, b) => a.done - b.done), tom = S.items.filter(i => i.where === 'tomorrow').length;
+  return `<section class="card" data-drop="any"><h2 class="card-h">Any time <span class="count">${l.filter(i => !i.done).length || ''}</span></h2>${l.length ? rowList(l, i => i.done ? '' : `<button class="x" data-act="sheet" data-id="${i.id}" aria-label="More for ${esc(i.title)}"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>`) : '<p class="quiet">Nothing here. Everything has a time.</p>'}${tom ? `<p class="quiet" style="padding-top:8px;border-top:1px solid var(--sep)">${plural(tom, 'thing')} waiting for tomorrow</p>` : ''}</section>`;
+}
+const doneCount = () => `${goals().filter(g => g.done).length} of ${goals().length} done`;
+function leftovers() {
+  const l = left(), back = today().filter(i => !i.done && comesBack(i) && !tonight().includes(i)), after = back.map(i => `<p class="quiet" style="padding-top:12px;border-top:1px solid var(--sep)">${icon('rep', 'tiny')}<b style="color:var(--text);font-weight:500">${esc(i.title)}</b> comes back tomorrow.</p>`).join(''); if (!l.length) return (back.length ? '' : '<p class="quiet">Nothing left over. You finished everything.</p>') + after;
+  const opts = i => i.rep ? [['tomorrow', 'Tomorrow'], ['gone', 'Skip this one']] : [['tomorrow', 'Tomorrow'], ['later', 'Later'], ['gone', 'Let it go']];
+  return '<p class="quiet" style="margin-bottom:4px">Skip any, and it moves to tomorrow.</p>' + l.map(i => `<div class="left"><b>${esc(i.title)}</b>${i.moved >= 3 ? '<small>Moved 3 times. Still worth doing?</small>' : i.goal ? '<small>One of your goals</small>' : ''}<div class="where" ${i.rep ? 'style="grid-template-columns:1fr 1fr"' : ''} role="group" aria-label="${esc(i.title)}">${opts(i).map(([k, t]) => `<button data-act="sort" data-id="${i.id}" data-to="${k}" aria-pressed="${S.sort[i.id] === k}">${t}</button>`).join('')}</div></div>`).join('') + after;
+}
+const tonightCard = () => tonight().length ? `<section class="card"><h2 class="card-h">Still tonight</h2>${rowList(tonight())}</section>` : '';
+const ticks = () => { const d = today().filter(i => i.done).sort((a, b) => (b.goal > 0) - (a.goal > 0)); return `<ul class="ticks">${d.map(i => `<li>${icon('check')}${esc(i.title)}</li>`).join('')}</ul>`; };
+const forTomorrow = () => { const l = S.items.filter(i => i.where === 'tomorrow'); return l.length ? `<ul class="rows">${l.map(i => `<li class="${fresh(i)}"><div class="t"><b>${esc(i.title)}</b>${i.at !== null ? `<small>${clock(i.at)}</small>` : ''}</div><button class="x" data-act="drop" data-id="${i.id}" aria-label="Remove ${esc(i.title)}">${icon('x')}</button></li>`).join('')}</ul>` : ''; };
+function rest() {
+  const t = S.items.filter(i => i.where === 'tomorrow').length, l = S.items.filter(i => i.where === 'later').length;
+  const n = tonight();
+  return `<div class="rest"><h1>That's it for today.</h1>${n.length ? `<p>Still tonight: <b>${n.map(i => `${esc(i.title).replace(/^./, c => c.toLowerCase())} at ${clock(i.at)}`).join(', ')}</b>. Atrium will remind you.</p>` : ''}<p>Tomorrow starts with <b>${DAYS[S.day].next}</b>.</p><p>${t ? `${plural(t, 'thing is', 'things are')} waiting for the morning. ` : ''}${l ? `${plural(l, 'thing is', 'things are')} in Later. ` : ''}You don't have to remember any of it.</p>${S.day === 0 ? '<button class="link" data-act="nextday">See tomorrow morning</button>' : ''}</div>`;
+}
+
+/* ---------- Planner: everything that isn't today ---------- */
+function planner() {
+  const mini = (act, id, t) => `<button class="mini" data-act="${act}" data-id="${id}">${t}</button>`;
+  const row = (t, s, end) => `<li><div class="t"><b>${esc(t)}</b>${s ? `<small>${s}</small>` : ''}</div>${end}</li>`;
+  const card = (t, note, rows, none) => `<section class="card"><h2 class="card-h">${t} <span class="count">${rows.length || ''}</span></h2>${rows.length ? `<ul class="rows">${rows.join('')}</ul>${note}` : `<p class="quiet">${none}</p>`}</section>`;
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1), at = i => i.at !== null ? ' at ' + clock(i.at) : '';
+  const soon = S.items.filter(i => i.where === 'tomorrow' || i.where === 'soon').map(i => ({ i, n: i.where === 'soon' ? i.on : date() + 1 })).sort((a, b) => a.n - b.n);
+  const gone = S.items.filter(i => i.where === 'gone' && !i.rep);
+  return [card('Coming up', '', soon.map(({ i, n }) => row(i.title, cap(dayName(n)) + at(i), mini('bring', i.id, 'Do today'))), 'Nothing yet. Say or type a day, like “on Monday”, and it waits here.'),
+    card('Repeating', '', S.repeats.map(r => row(r.title, ruleText(r.rule) + at(r), mini('editrep', r.id, 'Change'))), 'Nothing yet. Say or type “every Tuesday”, and it waits here.'),
+    card('Later', '', S.items.filter(i => i.where === 'later').map(i => row(i.title, '', mini('bring', i.id, 'Do today'))), 'Nothing here.'),
+    card('Let go', '<button class="link" data-act="erase">Erase for good</button>', gone.map(i => row(i.title, '', mini('putback', i.id, 'Put back'))), 'What you let go waits here until you erase it.')];
+}
+
+/* ---------- iPhone ---------- */
+function phone() {
+  const status = `<div class="status"><span>${clock(now()).replace(/ .M/, '')}</span><span class="island"></span><span class="battery"><i></i></span></div>`;
+  if (S.closed) return status + rest();
+  if (S.phase === 'morning') return status + phoneMorning();
+  if (S.phase === 'evening') return status + `<div class="scroll" data-scroll="wrap"><div class="head"><h1>Wrap up your day</h1><p>Two minutes, then you can let go of it.</p></div>
+    <section class="card"><h2 class="card-h">Done today <span class="count">${today().filter(i => i.done).length}</span></h2>${ticks()}</section>
+    <section class="card"><h2 class="card-h">Left over ${left().length > 1 ? '<button class="link" data-act="alltom" style="margin-left:auto;padding:0">All to tomorrow</button>' : ''}</h2>${leftovers()}</section>${tonightCard()}
+    <section class="card"><h2 class="card-h">Still on your mind?</h2>${field('Put it down for tomorrow')}<div class="heard" id="heard"></div>${forTomorrow()}</section></div>
+    <div class="bottom"><button class="primary" data-act="close">Done for today</button></div>`;
+  const tab = (v, ic, t) => `<button class="${S.view === v ? 'on' : ''}" data-act="view" data-view="${v}">${icon(ic)}${t}</button>`;
+  const dock = `<div class="dock">${field('Add something', 'glass')}<div class="tabrow"><div class="tabs glass">${tab('today', 'home', 'Today')}${tab('planner', 'planner', 'Planner')}<span>${icon('inbox')}Inbox</span><span>${icon('lib')}Library</span></div><span class="asst glass">${icon('spark')}</span></div></div>`;
+  if (S.view === 'planner') return status + `<div class="scroll" data-scroll="planner"><div class="head"><h1>Planner</h1><p>Everything that isn't today.</p></div>${planner().join('')}</div>${dock}`;
+  return status + `<div class="scroll" data-scroll="day"><div class="head"><h1>Today</h1><p>${DAYS[S.day].name}</p></div>
+    <section class="goals"><h2 class="card-h">Your goals <span class="count">${doneCount()}</span></h2><ul>${goals().map(g => `<li class="${g.done ? 'done' : ''}">${ring(g, true)}<div><b>${esc(g.title)}</b><small>${when(g) || 'Any time today'}</small></div></li>`).join('')}</ul></section>
+    <section class="card" style="padding-top:20px">${timeline(540, 1200, 54)}</section>${anyCard()}${laterCard()}</div>${dock}`;
+}
+function phoneMorning() {
+  const bar = `<div class="steps" role="img" aria-label="Step ${S.step} of 3">${[1, 2, 3].map(n => `<i class="${n <= S.step ? 'on' : ''}"></i>`).join('')}<button data-act="skip">Not now</button></div>`;
+  const next = (label, act) => `<div class="bottom"><div class="${S.step > 1 ? 'twobtn' : ''}">${S.step > 1 ? `<button class="back glass" data-act="prev" aria-label="Back">${icon('prev')}</button>` : ''}<button class="primary" data-act="${act}">${label}</button></div></div>`;
+  if (S.step === 1) return `<div class="scroll" data-scroll="s1">${bar}<div class="head"><h1>What's on your mind?</h1><p>Get everything out of your head. You'll choose what matters next.</p></div>${field('Type it, or talk')}<div class="heard" id="heard"></div>
+    <section class="card" style="padding-top:4px;padding-bottom:4px"><ul class="rows">${[...today()].reverse().map(i => `<li class="${fresh(i)}"><div class="t"><b>${esc(i.title)}</b>${under(i) ? `<small>${under(i, 'Today at ')}</small>` : ''}</div><button class="x" data-act="drop" data-id="${i.id}" aria-label="Remove ${esc(i.title)}">${icon('x')}</button></li>`).join('')}</ul></section></div>${next('Next', 'next')}`;
+  if (S.step === 2) { const n = goals().length; return `<div class="scroll" data-scroll="s2">${bar}<div class="head"><h1>What matters most today?</h1><p>${n ? (n < 3 ? `${n} of 3 picked. Fewer is fine.` : "That's three. The rest can fit around them.") : 'Pick up to three. These are your goals.'}</p></div>
+    ${today().map(i => `<div class="pickrow"><button class="pick" data-act="goal" data-id="${i.id}" aria-pressed="${!!i.goal}"><span class="ring ${i.goal ? 'on' : ''}">${i.goal || ''}</span><b>${esc(i.title)}</b></button>${i.goal ? '' : `<button class="later" data-act="tolater" data-id="${i.id}">Not today</button>`}</div>`).join('')}</div>${next('Next', 'next')}`; }
+  const u = today().filter(i => i.at === null).sort((a, b) => (b.goal ? 4 - b.goal : 0) - (a.goal ? 4 - a.goal : 0)), g = u.filter(i => i.goal);
+  return `<div class="scroll" style="flex:none;padding-bottom:0">${bar}<div class="head" style="padding-bottom:8px"><h1>Fit it into your day</h1><p>Drag things to a time. Whatever you leave out can happen any time.</p></div></div>
+    <div class="scroll" data-scroll="s3" style="padding-top:10px">${timeline(480, 1200, 54)}</div>
+    <div class="bottom" style="padding-top:8px"><div class="tray" data-drop="any"><h3>Any time ${g.length ? `<button class="link" data-act="place">Place my ${g.length === 1 ? 'goal' : 'goals'} for me</button>` : ''}</h3><div class="chips">${u.map(i => `<button class="chip ${i.goal ? 'goal' : ''}" data-drag="${i.id}" data-tap="placeone">${i.goal ? `<span class="n">${i.goal}</span>` : ''}<span class="ellip">${esc(i.title)}</span></button>`).join('') || '<p class="quiet" style="padding:4px">Everything has a time.</p>'}</div></div>
+    <div class="twobtn"><button class="back glass" data-act="prev" aria-label="Back">${icon('prev')}</button><button class="primary" data-act="startday">Start my day</button></div></div>`;
+}
+
+/* ---------- Mac ---------- */
+function mac() {
+  const item = (t, c, on) => `<span class="${on ? 'on' : ''}" style="--c:${c}">${t}</span>`;
+  const go = (t, c, v) => `<button class="${S.view === v ? 'on' : ''}" style="--c:${c}" data-act="view" data-view="${v}">${t}</button>`;
+  const side = `<nav class="side" aria-label="Modules"><div class="lights"><i></i><i></i><i></i></div>${go('Today', '#93AEFF', 'today')}${item('Assistant', '#BFA3FF')}<em>Plan</em>${go('Planner & Habits', '#5EDB9A', 'planner')}${item('Tasks & Notes', '#64B5FF')}${item('Calendar', '#FF8A80')}${item('Booking', '#3FD3C6')}<em>Inbox</em>${item('Important', '#FFD15C')}${item('Email', '#6FCDF7')}${item('News', '#FFA66B')}<em>Body & Mind</em>${item('Workouts', '#C6F45A')}${item('Brain Training', '#FF8AC6')}<em>Reflect</em>${item('Journal', '#E3AEFF')}${item('Insights & Reviews', '#F2C48D')}</nav>`;
+  if (S.closed) return side + rest();
+  const bar = (t, end) => `<header class="toolbar"><h1>${t}</h1><span class="date">${DAYS[S.day].name}</span><div class="end">${end}</div></header>`;
+  const slots = edit => `<div class="slots"${edit ? '' : ` style="grid-template-columns:repeat(${goals().length || 1},minmax(0,1fr))"`}>${[1, 2, 3].map(n => { const g = goals().find(x => x.goal === n); return g ? `<div class="slot ${g.done ? 'done' : ''}" data-drop="goal">${edit ? `<span class="ring on">${n}</span>` : ring(g, true)}<div><b>${esc(g.title)}</b><small>${when(g) || 'Any time today'}</small></div>${edit ? `<button class="x" data-act="goal" data-id="${g.id}" aria-label="Not a goal">${icon('x')}</button>` : ''}</div>` : edit ? `<div class="slot empty" data-drop="goal"><span class="ring" style="--c:rgba(245,245,247,.5)">${n}</span>${n === 1 ? 'Drag what matters most here' : 'Another goal, if you want one'}</div>` : ''; }).join('')}</div>`;
+  if (S.view === 'planner') { const c = planner(); return side + `<div class="main"><header class="toolbar"><h1>Planner</h1><span class="date">Everything that isn't today</span><div class="end"><div style="width:270px">${field('Add something', 'glass')}</div></div></header><div class="grid2 body" data-scroll="mp">${c.join('')}</div></div>`; }
+  if (S.phase === 'morning') return side + `<div class="main">${bar('Plan your day', '<button class="primary" data-act="startday">Start my day</button>')}${slots(true)}<div class="cols">
+    <section class="card" data-drop="any"><h2 class="card-h">What's on your mind?</h2>${field('Type it, or talk')}<div class="heard" id="heard"></div><div class="body" data-scroll="m1" style="padding-top:0"><ul class="rows">${[...today()].reverse().map(i => `<li class="${fresh(i)}" data-drag="${i.id}"><div class="t"><b>${esc(i.title)}</b>${under(i) ? `<small>${under(i)}</small>` : ''}</div><button class="mini" data-act="goal" data-id="${i.id}" aria-pressed="${!!i.goal}">${i.goal ? 'Goal ' + i.goal : 'Goal'}</button><button class="mini" data-act="tolater" data-id="${i.id}">Not today</button></li>`).join('')}</ul></div></section>
+    <section class="card"><h2 class="card-h">Your day ${goals().some(g => g.at === null) ? '<button class="link" data-act="place" style="margin-left:auto;padding:0;font-size:13.5px">Place my goals for me</button>' : ''}</h2><div class="body" data-scroll="m2">${timeline(480, 1200, 48)}</div></section></div></div>`;
+  if (S.phase === 'evening') return side + `<div class="main">${bar('Wrap up your day', '<button class="primary" data-act="close">Done for today</button>')}<div class="cols">
+    <div class="stack"><section class="card"><h2 class="card-h">Done today <span class="count">${today().filter(i => i.done).length}</span></h2>${ticks()}</section>${tonightCard()}<section class="card"><h2 class="card-h">Still on your mind?</h2>${field('Put it down for tomorrow')}<div class="heard" id="heard"></div>${forTomorrow()}</section></div>
+    <section class="card"><h2 class="card-h">Left over ${left().length > 1 ? '<button class="link" data-act="alltom" style="margin-left:auto;padding:0;font-size:13.5px">All to tomorrow</button>' : ''}</h2><div class="body" data-scroll="m3" style="padding-top:0">${leftovers()}</div></section></div></div>`;
+  return side + `<div class="main">${bar('Today', `<div style="width:270px">${field('Add something', 'glass')}</div>`)}${slots(false)}<div class="cols" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">
+    <section class="card"><div class="body" data-scroll="m4">${timeline(540, 1200, 52)}</div></section><div class="stack body" style="padding-top:0" data-scroll="m5">${anyCard()}${laterCard()}</div></div></div>`;
+}
+
+/* ---------- Sheets ---------- */
+function overlay() {
+  let h = '';
+  const lens = i => `<label>How long?</label><div class="lens">${[15, 30, 60, 120].map(l => `<button data-act="len" data-len="${l}" aria-pressed="${i.len === l}">${span(l)}</button>`).join('')}</div>`;
+  const step = i => `<div>${icon('clock')}Time<span class="step"><button data-act="shift" data-by="-15" aria-label="Earlier">−</button><span>${clock(i.at)}</span><button data-act="shift" data-by="15" aria-label="Later">+</button></span></div>`;
+  const more = (sub, ic, t, v, on) => `<button class="${on ? 'on' : ''}" data-act="sub" data-sub="${sub}">${icon(ic)}${t}<span class="v">${v} ›</span></button>`;
+  const remind = i => REMIND.find(([m]) => m === i.rem)[1];
+  if (S.sheet === 'erase') { const l = S.items.filter(i => i.where === 'gone' && !i.rep); h += `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="Erase for good"><h2>Erase ${l.length === 1 ? 'this' : 'these'} for good?</h2><p class="say">You can't get ${l.length === 1 ? 'it' : 'them'} back.</p><ul class="ticks" style="margin-bottom:16px">${l.map(i => `<li>${esc(i.title)}</li>`).join('')}</ul><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="primary" style="background:rgba(255,255,255,.12);box-shadow:none;width:100%" data-act="closesheet">Keep</button><button class="primary" style="background:#B3372F;width:100%" data-act="erasenow">Erase</button></div></div>`; }
+  else if (S.sheet) {
+    const r = rep(S.sheet), i = r || get(S.sheet), rule = r ? r.rule : i.rep ? rep(i.rep)?.rule : null; let inner;
+    if (S.sub) { const wd = 'w' + date() % 7, rules = [...new Set([null, 'd', 'k', rule && rule[0] === 'w' ? rule : wd, 'm' + date()])]; const l = S.sub === 'repeat' ? rules.map(x => [x, x ? ruleText(x) : 'Never', x === rule]) : REMIND.map(([m, t]) => [m, t, m === i.rem]);
+      inner = `<h2>${S.sub === 'repeat' ? 'Repeat' : 'Remind me'}</h2><div class="opts" style="margin-top:10px">${l.map(([v, t, on]) => `<button class="${on ? 'on' : ''}" data-act="set${S.sub}" data-v="${v}">${t}<span class="v">${on ? icon('check') : ''}</span></button>`).join('')}</div>`; }
+    else if (r) inner = `<h2>${esc(r.title)}</h2><p class="say">This changes every one from now on.</p>${lens(r)}<div class="opts">${r.at !== null ? step(r) + more('remind', 'bell', 'Remind me', remind(r), r.rem !== null) : `<button data-act="reptime">${icon('clock')}Give it a time</button>`}${more('repeat', 'rep', 'Repeat', ruleText(r.rule), true)}<button data-act="stop">${icon('x')}Stop repeating</button></div>`;
+    else inner = `<h2>${esc(i.title)}</h2>${lens(i)}<div class="opts">${i.at !== null ? step(i) + more('remind', 'bell', 'Remind me', remind(i), i.rem !== null) : ''}${more('repeat', 'rep', 'Repeat', rule ? ruleText(rule) : 'Never', !!rule)}${i.at !== null ? `<button data-act="untime">${icon('any')}Any time today</button>` : `<button data-act="timeit">${icon('planner')}Put it in the next free time</button>`}<button data-act="move" data-to="tomorrow">${icon('tom')}Tomorrow</button>${rule ? `<button data-act="move" data-to="gone">${icon('x')}Skip this one</button>` : `<button data-act="move" data-to="later">${icon('box')}Later</button>`}</div>`;
+    h += `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${esc(i.title)}">${inner}</div>`;
+  }
+  if (S.notif) { const i = get(S.notif); h += `<div class="notif" role="alert"><div class="n-top"><span class="n-app">${icon('home')}</span><div><b>${esc(i.title)}</b><small>${i.rem ? `In ${i.rem === 60 ? '1 hour' : i.rem + ' minutes'}, at ${clock(i.at)}` : 'Now'}</small></div></div><div class="n-acts"><button data-act="ndone">Done</button><button data-act="nlater">15 min later</button><button data-act="ntom">Tomorrow</button></div></div>`; }
+  if (S.talk) h += `<div class="scrim"></div><div class="sheet talk" role="dialog" aria-label="Talk"><div class="cap"><span class="wave"><i></i><i></i><i></i><i></i></span>Listening. This stays on your ${S.device === 'mac' ? 'Mac' : 'iPhone'}.</div><p id="said">${S.talk.said}</p><button class="primary" data-act="talkdone" style="width:100%">Done</button></div>`;
+  if (S.toast) h += `<div class="toast" role="status">${S.toast.text}${S.toast.canUndo ? '<button data-act="undo">Undo</button>' : ''}</div>`;
+  return h;
+}
+
+/* ---------- What to try ---------- */
+const TRY = {
+  morning: { h: 'Morning, about 3 minutes', phone: ['<b>Press the microphone.</b> It plays a made-up example of you talking.', '<b>Type something with a time,</b> like “Call Alex at 3pm”, and press Return.', '<b>Type “Call Mom every Sunday”,</b> and it repeats. The trash is here because it\'s Thursday.', 'On the last step, <b>drag things onto the day,</b> or tap one to drop it into the next free time.'], mac: ['Same plan, but <b>all on one page</b> because the Mac has room.', '<b>Drag from the list</b> up to a goal, or across to a time.', '<b>Type “Call Mom every Sunday”,</b> and it repeats. The trash is here because it\'s Thursday.'] },
+  day: { h: 'During the day', phone: ['<b>Tick things off</b> as you go.', '<b>Tap a task in the timeline</b> to change its time, its reminder or how it repeats.', 'Open <b>Planner</b> at the bottom for everything that isn\'t today.'], mac: ['Your <b>goals stay at the top</b> all day.', '<b>Drag a task</b> to another time when plans change.', 'Open <b>Planner</b> in the sidebar for everything that isn\'t today.'] },
+  evening: { h: 'Evening, about 2 minutes', phone: ['<b>Choose for each thing</b> that\'s left. Nothing gets lost, even if you skip some.', 'Something with a time tonight <b>isn\'t left over yet.</b>', 'Press <b>Done for today,</b> then look at tomorrow morning.'], mac: ['<b>Choose for each thing</b> that\'s left. Nothing gets lost, even if you skip some.', '<b>Put down what\'s still on your mind,</b> so you can stop thinking about it.', 'Press <b>Done for today,</b> then look at tomorrow morning.'] },
+};
+
+/* ---------- Render ---------- */
+const scrolls = {}; let wasOpen = null;
+function render(focus) {
+  app.querySelectorAll('[data-scroll]').forEach(e => scrolls[e.dataset.scroll] = e.scrollTop);
+  const old = document.getElementById('cap'), text = old ? old.value : '', had = focus || (old && document.activeElement === old);
+  const phase = S.closed ? 'night' : S.phase;
+  app.className = `atrium ${S.device} ${S.phase} ${S.phase === 'morning' ? 'step' + S.step : ''}`; app.dataset.phase = phase;
+  app.innerHTML = (S.device === 'mac' ? mac() : phone()) + overlay();
+  /* It slides up once, not at every tap inside it. */
+  const open = S.sheet || (S.talk ? 'talk' : null); if (open && open === wasOpen) app.querySelector('.sheet').style.animation = 'none'; wasOpen = open;
+  app.querySelectorAll('[data-scroll]').forEach(e => e.scrollTop = scrolls[e.dataset.scroll] || 0);
+  const cap = document.getElementById('cap'); if (cap && !focus) cap.value = text; if (cap && had && !S.sheet && !S.talk) cap.focus({ preventScroll: true }); hint();
+  S.items.forEach(i => i.fresh = 0);
+  document.getElementById('layout').dataset.device = S.device;
+  document.querySelectorAll('#phases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.phase === S.phase));
+  document.querySelectorAll('#devices button').forEach(b => b.setAttribute('aria-pressed', b.dataset.device === S.device));
+  const t = TRY[S.phase]; document.getElementById('try').innerHTML = `<h2>${t.h}</h2><ul>${t[S.device].map(x => `<li><span>${x}</span></li>`).join('')}</ul>${S.phase === 'day' ? '<button class="trybtn" data-try="notif">Show me a reminder</button>' : ''}`;
+  size();
+}
+function hint() { const cap = document.getElementById('cap'), h = document.getElementById('heard'); if (cap && h) h.textContent = heard(S.phase === 'evening' && !/\bevery\b/i.test(cap.value) && !/\b(on|next)\s+\w+day\b/i.test(cap.value) ? '' : cap.value); }
+let scale = 1;
+function size() { const w = S.device === 'mac' ? 920 : 390, h = S.device === 'mac' ? 690 : 800; scale = Math.min(1, fit.clientWidth / w); app.style.transform = `scale(${scale})`; fit.style.height = h * scale + 'px'; }
+new ResizeObserver(size).observe(fit);
+
+/* ---------- Actions ---------- */
+function goPhase(p) { S.phase = p; S.view = 'today'; S.sub = S.notif = null; S.toast = null; S.closed = false; S.sheet = S.talk = null; clearInterval(talkTimer); if (p === 'morning') S.step = 1; fillPlan(); render(); }
+const ACT = {
+  next() { S.step++; }, prev() { S.step--; }, skip() { goPhase('day'); }, startday() { goPhase('day'); },
+  view(i, el) { S.view = el.dataset.view; },
+  sub(i, el) { S.sub = el.dataset.sub; },
+  shift(i, el) { i = rep(S.sheet) || get(S.sheet); i.at = Math.min(1410, Math.max(300, i.at + +el.dataset.by)); },
+  setremind(i, el) { (rep(S.sheet) || get(S.sheet)).rem = el.dataset.v === 'null' ? null : +el.dataset.v; S.sub = null; },
+  setrepeat(i, el) {
+    keep(); const v = el.dataset.v === 'null' ? null : el.dataset.v, r = rep(S.sheet); i = r ? null : get(S.sheet); S.sub = null;
+    if (!v) { const id = r ? r.id : i.rep; S.repeats = S.repeats.filter(x => x.id !== id); S.items.forEach(x => { if (x.rep === id) x.rep = null; }); if (r) S.sheet = null; if (id) say('It won\'t repeat any more'); return; }
+    if (r) r.rule = v; else if (i.rep) rep(i.rep).rule = v; else { const n = { id: 'r' + nid++, title: i.title, rule: v, at: i.at, len: i.len, rem: i.rem }; S.repeats.push(n); i.rep = n.id; }
+  },
+  editrep(i, el) { S.sheet = el.dataset.id; S.sub = null; }, reptime() { rep(S.sheet).at = 540; },
+  stop() { keep(); const id = S.sheet; S.repeats = S.repeats.filter(r => r.id !== id); S.items.forEach(x => { if (x.rep === id) x.rep = null; }); S.sheet = null; say('Stopped repeating'); },
+  putback(i) { keep(); i.where = 'today'; i.at = null; i.goal = 0; say('Back on today'); },
+  erase() { S.sheet = 'erase'; }, erasenow() { S.items = S.items.filter(i => i.where !== 'gone'); S.sheet = null; say('Erased', false); },
+  ndone() { get(S.notif).done = true; S.notif = null; }, nlater() { const i = get(S.notif); i.at += 15; S.notif = null; say(`Moved to ${clock(i.at)}`, false); },
+  ntom() { keep(); const i = get(S.notif); if (i.goal) setGoal(i, false); i.where = 'tomorrow'; i.at = null; S.notif = null; say('Moved to tomorrow'); },
+  drop(i) { keep(); i.where = 'gone'; say('Removed'); },
+  goal(i) { if (!setGoal(i, !i.goal)) say('Three is the limit. Take one off first.', false); },
+  tolater(i) { keep(); if (i.goal) setGoal(i, false); i.where = 'later'; i.at = null; say('Moved to Later'); },
+  bring(i) { keep(); i.where = 'today'; i.on = null; say('Added to today'); },
+  done(i) { i.done = !i.done; }, later() { S.later = !S.later; },
+  placeone(i) { keep(); i.at = nextFree(i.len, i.id); scrollTo(i); },
+  place() { keep(); goals().filter(g => g.at === null).forEach(g => g.at = nextFree(g.len, g.id)); say('Placed your goals'); },
+  sheet(i) { S.sheet = i.id; }, closesheet() { S.sheet = S.sub = null; },
+  len(i, el) { i = rep(S.sheet) || get(S.sheet); i.len = +el.dataset.len; if (i.at !== null && !rep(S.sheet)) i.at = nearest(i.at, i.len, i.id); },
+  untime() { keep(); get(S.sheet).at = null; S.sheet = null; say('Now any time today'); },
+  timeit() { keep(); const i = get(S.sheet); i.at = nextFree(i.len, i.id); S.sheet = null; say(`Set for ${clock(i.at)}`); },
+  move(i, el) { keep(); i = get(S.sheet); if (i.goal) setGoal(i, false); i.where = el.dataset.to; i.at = null; S.sheet = null; say({ later: 'Moved to Later', tomorrow: 'Moved to tomorrow', gone: 'Skipped this one' }[el.dataset.to]); },
+  sort(i, el) { S.sort[i.id] = S.sort[i.id] === el.dataset.to ? undefined : el.dataset.to; },
+  alltom() { left().forEach(i => S.sort[i.id] = 'tomorrow'); },
+  close() { left().forEach(i => { i.where = S.sort[i.id] || 'tomorrow'; if (i.where === 'tomorrow') { i.moved++; i.at = null; i.note = i.moved > 1 ? `Moved ${i.moved} times` : 'From yesterday'; } i.goal = 0; }); S.sort = {}; S.closed = true; },
+  nextday() {
+    S.items = S.items.filter(i => !(i.where === 'today' && (i.done || comesBack(i))) && !(i.where === 'gone' && i.rep));
+    S.items.forEach(i => { if (i.where === 'today') { i.at = null; i.goal = 0; i.moved++; i.note = 'From yesterday'; } }); S.day = 1;
+    S.items.forEach(i => { if (i.where === 'tomorrow' || (i.where === 'soon' && i.on === date())) { i.where = 'today'; i.note = i.note || 'Added last night'; } });
+    S.repeats.forEach(r => { if (due(r.rule, date()) && !today().some(i => i.rep === r.id)) S.items.push(occur(r)); }); goPhase('morning'); },
+  undo() { [S.items, S.repeats] = JSON.parse(undo); S.toast = null; },
+  talk() { const t = TALK[S.phase], words = t.say.split(' '); let k = 0; S.talk = { said: '' }; clearInterval(talkTimer); talkTimer = setInterval(() => { k++; S.talk.said = words.slice(0, k).join(' '); const p = document.getElementById('said'); if (p) p.textContent = S.talk.said; if (k >= words.length) { clearInterval(talkTimer); talkTimer = setTimeout(() => { if (S.talk) { ACT.talkdone(); render(); } }, 700); } }, 150); },
+  talkdone() { clearInterval(talkTimer); clearTimeout(talkTimer); S.talk = null; const have = S.items.map(i => i.title); const n = TALK[S.phase].items.filter(t => !have.includes(parse(t).title)); n.forEach((t, k) => add(t, k)); if (n.length) say(`Added ${plural(n.length, 'thing')}`, false); else say('Already on your list', false); },
+};
+const scrollTo = i => { const e = app.querySelector('[data-scroll="s3"]'); if (e && i.at !== null) scrolls.s3 = e.scrollTop = Math.max(0, (i.at - 480) / 60 * 54 - 90); };
+function act(name, el) { S.toast = null; ACT[name](get(el?.dataset.id), el); render(); }
+let justDragged = false;
+app.addEventListener('click', e => { if (justDragged) { justDragged = false; return; } const el = e.target.closest('[data-act]'); if (el) return act(el.dataset.act, el); const tap = e.target.closest('[data-tap]'); if (tap) { ACT[tap.dataset.tap](get(tap.dataset.drag)); render(); } });
+app.addEventListener('keydown', e => {
+  if (e.target.id === 'cap' && e.key === 'Enter') { const v = e.target.value; const i = add(v); e.target.value = ''; if (i?.starts) say(`${ruleText(i.rule)}, starting ${dayName(i.starts)}`, false); else if (i?.rep) say(`Repeats ${ruleText(rep(i.rep).rule).replace(/^E/, 'e')}`, false); else if (i?.where === 'soon') say(`Added to ${dayName(i.on)}`, false); else if (i && S.phase === 'day') say(i.where === 'tomorrow' ? 'Added to tomorrow' : i.at !== null ? `Added at ${clock(i.at)}` : 'Added to Any time', false); render(true); }
+  else if (e.key === 'Enter' && e.target.matches('.blk')) { S.sheet = e.target.dataset.drag; render(); }
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && (S.sheet || S.talk || S.notif)) { S.sheet = S.sub = S.talk = S.notif = null; clearInterval(talkTimer); clearTimeout(talkTimer); render(); } });
+app.addEventListener('input', e => { if (e.target.id === 'cap') hint(); });
+document.getElementById('phases').addEventListener('click', e => { const p = e.target.dataset.phase; if (p) goPhase(p); });
+document.getElementById('devices').addEventListener('click', e => { const d = e.target.dataset.device; if (d) { S.device = d; S.sheet = S.sub = null; render(); } });
+document.getElementById('try').addEventListener('click', e => { if (!e.target.closest('[data-try]')) return; S.view = 'today'; S.sheet = S.sub = S.toast = null; const next = today().filter(i => !i.done && i.at !== null && i.rem !== null && i.at - i.rem >= NOW.day).sort((a, b) => a.at - b.at)[0]; if (next) S.notif = next.id; else say('Nothing with a time is coming up', false); render(); });
+document.getElementById('reset').addEventListener('click', () => { S = start(); S.toast = null; Object.keys(scrolls).forEach(k => delete scrolls[k]); render(); });
+
+/* ---------- Dragging ---------- */
+let D = null;
+app.addEventListener('pointerdown', e => {
+  justDragged = false; const el = e.target.closest('[data-drag]'); if (!el || e.button) return;
+  const r = el.getBoundingClientRect(); D = { el, id: el.dataset.drag, x: e.clientX, y: e.clientY, dy: e.clientY - r.top, on: false };
+});
+function target(e) {
+  const under = document.elementsFromPoint(e.clientX, e.clientY), tl = under.find(x => x.matches?.('[data-tl]')), drop = under.find(x => x.closest?.('[data-drop]'))?.closest('[data-drop]');
+  if (tl) { const i = get(D.id), grab = D.el.matches('.blk') ? D.dy : 14 * scale; const m = +tl.dataset.from + (e.clientY - grab - tl.getBoundingClientRect().top) / scale / tl.dataset.px * 60; return { tl, at: nearest(m, i.len, i.id) }; }
+  return drop ? { drop } : {};
+}
+function clearMarks() { app.querySelectorAll('.drop').forEach(x => x.remove()); app.querySelectorAll('.over, .anyover').forEach(x => x.classList.remove('over', 'anyover')); }
+window.addEventListener('pointermove', e => {
+  if (!D) return;
+  if (!D.on) { if (Math.hypot(e.clientX - D.x, e.clientY - D.y) < 6) return; D.on = true; const g = get(D.id); D.ghost = document.createElement('div'); D.ghost.className = `chip ghost ${g.goal ? 'goal' : ''}`; D.ghost.innerHTML = `${g.goal ? `<span class="n">${g.goal}</span>` : ''}${esc(g.title)}`; app.append(D.ghost); D.el.classList.add('dragging'); document.body.style.cursor = 'grabbing'; }
+  e.preventDefault(); const box = app.getBoundingClientRect(); D.ghost.style.left = (e.clientX - box.left) / scale + 'px'; D.ghost.style.top = (e.clientY - box.top) / scale + 'px'; clearMarks();
+  const t = target(e); if (t.tl) { const d = document.createElement('div'), i = get(D.id); d.className = 'drop'; d.style.cssText = `top:${(t.at - t.tl.dataset.from) / 60 * t.tl.dataset.px}px;height:${i.len / 60 * t.tl.dataset.px}px`; d.textContent = clock(t.at); t.tl.append(d); } else if (t.drop) t.drop.classList.add(t.drop.matches('.slot, .tray') ? 'over' : 'anyover');
+  const sc = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.matches?.('[data-scroll]')); if (sc) { const r = sc.getBoundingClientRect(); if (e.clientY > r.bottom - 34) sc.scrollTop += 9; else if (e.clientY < r.top + 34) sc.scrollTop -= 9; }
+});
+window.addEventListener('pointerup', e => {
+  if (!D) return; const d = D; if (!d.on) { D = null; return; }
+  const t = target(e), i = get(d.id); D = null; d.ghost.remove(); document.body.style.cursor = ''; clearMarks(); d.el.classList.remove('dragging'); justDragged = true; setTimeout(() => justDragged = false, 50); keep();
+  if (t.tl) i.at = t.at; else if (t.drop?.dataset.drop === 'any') i.at = null; else if (t.drop?.dataset.drop === 'goal' && !i.goal && !setGoal(i, true)) say('Three is the limit. Take one off first.', false);
+  render();
+});
+window.addEventListener('pointercancel', () => { if (D?.ghost) D.ghost.remove(); D = null; clearMarks(); });
+
+/* Opens on a given screen, for checking the pictures. */
+const q = new URLSearchParams(location.hash.slice(1)); if (q.get('device')) S.device = q.get('device'); if (q.get('phase')) goPhase(q.get('phase')); if (q.get('step')) S.step = +q.get('step');
+render();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 A private command center for Mac, iPhone and iPad. It's meant to bring one person's tasks, notes, calendar, email and journal into a single app that works offline and encrypts everything before it syncs.
 
-It's a personal project, built for one owner with AI coding agents, and it isn't an App Store product. **It's in its first phase, Foundations.** The app shell, the encryption and the sync engine are built and tested. The everyday modules, such as tasks and the calendar, come next.
+It's a personal project, built for one owner with AI coding agents, and it isn't an App Store product. The app shell, the encryption and the sync engine are built and tested. **The first everyday part, planning the day, has started.** Its rules and its data are done, and its screens come next.
 
 <p align="center">
   <img src="docs/images/today-ipad.jpg" width="56%" alt="The Today dashboard on iPad, in its evening colors, with a sidebar of modules and cards marked with the phase they arrive in">
@@ -26,6 +26,7 @@ These come from the iPhone simulator, and everything in them is made up.
 | **Encryption** | On-device encryption, keys in iCloud Keychain, a recovery code, and the screens for all of it | Recovering on a new device with the code alone, which needs the sync service online |
 | **Sync** | The engine, the service, its passkey login and all the screens, tested together on one Mac | Putting the service online, and a week on three real devices. Sync stays off in the app until then. |
 | **Backup** | An encrypted backup file, and a full restore from it | Daily automatic backups |
+| **Planning the day** | The rules and the data: goals, a timeline, things that repeat, and reading "every Tuesday at 9am" | The screens, reminders and appointments |
 | **Assistant** | ChatGPT and Claude in tabs, each with its own sign-in | An assistant that knows what's in Atrium (Phase 2) |
 
 **Planned modules**, in the order of the [roadmap](docs/PLAN.md#11-roadmap):
@@ -75,7 +76,7 @@ flowchart TB
 **Stack:** Swift 6, SwiftUI, SQLite (GRDB and SQLiteData), CryptoKit, TypeScript, Cloudflare Workers and D1, and Docker.
 
 ## Testing
-Atrium has more than 700 automated tests. `make check` runs them with lint and the Mac, iPhone and iPad builds.
+Atrium has more than 1,000 automated tests. `make check` runs them with lint and the Mac, iPhone and iPad builds.
 
 | What's tested | How |
 |---|---|
@@ -87,9 +88,11 @@ Atrium has more than 700 automated tests. `make check` runs them with lint and t
 
 **Random histories.** Syncing breaks in ways that are hard to think of, so a test makes them up. In each history, four simulated devices type, delete and erase at random while connections drop, clocks disagree and syncs overlap. In half of them, the service's database also goes back in time, as it would after a restore. At the end, every device must hold the same items, and every text typed must be on screen, kept, or replaced by someone who had seen it.
 
-In a run of 800 histories on December 27, 2026, the devices made 556,122 edits and typed 214,989 texts. **None of the typed text was lost.** The decision record lists the [limits that remain](docs/decisions/0024-sync-through-cloudflare-d1.md#consequences), such as an erased item that can come back after a restore. `make test-sync` runs 40 histories, and `make test-sync SEEDS=1-400` runs all 800.
+In a run of 800 histories on December 27, 2026, the devices made 556,122 edits and typed 214,989 texts. **None of the typed text was lost.** The decision record lists the [limits that remain](docs/decisions/0024-sync-through-cloudflare-d1.md#consequences), such as an erased item that can come back after a restore. `make test-sync` runs 40 of these histories, and `make test-sync SEEDS=1-400` runs all 800.
 
-**Testing the tests.** An early prototype passed all its tests, yet a separate review found that it could lose data and that the tests counted the loss as correct. The conflict rules were [rebuilt](docs/decisions/0024-sync-through-cloudflare-d1.md) after that. Now `make test-sync-breaks` removes 260 safeguards one at a time and fails if any goes unnoticed. On the current code, the tests noticed all 260.
+Planning the day has random histories of its own. Three devices plan, tick, move, repeat and erase while they're apart. Afterwards, nothing typed may be missing, nothing ticked may come back, and nothing that repeats may show twice ([ADR 0026](docs/decisions/0026-planning-the-day.md)).
+
+**Testing the tests.** An early prototype passed all its tests, yet a separate review found that it could lose data and that the tests counted the loss as correct. The conflict rules were [rebuilt](docs/decisions/0024-sync-through-cloudflare-d1.md) after that. Now `make test-sync-breaks` removes safeguards one at a time and fails if any goes unnoticed. When the sync engine was finished, the tests noticed all 260. Planning the day added 33, which are noticed too.
 
 **Speed and contrast.** `make hitches` records scrolling with Instruments, and `make contrast` measures the contrast of every word in the app's screenshots. The first led to a [scrolling fix](docs/decisions/0022-legible-and-smooth-glass.md) on 120 Hz displays: one button's glow was being drawn once for each layer inside it.
 

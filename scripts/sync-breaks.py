@@ -5,7 +5,7 @@
     make test-sync-breaks BREAKS="3 7"  only these
 
 A safeguard of the service is checked with the service's own tests too. Those of its login and of the locked copies it holds, at
-the end of the list, need only them, which takes seconds.
+the end of the list, need only them, which takes seconds. Those of planning the day need only the tests that reach its code.
 
 It works in three copies at once, in the system's temporary folder, so the repo never holds a broken line. They stay there,
 about 2 GB each with their builds, so that the next run starts sooner. Delete them when you're done.
@@ -48,6 +48,11 @@ SIGN_IN = f"{PACKAGE}/Sources/Sync/SignInModel.swift"
 SCHEDULE = f"{PACKAGE}/Sources/Sync/SyncSchedule.swift"
 SYNCHRONIZER = f"{PACKAGE}/Sources/Sync/Synchronizer.swift"
 KEPT = f"{PACKAGE}/Sources/Sync/KeptTexts.swift"
+WORKED_OUT = f"{PACKAGE}/Sources/Persistence/WorkedOutRows.swift"
+PLANNER = f"{PACKAGE}/Sources/Features/Planner/PlannerStore.swift"
+PLANNER_TABLES = f"{PACKAGE}/Sources/Features/Planner/PlannerTables.swift"
+AGENDA = f"{PACKAGE}/Sources/Planning/Agenda.swift"
+READING = f"{PACKAGE}/Sources/Planning/Reading.swift"
 KEY_COPIES = f"{PACKAGE}/Sources/Persistence/KeyCopies.swift"
 KEY_BACKUP = f"{PACKAGE}/Sources/Persistence/KeyBackup.swift"
 KEY_MANAGER = f"{PACKAGE}/Sources/Persistence/KeyManager.swift"
@@ -70,6 +75,8 @@ STRANGER = "server/sync/tools/stranger.ts"
 SETUP_CODE = "server/sync/tools/setup-code.ts"
 # What only the service's own tests cover.
 OF_THE_LOGIN = {LOGIN, PASSKEY, KEY_COPY, REQUESTS, ROUTES, STAND_IN, WRANGLER, DEPLOY, STRANGER, SETUP_CODE}
+# Only the planner uses these, so only its tests can notice.
+OF_PLANNING = {PLANNER, PLANNER_TABLES, AGENDA, READING, WORKED_OUT}
 
 DEVICE_IGNORES_UNSEEN = (RECEIVING, "guard edits.allSatisfy({", "guard true || edits.allSatisfy({")
 HEALS_NOTHING = (RECEIVING, "for edit in edits where edit.state == .sent &&", "for edit in edits where false && edit.state == .sent &&")
@@ -122,8 +129,8 @@ BREAKS = [
     ("a value that the service lacks isn't offered again",
      (RECEIVING, "theirs[edit.column].map({ $0 < edit.time }) ?? true", "theirs[edit.column].map({ $0 < edit.time }) ?? false")),
     ("a waiting item counts as seen", (TRIGGERS, """WHEN \\(isWaiting("NEW.\\"id\\"")) THEN ''""", "WHEN 0 THEN ''")),
-    ("an edit can be dated before what it replaces", (LOG, "random: random(), replacing: replaced", "random: random(), replacing: nil")),
-    ("a device gives all its edits the same random digits", (LOG, "random: random(), replacing", "random: 7, replacing")),
+    ("an edit can be dated before what it replaces", (LOG, "random: digits, replacing: replaced", "random: digits, replacing: nil")),
+    ("a device gives all its edits the same random digits", (LOG, "random: digits, replacing", "random: 7, replacing")),
     ("a change of case alone isn't an edit", (TRIGGERS, " COLLATE BINARY IS NOT OLD", " IS NOT OLD")),
     # The trash
     ("putting a list back doesn't protect what's in it",
@@ -187,7 +194,7 @@ BREAKS = [
      (CONVERSATION, "try mirror.redate(aheadOf: serviceTime, now: date, allowance: Self.allowance, in: $0)", "_ = ($0, serviceTime, date, mirror)")),
     ("an edit dated again can come before what it replaced", (SENDING, """max(last, change["replaced"] as String)""", "last")),
     ("an edit dated again can take the time of one that was sent",
-     (LOG, "random: random(), replacing", "random: 7, replacing"),
+     (LOG, "random: digits, replacing", "random: 7, replacing"),
      (SENDING, "random: .random(in: 0 ... .max), replacing", "random: 7, replacing")),
     # What's taken from the service
     ("signatures aren't checked",
@@ -530,17 +537,63 @@ BREAKS = [
     ("the question about another device shows while Settings has the sign-in",
      (SETUP_SCREENS, "!(isSigningIn && screen == .ask)", "!(false && isSigningIn && screen == .ask)")),
     ("the page of one device takes away the news about another", (SIGN_IN, ".intersection(seen.map(\\.id))", "")),
+    # Planning the day
+    ("a day of what repeats is written like an edit, so it undoes a tick",
+     (WORKED_OUT, "now: Self.workedOutDate", "now: ChangeLog.clock()")),
+    ("two devices that store the same day don't know that it's the same, so one brings back what the other erased",
+     (WORKED_OUT, "random: digits,", "random: .random(in: 0 ... .max),")),
+    ("a day that waits to be opened shows as not done", (WORKED_OUT, "OR EXISTS (SELECT 1 FROM \\(Self.unopenedRows)", "OR 0 AND EXISTS (SELECT 1 FROM \\(Self.unopenedRows)")),
+    ("a day that was erased is due again", (WORKED_OUT, "OR EXISTS (SELECT 1 FROM \\(Self.erasedRows)", "OR 0 AND EXISTS (SELECT 1 FROM \\(Self.erasedRows)")),
+    ("a day loses its title when what it's a day of is erased", (PLANNER_TABLES, "repeatTitle: repeatTitle ?? row.repeatTitle)", "repeatTitle: repeatTitle)")),
+    ("a task that two devices make repeat does so twice", (PLANNER, "?? WorkedOutID.repeating(from: task.id, keyring)", "?? NewID.make()")),
+    ("a task that starts to repeat again does so twice", (PLANNER, "let id = task.repeatID ?? Worked", "let id = Worked")),
+    ("what repeats is made again while it waits to be opened", (PLANNER, "guard try !mirror.isWaiting(.repeated(id), in: db) else", "guard true else")),
+    ("what was erased and started again loses to what another device still has of it",
+     (PLANNER, "if try mirror.known([.repeated(id)], in: db).isEmpty {", "if true {")),
+    ("what Atrium skips by itself can beat the owner's edit on a slow clock", (LOG, "now == SealedMirror.workedOutDate ? 0 : random()", "random()")),
+    ("the day that one moved ahead is skipped by the other, which hasn't heard", (PLANNER, "try mirror.givingWay { try change(item) { $0.plan(for: .skipped, now: now) } }", "try change(item) { $0.plan(for: .skipped, now: now) }")),
+    ("a title that Atrium worked out counts as lost", (KEPT, "kept.field.time.date != SealedMirror.workedOutDate,", "")),
+    ("the same title on two devices counts as lost once it's erased",
+     (PLANNER, 'try mirror.addWorkedOut(.repeated(id), only: ["title", "seed"], keys: opened.keys, in: db, add)', "try add()")),
+    ("what one starts to repeat is stopped by the other, which had started and stopped it before",
+     (PLANNER, 'only: ["title", "seed"], ', "")),
+    ("the days that made way for today's come back when that's erased",
+     (PLANNER, "for item in agenda.missed where", "for item in agenda.missed.prefix(0) where")),
+    ("the days that made way for a later one come back", (AGENDA, "[next?.day, latest?.day]", "[next?.day]")),
+    ("a day that the owner brought back stays hidden", (PLANNER, "try change(item) { $0.repeatDay = nil }", "")),
+    ("an old screen that changes a ticked day's length brings it back", (PLANNER, "if new.when != old.when { try keepInSight(new) }", "try keepInSight(new)")),
+    ("a day that the owner moved past the next one is hidden on its new day",
+     (AGENDA, "(planned(item), isDue(item) ? 1 : 0,", "(isDue(item) ? now.today + 1 : planned(item), 0,")),
+    ("a day that was brought back hides the next one", (AGENDA, "return reached[id].map { planned(item) >= $0 } ?? true", "return true")),
+    ("a day that was ticked in one row is to do in another", (PLANNER, "doneElsewhere: try doneElsewhere(), now", "now")),
+    ("a day that was skipped in one row is to do in another", (AGENDA, "return day == lastDay ? !isSettled :", "return day == lastDay ? true :")),
+    ("a day whose task started to repeat that day is due twice", (PLANNER, "state = isSettled ? .settled : .open", "state = .untouched")),
+    ("today's goes when it stops repeating", (PLANNER, "for item in agenda.today where", "for item in agenda.today.prefix(0) where")),
+    ("putting back what repeats makes days in the past due", (PLANNER, "{ $0.start(now) }", "{ _ = $0 }")),
+    ("an old screen puts back a task that was planned since", (PLANNER, "if var row = try TaskRow.find(gone.id).fetchOne(db), row.deletedAt != nil {", "if var row = try TaskRow.find(gone.id).fetchOne(db) {")),
+    ("an old wrap-up moves what was planned since", (PLANNER, "When(stored: row.plannedFor) == item.when", "true")),
+    ("something done long ago is on no list once it's put back", (PLANNER, "if let doneAt = new.doneAt, now.day(of: doneAt) != now.today {", "if false {")),
+    ("ticking a task loses what a newer Atrium planned",
+     (PLANNER_TABLES, "if new.when != old.when { plannedFor", "if true { plannedFor")),
+    ("what repeats shows twice", (AGENDA, "self.today = today.filter { !isMissed.contains($0.id) }", "self.today = today")),
+    ("only a part of what was typed is planned",
+     (READING, "guard named == nil ? !saysAnything : !saysMore else { return nil }", "")),
+    ("a rule starts before the owner said, or has no exception", (READING, "guard !saysMore, !limitsRule else", "guard !saysMore else")),
+    ("the same text on two devices counts as lost", (MODEL, ".filter { !$0.isStillThere }", "")),
     ("a list that comes late makes every device on it a known one", (SIGN_IN, "$0.signedInAt <= signedInAt", "$0.signedInAt <= max(signedInAt, .distantFuture)")),
 ]  # fmt: skip
 
 PERSISTENCE_TESTS = (
     "Sending", "Receiving", "Trash", "MirrorEdit", "KeyCopies", "KeyCopySignature", "Settling", "KeyManager", "DeviceLogin", "Backup")
-TESTS = rf"^(SyncTests|EncryptionTests|ShellTests\.SyncShellTests|PersistenceTests\.({'|'.join(PERSISTENCE_TESTS)})Tests)"
+TESTS = rf"^(SyncTests|PlannerTests|PlanningTests|EncryptionTests|ShellTests\.SyncShellTests|PersistenceTests\.({'|'.join(PERSISTENCE_TESTS)})Tests)"
+PLANNING_TESTS = r"^(PlannerTests|PlanningTests|SyncTests\.Planner)"
 # The tests of one layer, with made-up answers. The other tests in `SyncTests` use the real service.
 LAYER_TESTS = [f"PersistenceTests/{name}Tests.swift" for name in ("Sending", "Receiving", "Trash", "MirrorEdit", "KeyCopies", "KeyManager", "DeviceLogin", "Backup")] + [
     "SyncTests/ConversationTests.swift", "SyncTests/RefusalTests.swift", "SyncTests/KeyCopyTests.swift", "SyncTests/SyncModelTests.swift",
-    "SyncTests/SignInModelTests.swift", "EncryptionTests/EncryptionModelTests.swift", "EncryptionTests/KeyCopyModelTests.swift", "ShellTests/SyncShellTests.swift"]
+    "SyncTests/SignInModelTests.swift", "EncryptionTests/EncryptionModelTests.swift", "EncryptionTests/KeyCopyModelTests.swift", "ShellTests/SyncShellTests.swift",
+    "PlannerTests/PlannerStoreTests.swift", "PlanningTests/AgendaTests.swift", "PlanningTests/ReadingTests.swift", "PlanningTests/ReadingMeaningTests.swift"]
 HISTORY = "Every device ends with the same items, and nothing the owner typed is lost"
+PLANS = "The owner sees the same plan everywhere, and nothing they typed or ticked is lost"
 
 
 def broken(edits: list[tuple[str, str, str]], sources: dict[str, str]) -> dict[str, str]:
@@ -561,10 +614,10 @@ def copy_repo(copy: Path) -> None:
             ["rsync", "-a", "--delete", "--exclude=.build", "--exclude=.wrangler", f"{REPO / folder}/", copy / folder], check=True)
 
 
-def run_tests(copy: Path) -> tuple[list[str], str]:
+def run_tests(copy: Path, tests: str = TESTS) -> tuple[list[str], str]:
     """The names of the tests that failed, and everything they printed."""
     environment = os.environ | {"ATRIUM_SYNC_SEEDS": "1-5", "ATRIUM_SYNC_TEST_MINUTES": "10"}
-    command = ["pnpm", "--silent", "with-service", "swift", "test", "--skip-build", "--package-path", copy / PACKAGE, "--filter", TESTS]
+    command = ["pnpm", "--silent", "with-service", "swift", "test", "--skip-build", "--package-path", copy / PACKAGE, "--filter", tests]
     # Each run leaves its databases behind, and there are hundreds of runs.
     subprocess.run([REPO / "scripts/clear-test-databases.sh"], check=True)
     # Tests that run out of time are cut off anywhere, also inside a character.
@@ -574,6 +627,11 @@ def run_tests(copy: Path) -> tuple[list[str], str]:
     if done.returncode != 0 and not failed:
         failed.add("(the tests crashed or ran out of time)")
     return sorted(failed), output
+
+
+def run_planning_tests(copy: Path) -> tuple[list[str], str]:
+    """The same for what reaches the code of planning the day."""
+    return run_tests(copy, PLANNING_TESTS)
 
 
 def run_service_tests(copy: Path) -> tuple[list[str], str]:
@@ -607,6 +665,8 @@ def main() -> None:
 
     def suites(number: int) -> list:
         files = [file for file, _, _ in BREAKS[number - 1][1:]]
+        if OF_PLANNING.issuperset(files):
+            return [run_planning_tests]
         needs_engine = any(file not in OF_THE_LOGIN for file in files)
         return [run_tests] * needs_engine + [run_service_tests] * any(file.startswith("server/") for file in files)
 
@@ -615,7 +675,7 @@ def main() -> None:
     def prepare(copy: Path) -> None:
         copy_repo(copy)
         needed = {run for number in chosen for run in suites(number)}
-        if run_tests in needed and (error := build(copy)):
+        if needed - {run_service_tests} and (error := build(copy)):
             raise SystemExit(f"The copy doesn't build:\n{error}")
         for run in needed:
             failed, output = run(copy)
@@ -629,7 +689,7 @@ def main() -> None:
         copy = copies.get()
         for file, text in files.items():
             (copy / file).write_text(text)
-        error = build(copy) if run_tests in suites(number) else None
+        error = build(copy) if suites(number) != [run_service_tests] else None
         results = {} if error else {run: run(copy) for run in suites(number)}
         for file in files:
             (copy / file).write_text(sources[file])
@@ -639,12 +699,13 @@ def main() -> None:
             return False
 
         noticed_by, names = [], []
-        if run_tests in results:
-            failed, output = results[run_tests]
+        for run in results.keys() & {run_tests, run_planning_tests}:
+            failed, output = results[run]
             histories = len(set(re.findall(rf'"{HISTORY}" recorded an issue with 1 argument plan → (.+?) at ', output)))
+            plans = len(set(re.findall(rf'"{PLANS}" recorded an issue with 1 argument seed → (\d+) at ', output)))
             layer = [name for name in failed if name in layer_names]
-            cases = [name for name in failed if name not in layer_names and name != HISTORY]
-            noticed_by.append(f"{len(layer)} layer tests, {len(cases)} cases, {histories} of 10 histories")
+            cases = [name for name in failed if name not in layer_names | {HISTORY, PLANS}]
+            noticed_by.append(f"{len(layer)} layer tests, {len(cases)} cases, {histories} of 10 histories, {plans} of 5 of planning")
             names += layer + cases
         if run_service_tests in results:
             failed, _ = results[run_service_tests]

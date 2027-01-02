@@ -211,6 +211,18 @@ struct KeyringTests {
         }
     }
 
+    /// The answer is from an independent implementation, `scripts/planning-reference.py`.
+    @Test("Devices with the same key work out the same codes, and nobody else can")
+    func sharedCodes() throws {
+        let keyring = Keyring(current: try ContentKey(rawRepresentation: Self.referenceKey))
+        let code = keyring.sharedCode(for: "Atrium test v1 café")
+        #expect(
+            code.map { String(format: "%02x", $0) }.joined()
+                == "c997a6623f9279e0cf30b88f82fb8ae4ab828b3332b74533b0c74a9ca1863742")
+        #expect(keyring.sharedCode(for: "Atrium test v1 cafe") != code)
+        #expect(Keyring(current: .generate()).sharedCode(for: "Atrium test v1 café") != code)
+    }
+
     /// Two keys with one ID. The reference implementation (scripts/sealing-reference.py) found them after trying
     /// 92,048 keys.
     static func keysSharingAnID() throws -> (ContentKey, ContentKey) {

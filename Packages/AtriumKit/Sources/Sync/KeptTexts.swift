@@ -22,6 +22,11 @@ struct KeptEntry: Hashable, Identifiable, Sendable {
     let item: ItemNow
 
     var id: KeptKey { text.key }
+
+    /// Whether the item holds the same text, so that nothing was lost. Two devices may have written the same.
+    var isStillThere: Bool {
+        if case .here(let now, _, _) = item.state { now == text.text } else { false }
+    }
 }
 
 /// What the service calls a kept value.
@@ -100,12 +105,13 @@ struct KeptPage: Decodable {
 }
 
 extension KeptText {
-    /// The text in a kept value, or `nil` if it isn't one to show: the owner didn't sign it, it doesn't open as text, there's
-    /// nothing to read in it, or this Atrium doesn't know its field. The service also keeps references, flags, dates and
-    /// colors, which are no loss.
+    /// The text in a kept value, or `nil` if it isn't one to show: the owner didn't sign it, Atrium wrote it by itself, it
+    /// doesn't open as text, there's nothing to read in it, or this Atrium doesn't know its field. The service also keeps
+    /// references, flags, dates and colors, which are no loss.
     init?(_ kept: KeptPage.Value, tables: [SyncedTable], keyring: Keyring) {
         guard let table = tables.first(where: { $0.sealedName == kept.address.table }),
             let label = table.label(for: kept.field.column),
+            kept.field.time.date != SealedMirror.workedOutDate,
             let field = try? kept.address.field(kept.field.column), let value = kept.field.value,
             keyring.check(
                 kept.field.signature, of: SignedChange(editOf: field, time: kept.field.time, value: value)

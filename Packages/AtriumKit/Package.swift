@@ -11,10 +11,13 @@ let portableTargets: [Target] = [
     // What Atrium knows about a site it shows in a tab, such as ChatGPT: which pages stay in the tab, which ask
     // the owner to sign in, and the record of sign-ins (spike C1).
     .target(name: "EmbeddedSites", dependencies: ["Core"]),
+    // The rules of planning a day: what's on today, what repeats, free time, and reading "tomorrow at 3pm".
+    .target(name: "Planning"),
 
     .testTarget(name: "CoreTests", dependencies: ["Core"]),
     .testTarget(name: "SealingTests", dependencies: ["Sealing"]),
     .testTarget(name: "EmbeddedSitesTests", dependencies: ["Core", "EmbeddedSites"]),
+    .testTarget(name: "PlanningTests", dependencies: ["Planning"]),
 ]
 
 /// Everything that needs SwiftUI or other Apple frameworks.
@@ -64,6 +67,17 @@ let appleTargets: [Target] = [
         path: "Sources/Features/AIHub"
     ),
 
+    // Planning the day (Phase 1A): the tasks and what repeats, and everything the owner does with them.
+    .target(
+        name: "Planner",
+        dependencies: [
+            "Persistence", "Planning", "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ],
+        path: "Sources/Features/Planner"
+    ),
+
     // Sync by hand, with made-up lists and notes. Only the sync test app has it (`App/SyncTest`), never Atrium.
     .target(
         name: "SyncTest",
@@ -92,9 +106,17 @@ let appleTargets: [Target] = [
         ]
     ),
     .testTarget(
+        name: "PlannerTests",
+        dependencies: [
+            "Persistence", "Planner", "Planning", "Sealing",
+            .product(name: "GRDB", package: "GRDB.swift"),
+            .product(name: "SQLiteData", package: "sqlite-data"),
+        ]
+    ),
+    .testTarget(
         name: "SyncTests",
         dependencies: [
-            "DesignSystem", "Encryption", "Persistence", "Sealing", "Sync",
+            "DesignSystem", "Encryption", "Persistence", "Planner", "Planning", "Sealing", "Sync",
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "SQLiteData", package: "sqlite-data"),
         ]
@@ -134,7 +156,7 @@ let appleTargets: [Target] = [
 #if os(Linux)
 let package = Package(
     name: "AtriumKit",
-    products: [.library(name: "AtriumKit", targets: ["Core", "Sealing", "EmbeddedSites"])],
+    products: [.library(name: "AtriumKit", targets: ["Core", "Sealing", "EmbeddedSites", "Planning"])],
     targets: portableTargets
 )
 #else
@@ -146,8 +168,10 @@ let package = Package(
         .library(
             name: "AtriumKit",
             targets: [
-                "Core", "Sealing", "EmbeddedSites", "DesignSystem", "ModuleKit", "Shell", "Persistence", "Sync",
-                "Encryption", "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "AppModules",
+                "Core", "Sealing", "EmbeddedSites", "Planning", "DesignSystem", "ModuleKit", "Shell", "Persistence",
+                "Sync",
+                "Encryption", "WebEmbedding", "AIHub", "Dashboard", "DesignGallery", "Placeholders", "Planner",
+                "AppModules",
             ]
         ),
         // Not in Atrium: the sync test app's own module.

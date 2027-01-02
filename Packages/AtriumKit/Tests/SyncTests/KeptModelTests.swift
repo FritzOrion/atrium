@@ -55,6 +55,30 @@ struct KeptModelTests {
         #expect(texts() == ["older"])
     }
 
+    @Test("A text that its item still holds wasn't lost, such as when two devices wrote the same")
+    func sameText() async throws {
+        try await fixture.start()
+        let note = try await fixture.addNote("Cabin weekend", "now")
+        try keep("Cabin weekend", from: "title", of: note, at: fixture.world.time - hour)
+        try keep("earlier", of: note, at: fixture.world.time - 2 * hour)
+        await model.openKept()
+        #expect(texts() == ["earlier"])
+
+        try await fixture.device.type("Cabin", in: "title", of: note)
+        await model.openKept()
+        #expect(texts() == ["Cabin weekend", "earlier"])
+    }
+
+    @Test("A text that Atrium worked out by itself isn't the owner's to lose")
+    func workedOut() async throws {
+        try await fixture.start()
+        let note = try await fixture.addNote("Cabin weekend", "now")
+        try keep("Cabin", from: "title", of: note, at: Date(timeIntervalSince1970: 0))
+        try keep("earlier", of: note, at: fixture.world.time - hour)
+        await model.openKept()
+        #expect(texts() == ["earlier"])
+    }
+
     @Test("Beside each text is what its item is called and holds now")
     func items() async throws {
         let device = fixture.device

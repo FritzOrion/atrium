@@ -6,9 +6,9 @@ The format is public on purpose. Its security rests on the key alone, so anyone 
 
 - **Versions:** `hq1` for sealed values, `as1` for signatures, `hqr1` for the locked copy of the keys, and `ab1` for backups. Edit times have no version.
 - **Code:** `Packages/AtriumKit/Sources/Sealing`, and `Backup.swift` in `Packages/AtriumKit/Sources/Persistence`
-- **Checked by:** `SealingTests`, against the [test vectors](#test-vectors). An independent implementation written from this page produced them: [`scripts/sealing-reference.py`](../../scripts/sealing-reference.py), in Python with pyca/cryptography.
+- **Checked by:** `SealingTests`, against the [test vectors](#test-vectors). Independent implementations written from this page produced them: [`scripts/sealing-reference.py`](../../scripts/sealing-reference.py), in Python with pyca/cryptography, and [`scripts/planning-reference.py`](../../scripts/planning-reference.py) for shared codes.
 - **Frozen:** data already sealed, edits already dated and signed, and codes on paper depend on this page. A change needs a new version, such as `hq2` or `as2`.
-- **Not frozen yet:** [backups](#backups). No real backup exists, so `ab1` can still change. It's frozen from the moment the first one is made, in step S9 of the sync plan ([CLAUDE.md](../../CLAUDE.md), "Status").
+- **Not frozen yet:** [backups](#backups). No real backup exists, so `ab1` can still change. It's frozen from the moment the first one is made. The same goes for [what shared codes are used for](#shared-codes), from the moment the owner's first real plan exists ([CLAUDE.md](../../CLAUDE.md), "Status").
 
 ## Keys
 - **The content key** is 32 random bytes from the system's secure random generator.
@@ -19,8 +19,9 @@ The format is public on purpose. Its security rests on the key alone, so anyone 
   - Values are sealed with this key, never with the content key itself.
   - That way, other uses of the content key added later get keys of their own.
 - **The signing key** is 32 bytes of HKDF-SHA256 of the content key, with the info `Atrium sync signature v1`. It makes and checks [signatures](#signatures).
+- **The shared-code key** is 32 bytes of HKDF-SHA256 of the content key, with the info `Atrium shared codes v1`. It makes [shared codes](#shared-codes).
 - A [backup](#backups) has a key of its own, also made from the content key.
-- The key ID, the value key and the signing key use no salt (zero length). [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) treats that as 32 zero bytes, and the content key is already random.
+- The key ID, the value key, the signing key and the shared-code key use no salt (zero length). [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) treats that as 32 zero bytes, and the content key is already random.
 
 ## Plaintext
 A value keeps its SQLite storage class. Its first byte, the tag, says which class it is:
@@ -180,7 +181,7 @@ Every edit and every erase has a time, and the latest edit to a field wins. A ti
 
 - **The milliseconds** are 13 digits: the milliseconds since the start of 1970 in UTC, with zeros in front if needed.
 - **The counter** is 6 digits, with zeros in front.
-- **The random digits** are 16 lowercase hex digits. A device draws them with the system's secure random generator, new ones for every change. So no two changes have the same time, whether they were made on two devices, on one that was restored from the other's backup, or on one whose clock is behind.
+- **The random digits** are 16 lowercase hex digits. A device draws them with the system's secure random generator, new ones for every change. So no two changes have the same time, whether they were made on two devices, on one that was restored from the other's backup, or on one whose clock is behind. There are two exceptions. A [value that every device works out](#shared-codes) has digits that come from the value. A change that Atrium makes by itself, such as skipping a missed day, has 16 zeros. It's dated as if the clock said 1970, so it comes right after what it replaces and before any change of the owner's. Two devices that make it write the same value.
 - **Times sort as text.** Every part has a fixed width, and in ASCII the digits come before the letters. So comparing two times byte by byte compares their milliseconds, then their counters, then their random digits.
 - **A reader accepts only this exact text,** 37 characters long.
 
@@ -226,6 +227,24 @@ There are three answers:
 - **Signed by the owner:** one of the keys gives the same code.
 - **Can't tell yet:** no key on the device has that ID, or a newer Atrium made the signature. The key or an update may still arrive, so the change waits.
 - **Not signed by the owner:** anything else, including text that isn't a signature.
+
+## Shared codes
+Some things must come out the same on every device, though the devices haven't heard from each other. Ticking this Tuesday's trash on two devices must change one row, not make two ([ADR 0026](../decisions/0026-planning-the-day.md)).
+
+**A shared code** is HMAC-SHA256 of a text in UTF-8, with the shared-code key of the content key that seals new values. So every device with that key gets the same 32 bytes, and nobody else can work them out or check a guess.
+
+Each use starts its text with a name of its own. IDs are written in lowercase with hyphens:
+
+| What | The text | What's used |
+|---|---|---|
+| The ID of something that repeats, made from a task | `Atrium repeat v1 <ID>`, with the ID of the task | 16 bytes, as an ID |
+| Its seed, which is sealed like any other value | `Atrium repeat seed v1 <ID>`, with its own ID | all 32 bytes, in base64 |
+| The edit time of a value that every device works out | `Atrium worked-out value v1 <table> <row ID> <column> <value>`, with the table's own name, not the sealed one's, and the value as SQL writes it | 8 bytes, as the random digits |
+
+- **The ID of a day** comes from the seed: the first 16 bytes of HMAC-SHA256 of `Atrium day v1 <ID of what repeats> <day>`, with the seed's base64 text as the key. So a day keeps its ID if the owner's content key is ever another one.
+- **16 bytes become an ID** as [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562#section-5.8) asks of version 8: the first 4 bits of byte 6 are `1000`, and the first 2 bits of byte 8 are `10`, counted from 0.
+- **A value that every device works out** has `0000000000000-000000` in front of its digits. So it's older than any edit, and two devices that work out the same value give it the same time. Each then counts as having seen what the other wrote.
+- **SQL writes** NULL as `NULL`, a number as its digits, and a text between `'` characters, with each `'` inside it doubled.
 
 ## Backups
 A backup is one file. With it and the recovery code, a new device gets everything back, even if every other device and the sync service's data are gone.
@@ -320,7 +339,7 @@ Atrium restores only into an Atrium with nothing in it, and all at once or not a
 - **Protected:** the locked copy of the keys. The recovery code holds 130 random bits, so nobody can guess it, even with the locked copy in hand. Nobody without the code or a key can make a copy that a device accepts, whether it has a key or is getting one back.
 - **Protected:** everything in a backup's body, the names of tables and the IDs of items included. Nobody without the key can read it, change it or cut it short unnoticed.
 - **Visible in a backup without the key:** its header and its size. The header shows the IDs of the keys, each locked copy with the IDs of the keys inside, when its recovery code was made, and the names of the copies that it replaced. Those reveal nothing about the keys. The size shows roughly how much there is.
-- **Visible to the sync service:** metadata ([ADR 0024, "What the service can and can't do"](../decisions/0024-sync-through-cloudflare-d1.md#decision)). That includes each value's rough size, and so whether a number field is empty. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
+- **Visible to the sync service:** metadata ([ADR 0024, "What the service can and can't do"](../decisions/0024-sync-through-cloudflare-d1.md#decision)). That includes each value's rough size, and so whether a number field is empty. The time of a value that every device works out shows that it is one, so the service can tell a day of something that repeats from other tasks. It can't tell which day it is, or of what. The locked copy shows the IDs of the keys inside, which reveal nothing about the keys.
 - **Not prevented:**
   - Someone who can write to the sync service's database could put back an older value of the same field, with the time and signature it had. It still opens, and its signature is still good. A device that has a later edit can tell. A new device can't.
   - They could also hide an edit or an erase, or pass it on late. A signature proves what the owner wrote, not that nothing is missing.
@@ -382,6 +401,17 @@ For the same table, row and content key as the sealed values, at `1798156800123-
 | none, an erase | `{"title":"1798156800122-000005-ffffffffffffffff","body":""}` | `as1.9170e41f.WPcL2IHKYeqnXl1QiDGkzxqx1cFjbS2AKdqJSjXHUbk=` |
 
 `SealingTests` also checks empty text, a change to each part, keys that share an ID, and signatures that must be rejected.
+
+### Shared codes
+| What | Result |
+|---|---|
+| The shared code of `Atrium test v1 café` | `c997a6623f9279e0cf30b88f82fb8ae4ab828b3332b74533b0c74a9ca1863742` |
+| What the task `6c62272e-07bb-4142-a2b8-21756295c58d` becomes when it repeats | `bf3201b7-8405-8b38-8d47-dd0e9869d3a7` |
+| The seed of something that repeats with the ID `6c62272e-07bb-4142-a2b8-21756295c58d` | `3OkdvLWigKgcUl2Y4JXsSwEqBqNKTddMeiC6KVmU3mc=` |
+| The ID of its day 2027-03-04 | `a171e382-a01a-830a-89d8-abc0c6814450` |
+| The edit time of that day's `plannedFor`, which holds the text `2027-03-04` | `0000000000000-000000-2a9107a266a161eb` |
+
+`KeyringTests` and `PlannerStoreTests` check these.
 
 ### Recovery codes
 | Random values c₀ to c₂₅ | Code |

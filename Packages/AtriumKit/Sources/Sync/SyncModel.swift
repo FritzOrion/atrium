@@ -426,12 +426,13 @@ public final class SyncModel {
         }
     }
 
-    /// The texts with what their items hold now, newest first.
+    /// The texts that aren't where they were written any more, with what's there now, newest first.
     private func entries(for texts: [KeptText]) async throws -> [KeptEntry] {
         guard let database else { return [] }
         return try await database.read { [mirror] db in
             try texts.sorted { $0.writtenAt > $1.writtenAt }
                 .map { KeptEntry(text: $0, item: try mirror.now($0.key.column, of: $0.item, in: db)) }
+                .filter { !$0.isStillThere }
         }
     }
 }

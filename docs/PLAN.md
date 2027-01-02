@@ -1,6 +1,6 @@
 # Atrium: Product & Build Plan
 
-**v1.4 · approved 17 Dec 2026, with voice added on 20 Dec 2026, the name Atrium on 22 Dec 2026 and sync through Cloudflare on 25 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
+**v1.5 · approved 17 Dec 2026, with voice added on 20 Dec 2026, the name Atrium on 22 Dec 2026, sync through Cloudflare on 25 Dec 2026 and the first version of planning the day on 31 Dec 2026.** The owner approved this plan and accepted every recommended decision ([§16](#16-decisions)). Each architectural decision is recorded as an ADR in [`decisions/`](decisions/README.md). Scope changes need the owner's OK and get recorded here. v1.2 adds voice (D23): Talk in the first Notes and Journal release, and a spoken news brief that learns, in the first News release.
 
 This plan is built from 11 research reports, about 95,000 words with several hundred cited sources. The reports quote the owner's personal context, so they stay in the gitignored `private/research/` folder and aren't published ([ADR 0001](decisions/0001-public-repo-private-owner-area.md)). Report names below (e.g. `tech-client.md`) refer to that folder. Where the reports disagreed, this plan settles it and says so.
 
@@ -179,6 +179,18 @@ Each module lists the apps it borrows from and what ships in its **MVP** (first 
 
 ### 5.3 Tasks & Notes
 *Research: `tasks-notes-habits.md`*
+
+**The first version of planning the day** (Phase 1A) was designed with the owner on 31 Dec 2026, and it comes before the lists below and in §5.4 and §5.5. They approved [the mockup](design/planning-mockup.html), and [ADR 0026](decisions/0026-planning-the-day.md) says how a plan is kept.
+- **Three places, no projects or folders:** today, a later day, and Later. Up to three things a day are goals.
+- **Today** shows the goals, a timeline and what can happen any time. Plain English adds to it: "call the bank tomorrow at 3pm", "take out the trash every Tuesday".
+- **Morning:** empty your head, pick the goals, fit them into the day. **Evening:** see what got done, and decide about the rest. Whatever the owner decides nothing about is on the next day's list.
+- **Planner** lists what isn't on today: coming up, repeating, later, and what was let go.
+- **Reminders** only for things with a time, plus one to plan and one to wrap up, which can be changed or turned off.
+- **A safe copy** in a folder the owner picks, so real use can start on one device before sync is online.
+- **Then** Talk, and appointments from Apple's calendar store, to read only.
+
+Habits, the focus timer, widgets, the Mac's capture hotkey, the AI Brief and the weekly review come after two weeks of real use. The owner picks the order then.
+
 - **Borrows from:**
   - **Things 3:** calm UX and its When / This Evening / Deadline dates.
   - **OmniFocus:** perspectives and reviews.
@@ -486,7 +498,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
   - **Swift 6** language mode, set explicitly; Xcode's template defaults to 5.
 - **Code layout:**
   - **One local Swift package, `AtriumKit`.**
-    - Platform targets: Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor, Voice.
+    - Platform targets: Core, Sealing, Planning, ModuleKit, DesignSystem, Persistence, Sync, Integrations, AI, WebEmbedding, Editor, Voice.
     - One target per feature module.
     - **Feature modules never import each other.** They talk through the module contract and the link graph.
   - **Thin app targets:** Atrium, AtriumWidgets, AtriumShare, plus AtriumWatch later.
@@ -584,7 +596,7 @@ Two suggestions are already folded into the plan: **Focus** lives in Planner, an
 ```
 /                         public GitHub repo with no personal data (ADR 0001)
 ├── App/                  thin app targets: Atrium, AtriumWidgets, AtriumShare, (AtriumWatch)
-├── Packages/AtriumKit/   Core, Sealing, ModuleKit, DesignSystem, Persistence, Sync,
+├── Packages/AtriumKit/   Core, Sealing, Planning, ModuleKit, DesignSystem, Persistence, Sync,
 │                         Integrations, AI, WebEmbedding, Editor, Voice, Features/<Module>…,
 │                         TestSupport, Tests
 ├── server/               TypeScript companion server (Hono) + OpenAPI contract, and sync/, the sync service (Cloudflare)
@@ -727,7 +739,7 @@ Exit criteria:
 **Phase 1: Today** · *goal: you run your day from Atrium (no server needed)*
 
 Scope:
-- **1A, Plan the day:**
+- **1A, Plan the day** (in progress: the first version in [§5.3](#53-tasks--notes) comes first, and the rest in the order the owner picks after using it):
   - Tasks, Planner & Habits & Focus, and Calendar (through Apple's calendar store).
   - **Today dashboard v1:** the hero modes, core cards, edit mode and the on-device AI Brief.
   - Capture everywhere: the palette, hotkey, share sheet, widgets and App Intents.
@@ -955,6 +967,7 @@ D17 onward record what the spikes found, and later scope changes, for the owner'
 | **D26** | The app's name (22 Dec 2026) | **Atrium,** everywhere except inside the encryption format, whose labels stay as they were tested | [0023](decisions/0023-rename-to-atrium.md) |
 | **D27** | Where personal data syncs (25 Dec 2026) | **Our own service on Cloudflare D1, behind a passkey, with a daily backup at Backblaze B2.** Everything is encrypted on the device first. The trash is emptied only by hand, the service uses the owner's domain, and paid hosting starts when real data goes in | [0024](decisions/0024-sync-through-cloudflare-d1.md) |
 | **D28** | Signing in to sync (29 Dec 2026) | **A passkey lets a device in once. Then a key that never leaves the device signs every request.** A setup code from the owner's Mac makes the first passkey. Any device can remove another | [0025](decisions/0025-signing-in-to-the-sync-service.md) |
+| **D29** | Planning the day (31 Dec 2026) | **Goals, a timeline, a plan in the morning and a short wrap-up in the evening,** designed with the owner before the rest of Phase 1A. Nothing runs at midnight: what isn't done shows on today's list. A day of something that repeats is written only once the owner does something with it | This plan ([§5.3](#53-tasks--notes)), [0026](decisions/0026-planning-the-day.md) |
 
 ---
 

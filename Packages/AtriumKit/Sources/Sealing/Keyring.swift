@@ -96,6 +96,14 @@ public struct Keyring: Sendable {
         return isSigned ? .signedByOwner : .notSignedByOwner
     }
 
+    /// 32 bytes that every device with the current key works out alike from the same text, and that nobody can without it.
+    ///
+    /// Devices that are apart use them to make the same thing in the same way, such as the day of something that repeats. Each
+    /// use starts its text with a name of its own.
+    public func sharedCode(for text: String) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: Data(text.utf8), using: current.sharedCodeKey))
+    }
+
     /// The key that a signature says it's from, or `nil` if this version of Atrium can't read it.
     package static func signer(of signatureText: String) -> KeyID? {
         FieldSignature(parsing: signatureText)?.keyID

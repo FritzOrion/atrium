@@ -106,7 +106,7 @@ sync-check: gen ## Check that the sync service that's online refuses strangers
 
 # `pnpm with-service` starts the real service beside the tests, on a free port, and stops it when they end.
 WITH_SERVICE := cd server/sync && pnpm install --frozen-lockfile && pnpm with-service
-test-sync: ## Test the sync engine against the sync service, with 40 random histories (SEEDS=1-400 runs 800)
+test-sync: ## Test the sync engine against the sync service, with 60 random histories (SEEDS=1-400 runs 1,200)
 	scripts/clear-test-databases.sh
 	export ATRIUM_SYNC_SEEDS=$(SEEDS) && $(WITH_SERVICE) \
 		swift test --package-path "$(ATRIUMKIT)" --filter '^SyncTests\.'

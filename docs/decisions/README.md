@@ -59,3 +59,4 @@ What becomes easier or harder, what we must now do, and what would make us revis
 | [0023](0023-rename-to-atrium.md) | The app is named Atrium | Accepted |
 | [0024](0024-sync-through-cloudflare-d1.md) | Personal data syncs through Cloudflare D1 | Accepted (the prototype passed; real devices to come) |
 | [0025](0025-signing-in-to-the-sync-service.md) | Signing in to the sync service | Accepted (reviewed, and tested with a made-up passkey; real devices to come) |
+| [0026](0026-planning-the-day.md) | How a day's plan is kept | Accepted (the rules and the data are built; the screens come next) |

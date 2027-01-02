@@ -273,7 +273,7 @@ The engine (`Sources/Persistence` and `Sources/Sync` in `Packages/AtriumKit`) is
   - The time comes from the path, because `answer(request, env, clock)` takes its clock from its caller.
   - It can empty a database, copy it and put it back in time, store forged rows, write or remove the locked copies as someone who broke in could, show what's stored, run the daily job, and answer with things that aren't the service's.
   - It's in no `wrangler.toml`, so deploying the service never deploys it, and it answers only on this Mac.
-- **`make test-sync`** runs written cases and 40 random histories. Each history has four devices, lost requests and answers, and overlapping syncs, and half have a rewind. A history that fails names its seed, and `make test-sync SEEDS=37` runs that one again.
+- **`make test-sync`** runs written cases and 60 random histories. In 40, four devices write made-up notes, with lost requests and answers, overlapping syncs and, in half of them, a rewind. In the other 20, three devices plan the day. A history that fails names its seed, and `make test-sync SEEDS=37` runs that one again.
 - **`make test-sync-breaks`** takes one safeguard at a time out of the engine or this service, in a copy, and fails if no test notices. Run it when either changes. It takes about two and a half hours. The safeguards of the login and of the locked copy's route are at the end of its list, and only need this service's own tests.
 - **`make sync-speed`** times 5,000 notes and counts the rows D1 reads and writes.
 
